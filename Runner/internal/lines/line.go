@@ -150,11 +150,13 @@ func (l *Line) Capabilities() (Capabilities, Support, bool) {
 	return *l.caps, l.support, true
 }
 
-// Ready starts the line when it isn't running, and waits until it is.
+// Ready starts the line when it isn't running, and waits until it is. It starts the line only
+// once: starting it again on each change would set it back to starting before its state is read,
+// so a missing harness would never be seen and the line would be started again without end.
 func (l *Line) Ready(ctx context.Context) error {
+	l.Use()
 	for {
 		changed := l.registry.nextChange()
-		l.Use()
 		l.mu.Lock()
 		state, harness := l.state, l.harness
 		l.mu.Unlock()

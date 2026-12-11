@@ -165,20 +165,27 @@ func TestHarnessTooOldOrMissingKeepsTheLineFromStarting(t *testing.T) {
 	for _, tc := range []struct {
 		name, version string
 		want          State
+		wantErr       func(error) bool
 	}{
-		{"too old", "2.1.99", StateHarnessTooOld},
-		{"missing", "", StateHarnessMissing},
+		{"too old", "2.1.99", StateHarnessTooOld, func(err error) bool { var e *HarnessTooOldError; return errors.As(err, &e) }},
+		{"missing", "", StateHarnessMissing, func(err error) bool { return errors.Is(err, ErrHarnessMissing) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			_, c := startLine(t, "starts-logged-in.json", tc.version)
+			r, c := startLine(t, "starts-logged-in.json", tc.version)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
 
 			// Act
 			waitUntil(t, "the line settles", func() bool { return c.last().State != StateStarting })
+			readyErr := r.Line("claude").Ready(ctx)
 
 			// Assert
 			if got := c.last(); got.State != tc.want || got.Capabilities != nil {
 				t.Errorf("state %q with capabilities %+v, want %q and none", got.State, got.Capabilities, tc.want)
+			}
+			if !tc.wantErr(readyErr) {
+				t.Errorf("Ready returned %v, want the line's harness problem", readyErr)
 			}
 		})
 	}

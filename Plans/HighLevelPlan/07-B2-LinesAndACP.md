@@ -15,7 +15,3 @@ References like §5 point to [00-Info.md](00-Info.md).
 - **A fake ACP agent** for tests, which plays back recorded exchanges. Record them from the real Claude line by hand, in a scratch project.
 
 **Done when:** tests against the fake agent cover starting, a crash and restart, and a login problem; and by hand, the runner starts the real Claude line on Ivy, reports its login state, and a login relayed through a test client completes with a separate `CLAUDE_CONFIG_DIR`.
-
-**Follow-ups:**
-
-- `Line.Ready` spins while a line's harness is missing: it calls `Use` on every pass, which sets the line back to `starting` before it reads the state, so it never sees `harnessMissing` and starts the line again on each change. With background search reads calling it, the runner ran at over 100% CPU and logged a million lines in 30 seconds (found in B6). Calling `Use` once before the loop fixes it.
