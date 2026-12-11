@@ -9,8 +9,11 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"syscall"
 
+	"github.com/tjdraper/trestle/Runner/internal/cli"
 	"github.com/tjdraper/trestle/Runner/internal/service"
 )
 
@@ -19,6 +22,7 @@ var version = "dev"
 
 const usage = `usage:
   trestle                     print the version
+  trestle <command>           use the runner (trestle help lists the commands)
   trestle runner              run the runner in the foreground
   trestle runner install [--associated-bundle-id <id>]
                               run the runner at login, for development
@@ -27,6 +31,11 @@ const usage = `usage:
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	if len(os.Args) > 1 && os.Args[1] != "runner" {
+		code := runCLI(ctx, os.Args[1:])
+		stop()
+		os.Exit(code)
+	}
 	err := run(ctx, os.Args[1:], os.Stdout)
 	stop()
 	if err != nil {
@@ -69,4 +78,21 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	default:
 		return errUsage
 	}
+}
+
+func runCLI(ctx context.Context, args []string) int {
+	dataDir, err := service.DataDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "trestle:", err)
+		return 1
+	}
+	return cli.Run(ctx, args, cli.Env{
+		Stdin:      os.Stdin,
+		Stdout:     os.Stdout,
+		Stderr:     os.Stderr,
+		Terminal:   cli.IsTerminal(int(os.Stdin.Fd())) && cli.IsTerminal(int(os.Stdout.Fd())), //nolint:gosec // G115: a file descriptor fits in an int.
+		SocketPath: filepath.Join(dataDir, "runner.sock"),
+		Version:    version,
+		Platform:   map[string]string{"darwin": "macOS", "linux": "Linux"}[runtime.GOOS],
+	})
 }

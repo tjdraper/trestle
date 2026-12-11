@@ -13,3 +13,12 @@ References like §13 point to [00-Info.md](00-Info.md).
 - **Shell completions** for bash, zsh, and fish.
 
 **Done when:** from a terminal on Ivy you can start a Claude session in a scratch project, send it a prompt, follow its reply, answer a permission request, and see it in the session list; and tests show `answer` refusing without a terminal.
+
+**Follow-ups:**
+
+- `trestle` on its own still prints the version until H1 makes it open the TUI.
+- Shell completions cover commands and flags. Completing session IDs would need the runner, so a session is named by the start of its ID instead.
+- `follow` and `send --follow` wait while a session is waiting on a person, so an agent following a turn waits until someone runs `trestle answer` or answers in an app.
+- `Line.Ready` calls `Use()` on every pass of its wait loop, so a line whose harness is missing is relaunched repeatedly until `Ready` happens to see `harnessMissing`, and `status` can show it as `starting`. Calling `Use()` once before the loop fixes it (B2's code).
+- `Scripts/install-test-build.sh --runner` signs `trestle` ad hoc, as `a.out`, so a privacy grant such as Full Disk Access is lost on every reinstall. Signing it with the Apple Development identity and a stable identifier would keep it.
+- The runner reads the login shell's environment, and a shell config in iCloud Drive (a symlinked `~/.config/fish`) blocks that read until the runner has access to iCloud Drive. Its approval prompt was charged to `trestle` itself, not Trestle.app, so E1 has to check that `AssociatedBundleIdentifiers` takes effect.

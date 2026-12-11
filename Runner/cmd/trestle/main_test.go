@@ -24,7 +24,7 @@ func TestRunPrintsVersion(t *testing.T) {
 }
 
 func TestRunRefusesUnknownCommands(t *testing.T) {
-	for _, args := range [][]string{{"runnr"}, {"runner", "start"}, {"runner", "uninstall", "now"}, {"runner", "install", "--bogus"}} {
+	for _, args := range [][]string{{"runner", "start"}, {"runner", "uninstall", "now"}, {"runner", "install", "--bogus"}} {
 		// Act
 		err := run(context.Background(), args, &bytes.Buffer{})
 
