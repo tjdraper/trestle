@@ -1,0 +1,17 @@
+# The Swift code's line length (SwiftLint's 140) and sorted imports.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 140
+PointerAlignment: Left
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortLambdasOnASingleLine: All
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^"'
+    Priority: 1
+  - Regex: '^<Q'
+    Priority: 2
+  - Regex: '^<'
+    Priority: 3

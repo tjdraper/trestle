@@ -139,9 +139,9 @@ Keys and secrets:
 
 ## Build Quality
 
-Every build has zero warnings: compiler, SwiftLint, and golangci-lint alike. The app builds for macOS and iOS, TrestleKit for both, and the `trestle` binary for macOS, with cgo allowed, and for Linux on x86_64 and arm64 with `CGO_ENABLED=0`.
+Every build has zero warnings: compiler, SwiftLint, golangci-lint, `clang-tidy`, `qmllint`, Biome, and `tsc` alike. The app builds for macOS and iOS, TrestleKit for both, and the `trestle` binary for macOS, with cgo allowed, and for Linux on x86_64 and arm64 with `CGO_ENABLED=0`. The Linux app builds on Clu and in the Ubuntu 22.04 container (`Linux/AGENTS.md`).
 
-`Scripts/build-and-test.sh` runs every build, lint, and test, and fails on any warning. It uses its own derived data under `build/` and treats compiler warnings as errors, so a warning can't hide behind an incremental build. Run it before reporting work as complete.
+`Scripts/build-and-test.sh` runs every build, lint, and test the computer it runs on can, and fails on any warning: the Apple app on a Mac, the Linux app on Linux, and the Go module and the transcript on both. It uses its own derived data under `build/` and treats compiler warnings as errors, so a warning can't hide behind an incremental build. Run it before reporting work as complete, on Ivy and, when the work touches the Linux app or the Linux runner, on Clu.
 
 The Xcode `BuildProject` MCP tool builds whichever scheme and destination Xcode currently has selected, and there is no reliable way to detect which platform that was. Don't rely on it; use the script or `xcodebuild` from the command line.
 
@@ -153,6 +153,13 @@ A clean build is not evidence that anything works. Launching the app and looking
 - Keychain items and Secure Enclave keys
 - Sparkle updates
 - push notifications, Face ID, and local network access on iPad and iPhone
+
+## Transcript Conventions
+
+- `Transcript/` is TypeScript, bundled by esbuild (`build.js`) into `Transcript/build/bundle/`, the folder both apps embed. Types are worth the build step for a renderer this intricate.
+- `npm run check` runs Biome, which lints and formats, and `tsc` with strict settings. `npm run format` applies Biome's formatting.
+- Dependencies are pinned exactly in `package.json`, and each one ships inside both apps, so it has to earn its place and have a license compatible with MIT, as for Go. npm runs no dependency's install script unless `allowScripts` approves it.
+- The bundle loads nothing from the network and runs under the content security policy in the security rules above.
 
 ## Go Conventions
 

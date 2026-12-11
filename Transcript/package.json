@@ -1,0 +1,22 @@
+{
+    "name": "trestle-transcript",
+    "private": true,
+    "license": "MIT",
+    "type": "module",
+    "engines": {
+        "node": ">=22"
+    },
+    "scripts": {
+        "build": "node build.js",
+        "check": "biome check --error-on-warnings && tsc --noEmit",
+        "format": "biome check --write"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "2.6.10",
+        "esbuild": "0.28.2",
+        "typescript": "7.0.2"
+    },
+    "allowScripts": {
+        "esbuild": false
+    }
+}

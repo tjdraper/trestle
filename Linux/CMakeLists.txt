@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(Trestle VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Debug)
+endif()
+
+# The oldest Qt the code supports is the one the Ubuntu 22.04 container builds with.
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg)
+qt_standard_project_setup(REQUIRES 6.12)
+
+option(TRESTLE_CLANG_TIDY "Run clang-tidy on the app's own sources as they compile" ON)
+find_program(TRESTLE_CLANG_TIDY_EXECUTABLE clang-tidy)
+
+# Applied to the app's own targets only, so third-party code builds with its own flags.
+function(trestle_strict target)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    if(TRESTLE_CLANG_TIDY AND TRESTLE_CLANG_TIDY_EXECUTABLE)
+        set_target_properties(${target} PROPERTIES CXX_CLANG_TIDY "${TRESTLE_CLANG_TIDY_EXECUTABLE};--quiet")
+    endif()
+endfunction()
+
+add_subdirectory(src)
+
+enable_testing()

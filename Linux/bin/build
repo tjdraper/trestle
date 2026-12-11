@@ -1,0 +1,23 @@
+#!/bin/sh
+# Builds the app into build/clu, Debug unless CMAKE_BUILD_TYPE says otherwise.
+# --ubuntu builds the same in the Ubuntu 22.04 container the AppImage is built in, into
+# build/ubuntu-22.04, so C++ that GCC 11 can't compile fails the day it's written.
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+IMAGE=trestle-ubuntu-22.04:qt-6.12.1
+
+if [ "${1:-}" = "--ubuntu" ]; then
+    shift
+    docker image inspect "$IMAGE" >/dev/null 2>&1 ||
+        docker build -t "$IMAGE" "$ROOT/packaging/ubuntu-22.04"
+    exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+        --volume "$ROOT:/src" --workdir /src "$IMAGE" \
+        sh -c 'BUILD_DIR=build/ubuntu-22.04 bin/build "$@"' build "$@"
+fi
+
+BUILD_DIR="$ROOT/${BUILD_DIR:-build/clu}"
+cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE:-Debug}" >/dev/null
+cmake --build "$BUILD_DIR" "$@"
+# qmllint runs as its own target, since the compile doesn't run it.
+cmake --build "$BUILD_DIR" --target all_qmllint

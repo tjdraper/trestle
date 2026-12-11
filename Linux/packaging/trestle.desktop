@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Trestle
+Comment=Run and follow coding agent sessions on your computers
+Exec=trestle-app
+Icon=trestle
+Terminal=false
+Categories=Development;
+StartupNotify=true
+StartupWMClass=trestle

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Builds and starts the app with its log on standard error. Arguments go to the app.
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+"$ROOT/bin/build"
+QT_FORCE_STDERR_LOGGING=1 exec "$ROOT/build/clu/src/trestle-app" "$@"
