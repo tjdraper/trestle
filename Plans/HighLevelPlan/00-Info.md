@@ -10,7 +10,7 @@ Check off a slice here when its "done when" is true.
 
 ### Phase A: Foundations
 
-- [ ] [A1. App icon](01-A1-AppIcon.md): UI, 1 session, needs you
+- [x] [A1. App icon](01-A1-AppIcon.md): UI, 1 session, needs you
 - [ ] [A2. The Apple and Go projects](02-A2-TheAppleAndGoProjects.md): Engine, 1 session
 - [ ] [A3. The Linux and transcript projects](03-A3-TheLinuxAndTranscriptProjects.md): Engine, 1 session
 - [ ] [A4. Qt WebEngine on Linux](04-A4-QtWebEngineOnLinux.md): Engine, 1 session

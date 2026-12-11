@@ -6,7 +6,7 @@ References like §3 point to [00-Info.md](00-Info.md). Done on Ivy.
 
 - **The repository's folders** (§3), with `Linux/` and `Transcript/` left for A3.
 - **`Runner/`:** a Go module building the `trestle` binary, which for now prints its version. `gofmt` and `golangci-lint` configured, and a placeholder test. The Linux build has no cgo; the Mac build may use cgo (§3).
-- **`Apple/`:** `Trestle.xcodeproj` with one multiplatform app target showing an empty window, and `TrestleKit` as a local Swift package with a placeholder test. Swift 6, with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` for the app. Minimum macOS 26, iOS 26, and iPadOS 26. Hardened runtime, and no App Sandbox (§2).
+- **`Apple/`:** `Trestle.xcodeproj` with one multiplatform app target showing an empty window, and `TrestleKit` as a local Swift package with a placeholder test. Swift 6, with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` for the app. Minimum macOS 26, iOS 26, and iPadOS 26. Hardened runtime, and no App Sandbox (§2). The app's icon is `Apple/Trestle.icon`, from A1; `Icons/GenerateIcons.swift` draws it, so change the script rather than the icon.
 - **Signing from a gitignored `.xcconfig`** holding the team ID and bundle ID prefix, with a checked-in template, as in Hive. Debug builds get their own bundle ID.
 - **SwiftLint** through the SwiftLintPlugins package, with Locus Write's `.swiftlint.yml` adapted, and a rule that keeps UI frameworks out of TrestleKit.
 - **`LICENSE`:** MIT.
