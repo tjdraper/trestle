@@ -100,6 +100,118 @@ The user may intentionally stage acceptable work before asking for further chang
 
 This repo will be public and open source. Never commit secrets (signing certificates, notarization credentials, App Store Connect keys, update signing keys, private keys, API credentials); read them from the Keychain, 1Password, or environment variables. Write code, comments, commit messages, plans, and docs with a public audience in mind.
 
+The team ID and bundle ID prefix live only in the gitignored `Apple/Configuration/Signing.local.xcconfig`, with a template checked in. Never write them into the project file, a plist, or code.
+
 ## Not a Harness
 
 Trestle is a front-end to existing agent harnesses, such as Claude Code. It never implements its own agent loop, model client, or tools. When a harness has a setting, a login, or a file for something (permissions, models, MCP servers, hooks, memory), Trestle uses the harness's own and never keeps a parallel copy.
+
+## Security
+
+Trestle treats every network, the tailnet included, as the open internet. A paired device can run commands on the computer through a harness, so pairing is as powerful as SSH access. These rules hold for every change, including temporary ones, test builds, and Debug configurations. Never add a bypass "just for testing". The plan's §8 and §10 explain them.
+
+The runner:
+
+- Nothing leaves the computer without TLS 1.3. No plain listener, option, or fallback.
+- By default the runner listens only on its Unix socket, which only its user can open. Any other address is a setting the user turns on.
+- Only the challenge endpoint, the pairing endpoint while a pairing window is open, and the health check answer unauthenticated requests. Everything else is refused before routing or parsing.
+- Opening a pairing window needs the person at the computer: Touch ID or the password through LocalAuthentication on Apple devices and in the CLI on a Mac, and the account password on Linux. Reaching the local socket is never enough, since every agent running as the user can.
+- Pairing codes carry the runner's key hash and a one-time token, and expire in about 5 minutes. There is no short code to type, since that would mean trusting the network for the key.
+- Failed sign-ins and pairing attempts are rate limited per address and per device, never for everyone at once.
+- Runners pair with each other only when the user has turned that on for that runner.
+
+Clients:
+
+- Never skip or loosen the pin on a runner's key, and never accept a changed key without the user pairing again.
+- Only a person answers permission requests and forms, or switches a session to a more permissive mode. The apps answer in their native interface. The CLI and TUI answer only in an interactive terminal, after a confirmation at a prompt, and refuse without one or with `--json`.
+
+The transcript's web view, since agent output can carry text from anywhere:
+
+- Markdown renders with no raw HTML, and every element is built as text, never as markup from content.
+- The page runs under a content security policy of `default-src 'self'`, with no inline script, and loads nothing from the network.
+- The bridge between the web view and the app never carries an answer to a permission request or form.
+- Links open in the user's browser through the app, never in the web view.
+
+Keys and secrets:
+
+- Keys live only where §8 puts them: the Keychain or the Secure Enclave on Apple devices, the Secret Service in the Linux app, and `0600` files for the runner and the CLI on Linux.
+- No response, log, error message, or file outside those holds a key, a session token, a pairing code, or a harness's login.
+
+## Build Quality
+
+Every build has zero warnings: compiler, SwiftLint, and golangci-lint alike. The app builds for macOS and iOS, TrestleKit for both, and the `trestle` binary for macOS, with cgo allowed, and for Linux on x86_64 and arm64 with `CGO_ENABLED=0`.
+
+`Scripts/build-and-test.sh` runs every build, lint, and test, and fails on any warning. It uses its own derived data under `build/` and treats compiler warnings as errors, so a warning can't hide behind an incremental build. Run it before reporting work as complete.
+
+The Xcode `BuildProject` MCP tool builds whichever scheme and destination Xcode currently has selected, and there is no reliable way to detect which platform that was. Don't rely on it; use the script or `xcodebuild` from the command line.
+
+A clean build is not evidence that anything works. Launching the app and looking at it is, with one exception: **anything touching a permission, an entitlement, code signing, or how the system registers the runner has to be tested in an installed build**, never one started from Terminal or Xcode. macOS attributes a permission to the process responsible for launching the app, so a build started from a terminal inherits the terminal's own grants and appears to work. On iPad and iPhone, that means TestFlight. For this project that covers:
+
+- registering the runner with `SMAppService.agent` and approving it in Login Items
+- Local Network access, and access to Documents and removable volumes, attributed to `Trestle.app` through `AssociatedBundleIdentifiers`
+- the Claude adapter running under the hardened runtime, and any JIT entitlements it needs
+- Keychain items and Secure Enclave keys
+- Sparkle updates
+- push notifications, Face ID, and local network access on iPad and iPhone
+
+## Go Conventions
+
+- `Runner/` is one module, building the one `trestle` binary from `cmd/trestle`. Its packages go under `Runner/internal/`, named for what they do (`Architecture/README.md`).
+- `gofmt` and `golangci-lint`, configured in `Runner/.golangci.yml`, pass with no issues for macOS and for Linux. A `//nolint` comment names the linter and says why.
+- The Linux binary is static, with no cgo, so it runs on any distribution: SQLite through a pure-Go driver, and nothing else that needs C. cgo is allowed only in files built for darwin, for the Keychain and LocalAuthentication.
+- Prefer the standard library. A new dependency has to earn its place and have a license compatible with MIT.
+- Wrap errors with `%w` and the context a reader needs. Never panic on anything a caller, a harness, or the network can cause.
+- Anything that blocks, does I/O, or runs a child process takes a `context.Context`, and child processes stop when it's cancelled.
+- Tests use the standard `testing` package and run with `-race`.
+
+## Using Ivy
+
+Ivy (`scutil --get LocalHostName` prints `Ivy`) is a Mac that runs agents unattended, so nobody is working at it. There, build, launch, quit, and drive the Debug app with `Scripts/install-test-build.sh --mac` without asking. Several sessions share Ivy's screen, so take the screen lease described in `~/.claude/rules/host/screen-lease.md` before launching or driving an app or taking a screenshot. Ivy has no monitor and its display sleeps, so wake it with `caffeinate -u -t 2` just before a screenshot.
+
+On any other Mac, the user is usually working at it while you work. Don't drive it without asking first: no scripted keystrokes or clicks, no bringing apps to the front or quitting them, and no installing a test build over a running copy. Do everything else first, then ask. When the user has said they've left the computer to you, go ahead without asking.
+
+On every Mac, Ivy included, never stop, replace, register, or unregister an installed Trestle runner without asking. It may be running real sessions.
+
+## Tests
+
+- Tests never start a real harness or use a real login. They run against a fake ACP agent that plays back fixtures.
+- Tests never register the runner with launchd or systemd, never use the real Keychain or Secure Enclave, and listen only on a Unix socket in a temporary folder or a loopback port the system chooses. Keep logic testable apart from those.
+- Protocol tests read the shared fixtures in `Protocol/`, so the Swift, C++, and Go clients agree.
+- Every security rule above needs a test for its refusal: the unauthenticated request turned away before parsing, the replayed signature rejected, the changed key refused, and the permission answer refused without a terminal.
+- Checking by hand uses a scratch project, never one of the user's real repositories, and never the user's real sessions beyond reading them. Anything that logs in or out uses a separate `CLAUDE_CONFIG_DIR`, never the real login.
+
+## Logs
+
+Most of what the runner does happens while nobody is looking, so it records what it did and why: which session started, resumed, or closed, which line restarted, what was refused, how long it took, and what failed.
+
+- Log decisions, kinds, counts, and durations. Never prompts, replies, tool output, file paths, project names, device names, pairing codes, or tokens. A session's content belongs to the harness.
+- No log, at any level, contains a secret or key material.
+- On Apple platforms, `os_log` redacts interpolated strings unless marked `privacy: .public`, so such a value either leaks or shows as `<private>`. Mark a value public only when the rule above allows logging it.
+- `log show` and `log stream` leave out info-level entries unless given `--info`, which looks exactly like an app that logged nothing.
+
+## Swift 6 Concurrency
+
+The project uses Swift 6. The app sets `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so its code is main-actor-isolated by default; opt out only when needed. TrestleKit is nonisolated by default, because its client's network work doesn't belong on the main actor.
+
+- **Pure value types** (enums, simple structs/classes with no isolated dependencies) may be marked `nonisolated` so they remain callable from any actor.
+- **Prefer fixing call sites over widening `nonisolated` surface.** When a concurrency error pops up, first ask whether the calling code should be on the main actor; reach for `nonisolated` only when the type truly has no actor affinity.
+- **`nonisolated(unsafe)` requires a justification.** Every use must have a comment explaining why the safety claim holds, and must suppress the `nonisolated_unsafe` SwiftLint rule via `// swiftlint:disable:next nonisolated_unsafe`. The justification must describe what enforces single-threaded access (e.g. "callback fires on main thread", "value handed straight to continuation and never aliased").
+- **Prefer Sendable-by-construction over `nonisolated(unsafe)`.** When wrapping callback APIs in `withCheckedContinuation`, do type conversion inside the callback so the wrapper returns a Sendable concrete type instead of a non-Sendable opaque one.
+- **Prefer async sequence APIs over manual observer registration** for NotificationCenter and similar callback patterns. The `notifications(named:)` + `compactMap` + `for await` pattern eliminates manual teardown and the associated isolation gymnastics.
+
+## Color and Dark Mode
+
+These apply to the Apple app. The transcript takes its colors from the app, so they apply to it too.
+
+- When writing or adjusting colors, always consider both light and dark mode. Reason about both before reporting work as complete.
+- Prefer system semantic colors over literal RGB values — they adapt automatically. Use SwiftUI's semantic styles (`.primary`, `.secondary`, `.background`, `.separator`) in shared code, and `NSColor` / `UIColor` semantic colors (`.windowBackgroundColor`, `.systemBackground`, `.separatorColor`, etc.) only behind a platform check, since the two sets differ.
+- For custom brand or themed colors, define them in an asset catalog with explicit Light and Dark variants, not as inline `Color(red: …)` literals.
+- Never use bare `.white` / `.black` / hard-coded RGB for backgrounds, panels, borders, or strokes. Those stay the same in dark mode and look broken.
+- When fixing or adjusting one color in a view, audit nearby colors in the same view. If one was hard-coded, the rest probably are too.
+
+## Review Standard
+
+Before closing work, self-check against:
+
+- `Architecture/README.md`
+- `Architecture/ReviewChecklist.md`

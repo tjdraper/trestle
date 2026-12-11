@@ -20,3 +20,6 @@ build/
 # Local signing and release config (secrets stay in the Keychain or environment)
 .env
 *.local.xcconfig
+
+# The project's Package.resolved pins what the local package depends on
+/Apple/TrestleKit/Package.resolved
