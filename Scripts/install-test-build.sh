@@ -87,18 +87,33 @@ run_on_mac() {
     echo "Built and opened a Debug build of the working tree."
 }
 
+# Prints the value of $1 in Signing.local.xcconfig.
+signing_setting() {
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\\([^[:space:]]*\\).*/\\1/p" \
+        "$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig" | tail -n 1
+}
+
 # Builds the runner and installs it as a LaunchAgent. The binary goes in the home folder, since
 # a process launchd starts can't open a file on a removable volume, its own binary included,
 # until someone approves a prompt for it, and the repository may be on one.
 install_runner() {
     local binary="$HOME/Library/Developer/Trestle/trestle"
-    local prefix
-    prefix="$(sed -n 's/^[[:space:]]*BUNDLE_ID_PREFIX[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' \
-        "$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig" | tail -n 1)"
-    [[ -n "$prefix" ]] || fail "set BUNDLE_ID_PREFIX in Apple/Configuration/Signing.local.xcconfig"
+    local prefix team
+    prefix="$(signing_setting BUNDLE_ID_PREFIX)"
+    team="$(signing_setting DEVELOPMENT_TEAM)"
+    [[ -n "$prefix" && -n "$team" ]] ||
+        fail "set DEVELOPMENT_TEAM and BUNDLE_ID_PREFIX in Apple/Configuration/Signing.local.xcconfig"
 
     step "Building the runner"
     (cd "$REPO_ROOT/Runner" && go build -o "$binary" ./cmd/trestle)
+    # A privacy grant such as Full Disk Access matches an ad hoc signature by its exact hash, so it
+    # would be lost on every rebuild. Signed with a stable identity and identifier, it's kept.
+    # codesign refuses a name that matches more than one identity.
+    codesign --force --sign "Apple Development" --identifier "$prefix.trestle" "$binary"
+    local signed
+    signed="$(codesign -dv "$binary" 2>&1)"
+    grep -qx "TeamIdentifier=$team" <<<"$signed" ||
+        fail "the Apple Development identity in the keychain isn't for the team in Signing.local.xcconfig"
 
     step "Fetching the Claude adapter"
     local arch
