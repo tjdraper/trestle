@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/acp/acptest"
+	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
@@ -26,7 +27,7 @@ func TestMain(m *testing.M) {
 }
 
 // startRunner serves a runner whose one line, claude, plays the recording in the sessions
-// package's testdata, and returns its socket's path.
+// package's testdata, and returns its socket's path. Its data directory is the socket's folder.
 func startRunner(t *testing.T, recording string) string {
 	t.Helper()
 	agent := acptest.New(t, filepath.Join("..", "sessions", "testdata", recording))
@@ -70,7 +71,12 @@ func startRunner(t *testing.T, recording string) string {
 		t.Fatal(err)
 	}
 	server := socket.NewServer(socket.Runner{Name: "Ivy", Version: "test", OS: "macOS", Arch: "arm64"}, log)
-	server.Lines, server.Sessions, server.Settings = registry, coordinator, keeper
+	kept, err := attachments.Open(dir, db, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coordinator.Attachments = kept
+	server.Lines, server.Sessions, server.Settings, server.Attachments = registry, coordinator, keeper, kept
 	served := make(chan struct{})
 	go func() {
 		_ = server.Serve(ctx, l)

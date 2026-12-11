@@ -69,6 +69,17 @@ var migrations = []string{
 	CREATE TRIGGER search_message_removed AFTER DELETE ON search_messages BEGIN
 		INSERT INTO search_text (search_text, rowid, text) VALUES ('delete', old.id, old.text);
 	END;`,
+	`CREATE TABLE attachments (
+		attachment_id TEXT PRIMARY KEY,
+		session_id TEXT NOT NULL,
+		name TEXT NOT NULL,
+		mime_type TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		file TEXT NOT NULL,
+		saved_at INTEGER NOT NULL
+	);
+	CREATE INDEX attachments_session ON attachments (session_id);
+	CREATE INDEX attachments_saved ON attachments (saved_at);`,
 }
 
 // Store is the open database.

@@ -275,6 +275,8 @@ func runNew(inv *invocation, args []string) error {
 	line := fs.String("line", "claude", "")
 	cwd := fs.String("cwd", ".", "")
 	follow := fs.Bool("follow", false, "")
+	var attach attachFlag
+	fs.Var(&attach, "attach", "")
 	words, err := inv.parse(fs, args, 0, -1)
 	if err != nil {
 		return err
@@ -310,30 +312,36 @@ func runNew(inv *invocation, args []string) error {
 		}
 	}
 	text := strings.Join(words, " ")
-	if text == "" {
+	if text == "" && len(attach) == 0 {
 		return nil
+	}
+	blocks, err := inv.promptBlocks(c, s.SessionID, text, attach)
+	if err != nil {
+		return err
 	}
 	// session/new already made this connection follow the session.
 	w := inv.watch(c, s.SessionID, false)
-	return w.prompt(text, *follow)
+	return w.prompt(blocks, *follow)
 }
 
 func runSend(inv *invocation, args []string) error {
 	fs := inv.flags(true)
 	follow := fs.Bool("follow", false, "")
+	var attach attachFlag
+	fs.Var(&attach, "attach", "")
 	words, err := inv.parse(fs, args, 1, -1)
 	if err != nil {
 		return err
 	}
 	text := strings.Join(words[1:], " ")
-	if text == "" || text == "-" {
+	if text == "-" || text == "" && len(attach) == 0 {
 		in, err := io.ReadAll(inv.env.Stdin)
 		if err != nil {
 			return fmt.Errorf("reading the prompt: %w", err)
 		}
 		text = string(in)
 	}
-	if strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(text) == "" && len(attach) == 0 {
 		return usageError("the prompt is empty")
 	}
 	c, err := inv.connect()
@@ -345,13 +353,17 @@ func runSend(inv *invocation, args []string) error {
 	if err != nil {
 		return err
 	}
+	blocks, err := inv.promptBlocks(c, id, text, attach)
+	if err != nil {
+		return err
+	}
 	w := inv.watch(c, id, false)
 	if *follow {
 		if err := w.open(false); err != nil {
 			return err
 		}
 	}
-	return w.prompt(text, *follow)
+	return w.prompt(blocks, *follow)
 }
 
 func randomKey() string {

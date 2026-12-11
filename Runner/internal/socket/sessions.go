@@ -80,6 +80,13 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 			}
 			return decode(m, func(p params) bool { return p.Path != "" }, func(p params) { sm.AddProject(ctx, p.Path, answer) })
 		}
+	case "files/browse":
+		return func(_ context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			type params struct {
+				Path string `json:"path"`
+			}
+			return decode(m, func(params) bool { return true }, func(p params) { sessions.Browse(p.Path, answer) })
+		}
 	case "projects/remove":
 		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
 			type params struct {

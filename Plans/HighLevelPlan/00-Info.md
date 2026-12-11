@@ -23,7 +23,7 @@ Check off a slice here when its "done when" is true.
 - [x] [B3. Sessions](08-B3-Sessions.md): Engine, 2 sessions
 - [x] [B4. The CLI](09-B4-TheCLI.md): Engine, 1 session
 - [x] [B5. Search](10-B5-Search.md): Engine, 1 session
-- [ ] [B6. Attachments](11-B6-Attachments.md): Engine, 1 session
+- [x] [B6. Attachments](11-B6-Attachments.md): Engine, 1 session
 - [ ] [B7. The runner on Linux](12-B7-TheRunnerOnLinux.md): Engine, 1 session
 
 ### Phase C: Reaching runners over the network
@@ -198,8 +198,8 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 ## §9. Attachments
 
 - **Always uploaded,** even when the app and the runner are on the same computer, so a session never depends on a file you might move or delete.
-- **Images and small text files go straight into the prompt,** as ACP's image and embedded-resource content. If the harness keeps them in its transcript (B6 checks this for Claude), Trestle keeps no copy. If it doesn't, they're saved like other files.
-- **Other files, which the agent opens with its own tools,** such as a CSV, a PDF, or a zip, are saved to the session's folder under the runner's data directory, and the prompt carries a link to that path.
+- **Images and small text files go straight into the prompt,** as ACP's image and embedded-resource content: images up to 5 MiB, and text up to 256 KiB. Claude keeps them in its transcript, so Trestle deletes its copy once the line has the prompt.
+- **Other files, which the agent opens with its own tools,** such as a CSV, a PDF, or a zip, are saved to the session's folder under the runner's data directory, and the prompt carries a link to that path. CSV and tab-separated files count as these however small they are, since the agent analyzes data with its own tools.
 - **Those folders are kept as long as their session exists,** and deleted with it. Settings show how much space they use, with an action to clear files older than a date you choose.
 - **Choosing a project folder** from another computer browses that runner's folders through the protocol.
 
@@ -274,11 +274,11 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 
 ## §17. Open questions
 
-- [ ] Whether Claude's transcript keeps an image sent in a prompt, so a reloaded session still shows it (B6)
 - [ ] How the Linux app and CLI ask for your account password before opening a pairing window (C1)
 - [ ] How a session learns its own runner and ID, so a session it starts on another runner can report back to it (C2)
 - [ ] The transcript renderer's Markdown and highlighting libraries (D1)
 - [ ] Where OpenClaw keeps its full transcripts (I1)
+- [x] Whether Claude's transcript keeps an image sent in a prompt: yes, as base64 in the user message, and the Claude adapter replays it as an image in `user_message_chunk`, so a reloaded session still shows it (B6)
 - [x] Whether `claude --resume`'s picker shows sessions Trestle starts: no, it lists only sessions an interactive `claude` started, hiding every one an SDK started. `claude --resume <id>` continues them (B3)
 - [x] How the runner tells that a terminal has a session open: the Claude adapter's writer guard refuses `session/load` of a session another Claude Code process holds, and its session index says whether that process is in a turn. Between turns the index can't tell a held session from a free one, so taking over can still be refused until the terminal quits Claude (B3, `Protocol/spec.md` §9)
 - [x] Whether Qt WebEngine works for the Linux app on arm64 and inside an AppImage, with its sandbox on: yes, on Clu and in the ARM virtual machine, under the §10 content security policy, adding about 110 MB to the AppImage. Ubuntu 23.10 and later block its sandbox unless an AppArmor profile is installed (A4, `Linux/AGENTS.md`)

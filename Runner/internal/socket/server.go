@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
 	"github.com/tjdraper/trestle/Runner/internal/search"
@@ -45,6 +46,8 @@ type Server struct {
 	Settings *settings.Keeper
 	// Search is the runner's search index. Set it before Serve.
 	Search *search.Index
+	// Attachments keeps uploaded files. Set it before Serve.
+	Attachments *attachments.Keeper
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
 
@@ -240,7 +243,7 @@ func (s *Server) answer(c *conn, m request) bool {
 	case "line/login/cancel":
 		s.cancelLogin(c, m)
 	default:
-		if s.answerSessions(c, m) {
+		if s.answerAttachments(c, m) || s.answerSessions(c, m) {
 			return true
 		}
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)

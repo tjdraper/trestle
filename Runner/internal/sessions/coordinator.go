@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/acp"
+	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
 	"github.com/tjdraper/trestle/Runner/internal/store"
@@ -129,6 +130,8 @@ type Coordinator struct {
 
 	// Everyone returns every connection, for a form outside any session. Set it before Serve.
 	Everyone func() []Follower
+	// Attachments keeps the files clients upload for prompts. Set it before Serve.
+	Attachments *attachments.Keeper
 	// TurnEnded, when set, learns each time a turn ends, such as for the search index to index
 	// what the turn added. Set it before Serve.
 	TurnEnded func(sessionID string)

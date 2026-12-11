@@ -283,11 +283,11 @@ func (w *watcher) endLine() {
 	}
 }
 
-// prompt sends text as a prompt, and follows the turn it starts when asked.
-func (w *watcher) prompt(text string, follow bool) error {
+// prompt sends ACP content as a prompt, and follows the turn it starts when asked.
+func (w *watcher) prompt(blocks []map[string]any, follow bool) error {
 	params := map[string]any{
 		"sessionId":      w.id,
-		"prompt":         []map[string]string{{"type": "text", "text": text}},
+		"prompt":         blocks,
 		"idempotencyKey": randomKey(),
 	}
 	err := w.c.Call(w.inv.ctx, "session/prompt", params, nil)

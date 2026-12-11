@@ -179,6 +179,8 @@ On any other Mac, the user is usually working at it while you work. Don't drive 
 
 On every Mac, Ivy included, never stop, replace, register, or unregister an installed Trestle runner without asking. It may be running real sessions.
 
+The runner on Ivy needs Full Disk Access. Without it, the login shell it reads its PATH from hangs on a privacy prompt nobody can see, since the user's shell config lives in iCloud Drive. The runner then can't find `claude` and reports the harness missing. `Scripts/install-test-build.sh --runner` signs `trestle` ad hoc, so every reinstall loses the grant. Before reinstalling the runner, say that the user has to grant Full Disk Access to `~/Library/Developer/Trestle/trestle` again in System Settings, and wait for them to do it before checking anything with real Claude.
+
 ## Tests
 
 - Tests never start a real harness or use a real login. They run against a fake ACP agent that plays back fixtures.

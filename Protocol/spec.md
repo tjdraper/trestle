@@ -353,13 +353,22 @@ Every attachment is uploaded, even on the runner's own computer (§9 of the plan
 
 1. `attachment/start` with `sessionId`, `name`, `mimeType`, `size` in bytes, and `sha256` (base64) answers with an `attachmentId` and the `chunkSize` to send, at most 1 MiB. A file over the runner's limit is refused with `attachmentRejected` (1030) and `data.reason` `tooLarge`.
 2. `attachment/append` with `attachmentId`, `offset`, and `data` sends each chunk, in order. `offset` has to equal the bytes received so far, and each chunk is at most `chunkSize`. Anything else is refused with `-32602`.
-3. `attachment/finish` checks the size and checksum, refusing with `attachmentRejected` and `data.reason` `mismatch`, and answers with `attachment`, `{"attachmentId", "name", "mimeType", "size"}`.
+3. `attachment/finish` checks the size and checksum, refusing with `attachmentRejected` and `data.reason` `mismatch` and throwing the upload away, and answers with `attachment`, `{"attachmentId", "name", "mimeType", "size"}`.
 
 - **`name` is for display only.** The runner names the file it saves itself, from the attachment ID and the name with every path separator and leading dot removed, so a name like `../../.claude/settings.json` can't write anywhere but the session's folder.
 - **An attachment belongs to its session.** A prompt to another session that names it gets `notFound` (1010).
 - **An upload not finished within an hour** is thrown away, and its ID gets `notFound`.
 
-The prompt names it with an ACP resource link, `{"type": "resource_link", "uri": "trestle-attachment:<attachmentId>", "name": "…"}`. Before sending the prompt to the line, the runner replaces it with ACP image or embedded-resource content, or with a resource link to the file it saved in the session's folder, and the echoed prompt shows what the line got. B6 settles which.
+The prompt names it with an ACP resource link, `{"type": "resource_link", "uri": "trestle-attachment:<attachmentId>", "name": "…"}`. Before sending the prompt to the line, the runner replaces it with what the line gets, and the echoed prompt shows that:
+
+- **An image** of PNG, JPEG, GIF, or WebP, up to 5 MiB, becomes ACP image content when the line's prompt capabilities take images.
+- **A text file** up to 256 KiB, in UTF-8, becomes ACP embedded-resource content with its `text`, when the line takes embedded context. CSV and tab-separated files are left out, since the agent analyzes data with its own tools.
+- **Anything else** becomes a resource link to the file saved in the session's folder, `{"type": "resource_link", "uri": "file://…", "name", "mimeType", "size"}`, which the agent opens with its own tools.
+
+The harness keeps an image or text sent in the prompt in its transcript, as Claude does, so once the line has the prompt, the runner deletes its own copy. A saved file stays until its session is deleted, or until it's cleared:
+
+- **`attachments/usage`** answers with `files`, how many the runner keeps, and `bytes`, their size.
+- **`attachments/clear`** with `before`, a time, deletes every file saved before it, and answers as `attachments/usage` does. A prompt sent later that links a cleared file still names its path, and the agent finds nothing there.
 
 ## 12. Devices and pairing
 
@@ -455,6 +464,8 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `attachment/start` | client | | | §11 |
 | `attachment/append` | client | | | §11 |
 | `attachment/finish` | client | | | §11 |
+| `attachments/usage` | client | | | §11 |
+| `attachments/clear` | client | | | §11 |
 | `devices/list` | client | | | §12 |
 | `devices/revoke` | client | | | §12 |
 | `pairing/open` | client | | always | §12 |
@@ -510,8 +521,7 @@ They don't check each message's fields yet. A JSON Schema for each message would
 
 ## Left to later slices
 
-- **C1, C2, and B6** add their own settings (§6): listen addresses, runner pairing, and attachment storage with clearing files older than a date.
-- **B6** settles how each attachment reaches the line.
+- **C1 and C2** add their own settings (§6): listen addresses and runner pairing.
 - **C1** settles the default port and how a person opens a pairing window from the CLI on Linux.
 - **C2** adds queuing a prompt to a busy session, and a runner as a device.
 - **E5** adds listing a project's files for @-mentions, since `files/browse` lists only folders.

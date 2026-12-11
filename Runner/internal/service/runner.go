@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
@@ -78,7 +79,12 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	kept, err := attachments.Open(cfg.DataDir, db, cfg.Log)
+	if err != nil {
+		return err
+	}
 	coordinator := sessions.New(ctx, registry, db, keeper, cfg.Log)
+	coordinator.Attachments = kept
 	// Deferred after the registry's Close, so it runs first: once ctx is cancelled, the
 	// coordinator's turns and polls end, then the lines stop.
 	defer coordinator.Wait()
@@ -99,6 +105,7 @@ func Run(ctx context.Context, cfg Config) error {
 	server.Sessions = coordinator
 	server.Settings = keeper
 	server.Search = index
+	server.Attachments = kept
 	cfg.Log.Info("runner started", "version", cfg.Version, "startup", time.Since(started).Round(time.Millisecond))
 	err = server.Serve(ctx, listener)
 	cfg.Log.Info("runner stopped", "uptime", time.Since(started).Round(time.Second))

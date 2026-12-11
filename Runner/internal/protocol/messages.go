@@ -70,6 +70,8 @@ var Messages = []Message{
 	{Method: "attachment/start", Sender: SentByClient},
 	{Method: "attachment/append", Sender: SentByClient},
 	{Method: "attachment/finish", Sender: SentByClient},
+	{Method: "attachments/usage", Sender: SentByClient},
+	{Method: "attachments/clear", Sender: SentByClient},
 	{Method: "devices/list", Sender: SentByClient},
 	{Method: "devices/revoke", Sender: SentByClient},
 	{Method: "pairing/open", Sender: SentByClient, Person: NeedsPerson},

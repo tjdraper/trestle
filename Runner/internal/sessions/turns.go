@@ -3,9 +3,13 @@ package sessions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/attachments"
+	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
 // PromptParams are session/prompt's parameters.
@@ -81,7 +85,11 @@ func (m *Coordinator) Prompt(ctx context.Context, f Follower, p PromptParams, an
 		refuse(errNeedsPerson)
 		return
 	}
-	if e := m.checkContent(s, p.Prompt); e != nil {
+	prompt, inline, e := m.withAttachments(ctx, s, p.Prompt)
+	if e == nil {
+		e = m.checkContent(s, prompt)
+	}
+	if e != nil {
 		refuse(e)
 		return
 	}
@@ -102,22 +110,30 @@ func (m *Coordinator) Prompt(ctx context.Context, f Follower, p PromptParams, an
 	}
 	// The turn starts while s.mu is held, so nothing the line sends about it reaches a follower
 	// before the answer and the echoed prompt.
-	m.wg.Go(func() { m.turn(s, p.Prompt) })
+	m.wg.Go(func() { m.turn(s, prompt, inline) })
 	answer(struct{}{}, nil)
-	for _, block := range p.Prompt {
+	for _, block := range prompt {
 		s.emitLocked("session/event", map[string]any{"update": map[string]any{"sessionUpdate": "user_message_chunk", "content": block}})
 	}
 	s.updatedAt, s.stopReason = now(), ""
 	s.setStateLocked(StateRunning, nil)
 }
 
-// turn runs one prompt turn in the line, and reports how it ended.
-func (m *Coordinator) turn(s *Session, prompt []json.RawMessage) {
+// turn runs one prompt turn in the line, and reports how it ended. Attachments sent inline are
+// removed once the line has them, since the harness keeps them in its transcript.
+func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.Attachment) {
 	started := time.Now()
 	var res struct {
 		StopReason string `json:"stopReason"`
 	}
 	err := s.line.Call(m.ctx, "session/prompt", map[string]any{"sessionId": s.harnessID, "prompt": prompt}, &res)
+	if err == nil {
+		for _, a := range inline {
+			if err := m.Attachments.Remove(m.ctx, a); err != nil {
+				m.log.Warn("couldn't remove an attachment the harness keeps")
+			}
+		}
+	}
 	if m.TurnEnded != nil {
 		// Deferred before s.mu's unlock, so it runs after it.
 		defer m.TurnEnded(s.id)
@@ -180,8 +196,6 @@ func (m *Coordinator) checkContent(s *Session, prompt []json.RawMessage) *Error 
 			return invalid("Each part of a prompt must be an ACP content block.")
 		}
 		switch {
-		case block.Type == "resource_link" && strings.HasPrefix(block.URI, "trestle-attachment:"):
-			return notFound("attachment")
 		case !started:
 		case block.Type == "image" && !caps.Prompt.Image,
 			block.Type == "audio" && !caps.Prompt.Audio,
@@ -190,6 +204,46 @@ func (m *Coordinator) checkContent(s *Session, prompt []json.RawMessage) *Error 
 		}
 	}
 	return nil
+}
+
+// withAttachments replaces each attachment the prompt names with the content its line gets
+// (Protocol/spec.md §11), and returns the attachments sent inline.
+func (m *Coordinator) withAttachments(ctx context.Context, s *Session, prompt []json.RawMessage) ([]json.RawMessage, []store.Attachment, *Error) {
+	caps, _, _ := s.line.Capabilities()
+	out := make([]json.RawMessage, 0, len(prompt))
+	var inline []store.Attachment
+	for _, raw := range prompt {
+		var block struct {
+			Type string `json:"type"`
+			URI  string `json:"uri"`
+		}
+		_ = json.Unmarshal(raw, &block)
+		id, named := strings.CutPrefix(block.URI, "trestle-attachment:")
+		if block.Type != "resource_link" || !named {
+			out = append(out, raw)
+			continue
+		}
+		if m.Attachments == nil {
+			return nil, nil, notFound("attachment")
+		}
+		c, err := m.Attachments.Content(ctx, s.id, id, attachments.Caps{Image: caps.Prompt.Image, EmbeddedContext: caps.Prompt.EmbeddedContext})
+		switch {
+		case errors.Is(err, attachments.ErrNotFound):
+			return nil, nil, notFound("attachment")
+		case err != nil:
+			m.log.Error("couldn't read an attachment")
+			return nil, nil, errInternal
+		}
+		body, err := json.Marshal(c.Block)
+		if err != nil {
+			return nil, nil, errInternal
+		}
+		out = append(out, body)
+		if c.Inline {
+			inline = append(inline, c.Attachment)
+		}
+	}
+	return out, inline, nil
 }
 
 // Cancel ends the session's turn, and answers every request it was waiting on as cancelled.
@@ -384,6 +438,11 @@ func (m *Coordinator) Delete(ctx context.Context, id string, answer Answer) {
 	}
 	if err := m.store.ForgetSession(ctx, s.id); err != nil {
 		m.log.Warn("couldn't forget a deleted session", "error", err)
+	}
+	if m.Attachments != nil {
+		if err := m.Attachments.RemoveSession(s.id); err != nil {
+			m.log.Warn("couldn't remove a deleted session's attachments")
+		}
 	}
 	m.forget(s)
 	s.mu.Lock()
