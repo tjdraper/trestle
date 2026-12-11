@@ -2,22 +2,71 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/tjdraper/trestle/Runner/internal/service"
 )
 
 // Release builds set this with -ldflags "-X main.version=<version>".
 var version = "dev"
 
+const usage = `usage:
+  trestle                     print the version
+  trestle runner              run the runner in the foreground
+  trestle runner install [--associated-bundle-id <id>]
+                              run the runner at login, for development
+  trestle runner uninstall    stop running the runner at login
+`
+
 func main() {
-	if err := run(os.Stdout); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:], os.Stdout)
+	stop()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "trestle:", err)
+		if errors.Is(err, errUsage) {
+			fmt.Fprint(os.Stderr, usage)
+		}
 		os.Exit(1)
 	}
 }
 
-func run(out io.Writer) error {
-	_, err := fmt.Fprintf(out, "trestle %s\n", version)
-	return err
+var errUsage = errors.New("unknown command")
+
+func run(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) == 0 {
+		_, err := fmt.Fprintf(out, "trestle %s\n", version)
+		return err
+	}
+	if args[0] != "runner" {
+		return errUsage
+	}
+	switch {
+	case len(args) == 1:
+		dataDir, err := service.DataDir()
+		if err != nil {
+			return err
+		}
+		return service.Run(ctx, service.Config{DataDir: dataDir, Version: version, Log: service.NewLogger()})
+	case args[1] == "install":
+		flags := flag.NewFlagSet("trestle runner install", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		var opts service.InstallOptions
+		flags.StringVar(&opts.AssociatedBundleID, "associated-bundle-id", "", "")
+		if err := flags.Parse(args[2:]); err != nil || flags.NArg() > 0 {
+			return errUsage
+		}
+		return service.Install(ctx, opts)
+	case args[1] == "uninstall" && len(args) == 2:
+		return service.Uninstall(ctx)
+	default:
+		return errUsage
+	}
 }

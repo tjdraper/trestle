@@ -1,0 +1,251 @@
+// Package socket is the runner's Unix socket, which clients on its own computer connect to
+// (Protocol/spec.md §2 and §3).
+package socket
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/protocol"
+)
+
+// protocolVersion is the one major version of the protocol this runner speaks.
+const protocolVersion = 1
+
+// Runner describes the runner to clients, in hello's and runner/status's answers.
+type Runner struct {
+	Name    string
+	Version string
+	OS      string
+	Arch    string
+}
+
+// Server answers clients on the runner's Unix socket.
+type Server struct {
+	runner Runner
+	log    *slog.Logger
+	// uid is the only user whose connections are served: the runner's own.
+	uid int
+
+	mu       sync.Mutex
+	conns    map[*conn]struct{}
+	stopping bool
+	wg       sync.WaitGroup
+}
+
+// NewServer makes a server that serves only connections from the runner's own user.
+func NewServer(runner Runner, log *slog.Logger) *Server {
+	return &Server{runner: runner, log: log, uid: os.Getuid(), conns: map[*conn]struct{}{}}
+}
+
+// Listen creates the socket at path, which only its user can open. The caller removes any socket
+// a runner that stopped left behind first.
+func Listen(path string) (*net.UnixListener, error) {
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return nil, fmt.Errorf("socket: listening: %w", err)
+	}
+	// The data directory is already private to the user. This keeps the socket private as well
+	// if the directory's mode is ever loosened.
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = l.Close()
+		return nil, fmt.Errorf("socket: restricting the socket: %w", err)
+	}
+	return l, nil
+}
+
+// Serve accepts connections until ctx is cancelled, then tells each client the runner is
+// stopping, closes them, and returns once every connection has finished.
+func (s *Server) Serve(ctx context.Context, l *net.UnixListener) error {
+	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
+	defer stop()
+
+	for {
+		c, err := l.AcceptUnix()
+		if err != nil {
+			if ctx.Err() != nil {
+				s.closeAll()
+				s.wg.Wait()
+				return nil
+			}
+			return fmt.Errorf("socket: accepting a connection: %w", err)
+		}
+		s.wg.Go(func() { s.serve(c) })
+	}
+}
+
+func (s *Server) closeAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopping = true
+	for c := range s.conns {
+		// A client that stopped reading would otherwise hold up stopping the runner.
+		_ = c.raw.SetWriteDeadline(time.Now().Add(time.Second))
+		c.notify("connection/closing", map[string]string{"reason": "runnerStopping"})
+		_ = c.raw.Close()
+	}
+}
+
+func (s *Server) serve(raw *net.UnixConn) {
+	started := time.Now()
+	defer func() { _ = raw.Close() }()
+
+	uid, err := peerUID(raw)
+	if err != nil {
+		s.log.Warn("refused a connection whose user couldn't be read")
+		return
+	}
+	if uid != s.uid {
+		s.log.Warn("refused a connection from another user", "uid", uid)
+		return
+	}
+
+	c := &conn{raw: raw}
+	s.mu.Lock()
+	if s.stopping {
+		s.mu.Unlock()
+		return
+	}
+	s.conns[c] = struct{}{}
+	open := len(s.conns)
+	s.mu.Unlock()
+	s.log.Info("connection opened", "open", open)
+
+	ended := s.converse(c)
+
+	s.mu.Lock()
+	delete(s.conns, c)
+	s.mu.Unlock()
+	s.log.Info("connection closed", "reason", ended, "requests", c.requests, "duration", time.Since(started).Round(time.Millisecond))
+}
+
+// converse reads and answers messages until the connection ends, and returns why it ended.
+func (s *Server) converse(c *conn) string {
+	for {
+		body, err := protocol.ReadMessage(c.raw, protocol.MaxMessageSize)
+		switch {
+		case errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed):
+			return "closed"
+		case errors.Is(err, protocol.ErrEmptyMessage), errors.Is(err, protocol.ErrMessageTooLarge):
+			return "badLength"
+		case err != nil:
+			return "readFailed"
+		}
+
+		var m request
+		if body[0] != '{' || json.Unmarshal(body, &m) != nil {
+			return "notJSON"
+		}
+		if !c.saidHello && m.Method != "hello" {
+			return "noHello"
+		}
+		if len(m.ID) == 0 {
+			// The client sends only requests, and unknown notifications are ignored (§1).
+			continue
+		}
+		c.requests++
+		if !s.answer(c, m) {
+			return "unsupportedVersion"
+		}
+	}
+}
+
+// answer answers one request, and returns false when the connection has to close after it.
+func (s *Server) answer(c *conn, m request) bool {
+	switch m.Method {
+	case "":
+		c.fail(m.ID, -32600, "The message isn't a valid request.", nil)
+	case "hello":
+		if c.saidHello {
+			c.fail(m.ID, -32600, "This connection already said hello.", nil)
+			return true
+		}
+		return s.hello(c, m)
+	case "health", "ping":
+		c.reply(m.ID, struct{}{})
+	case "runner/status":
+		c.reply(m.ID, map[string]any{"runner": map[string]string{
+			"name": s.runner.Name, "version": s.runner.Version, "os": s.runner.OS, "arch": s.runner.Arch,
+		}})
+	default:
+		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)
+	}
+	return true
+}
+
+func (s *Server) hello(c *conn, m request) bool {
+	var params struct {
+		ProtocolVersion *int `json:"protocolVersion"`
+	}
+	if err := json.Unmarshal(m.Params, &params); err != nil || params.ProtocolVersion == nil {
+		c.fail(m.ID, -32602, "hello needs protocolVersion.", nil)
+		return true
+	}
+	if *params.ProtocolVersion < protocolVersion {
+		s.log.Info("refused a client speaking an older protocol", "clientVersion", *params.ProtocolVersion)
+		c.fail(m.ID, 1000, "The runner is newer than this client. Update the client.",
+			map[string]any{"supported": []int{protocolVersion, protocolVersion}})
+		return false
+	}
+	c.saidHello = true
+	c.reply(m.ID, map[string]any{
+		"protocolVersion": protocolVersion,
+		"features":        []string{},
+		"signedIn":        true,
+		"runner":          map[string]string{"name": s.runner.Name, "version": s.runner.Version},
+	})
+	return true
+}
+
+type request struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
+type conn struct {
+	raw *net.UnixConn
+
+	// Only the connection's own goroutine reads these.
+	saidHello bool
+	requests  int
+
+	// writeMu keeps a notification sent while stopping from interleaving with a response.
+	writeMu sync.Mutex
+}
+
+func (c *conn) reply(id json.RawMessage, result any) {
+	c.write(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+func (c *conn) fail(id json.RawMessage, code int, message string, data any) {
+	e := map[string]any{"code": code, "message": message}
+	if data != nil {
+		e["data"] = data
+	}
+	c.write(map[string]any{"jsonrpc": "2.0", "id": id, "error": e})
+}
+
+func (c *conn) notify(method string, params any) {
+	c.write(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+}
+
+// write sends one message. A failed write shows up as a failed read on the connection's next
+// message, which ends it, so the error isn't handled here.
+func (c *conn) write(message any) {
+	body, err := json.Marshal(message)
+	if err != nil {
+		return
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	_ = protocol.WriteMessage(c.raw, body)
+}

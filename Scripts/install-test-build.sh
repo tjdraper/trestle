@@ -8,8 +8,13 @@
 # behave correctly in an installed, signed build, which this isn't: macOS attributes a permission
 # to whatever launched the app, so a build run from Terminal or Xcode borrows their access.
 #
+# With --runner, builds the trestle binary for the Mac and installs it as a LaunchAgent that runs
+# the runner at login, replacing the one installed last time. Privacy prompts for it name the
+# Debug app, whose bundle ID comes from Signing.local.xcconfig.
+#
 # Usage:
-#   Scripts/install-test-build.sh --mac     the Mac, as Xcode's Run builds it
+#   Scripts/install-test-build.sh --mac       the Mac, as Xcode's Run builds it
+#   Scripts/install-test-build.sh --runner    the runner, at login on this Mac
 
 set -euo pipefail
 
@@ -81,12 +86,35 @@ run_on_mac() {
     echo "Built and opened a Debug build of the working tree."
 }
 
+# Builds the runner and installs it as a LaunchAgent. The binary goes in the home folder, since
+# a process launchd starts can't open a file on a removable volume, its own binary included,
+# until someone approves a prompt for it, and the repository may be on one.
+install_runner() {
+    local binary="$HOME/Library/Developer/Trestle/trestle"
+    local prefix
+    prefix="$(sed -n 's/^[[:space:]]*BUNDLE_ID_PREFIX[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' \
+        "$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig" | tail -n 1)"
+    [[ -n "$prefix" ]] || fail "set BUNDLE_ID_PREFIX in Apple/Configuration/Signing.local.xcconfig"
+
+    step "Building the runner"
+    (cd "$REPO_ROOT/Runner" && go build -o "$binary" ./cmd/trestle)
+
+    step "Installing the runner"
+    "$binary" runner install --associated-bundle-id "$prefix.Trestle.Debug"
+
+    echo
+    echo "Installed the runner at login. Read its log with:"
+    echo "  log show --info --last 5m --predicate 'subsystem == \"trestle.runner\"'"
+}
+
 [[ $# -gt 0 ]] || usage 0
 
 mac=""
+runner=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --mac) mac=debug ;;
+        --runner) runner=yes ;;
         *) usage 2 ;;
     esac
     shift
@@ -98,3 +126,6 @@ done
 case "$mac" in
     debug) run_on_mac ;;
 esac
+if [[ -n "$runner" ]]; then
+    install_runner
+fi

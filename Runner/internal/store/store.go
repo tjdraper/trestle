@@ -1,0 +1,96 @@
+// Package store is the runner's SQLite database, holding Trestle's own data and never a copy of
+// anything a harness keeps (§3 and §6 of the plan).
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+
+	// The pure-Go driver keeps the Linux binary static, with no cgo.
+	_ "modernc.org/sqlite"
+)
+
+// ErrNewerStore is returned for a database a newer runner has migrated past what this one knows,
+// so an older runner never writes to a schema it doesn't understand.
+var ErrNewerStore = errors.New("store: the database was written by a newer runner")
+
+// migrations are applied in order, each once, and never edited after they ship: a change to the
+// schema is a new migration at the end. The database's user_version counts those applied.
+var migrations []string
+
+// Store is the open database.
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens the database at path, creating it readable only by its user, and applies the
+// migrations it hasn't had yet.
+func Open(ctx context.Context, path string) (*Store, error) {
+	return open(ctx, path, migrations)
+}
+
+func open(ctx context.Context, path string, migrations []string) (*Store, error) {
+	// Creating the file first sets its mode, since SQLite would create it with the umask's.
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600) //nolint:gosec // G304: the runner's own database, in its data directory.
+	if err != nil {
+		return nil, fmt.Errorf("store: creating the database: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return nil, fmt.Errorf("store: creating the database: %w", err)
+	}
+
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("store: opening the database: %w", err)
+	}
+	s := &Store{db: db}
+	if err := s.migrate(ctx, migrations); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) migrate(ctx context.Context, migrations []string) error {
+	var applied int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&applied); err != nil {
+		return fmt.Errorf("store: reading the schema version: %w", err)
+	}
+	if applied > len(migrations) {
+		return fmt.Errorf("%w: schema version %d, this runner knows %d", ErrNewerStore, applied, len(migrations))
+	}
+	for i := applied; i < len(migrations); i++ {
+		if err := s.apply(ctx, i+1, migrations[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) apply(ctx context.Context, version int, migration string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: starting migration %d: %w", version, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, migration); err != nil {
+		return fmt.Errorf("store: applying migration %d: %w", version, err)
+	}
+	// PRAGMA takes no parameters, and version is an int, so formatting it in is safe.
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+		return fmt.Errorf("store: recording migration %d: %w", version, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: committing migration %d: %w", version, err)
+	}
+	return nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error {
+	return s.db.Close()
+}

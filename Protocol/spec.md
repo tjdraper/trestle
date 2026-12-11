@@ -467,9 +467,8 @@ They don't check each message's fields yet. A JSON Schema for each message would
 
 ## Left to later slices
 
-- **B1** adds the runner's settings, such as idle closing, and the messages to read and change them. C1, C2, and B6 add their own: listen addresses, runner pairing, and attachment storage with clearing files older than a date.
 - **B2** checks that the Claude adapter offers `session/delete` on ACP v1, since its README lists it only for v2, and whether it asks permission before running `/plugin` and `/mcp` from a prompt. It also writes the Claude manifest's lists of modes, oversight options, and slash commands that need a person (§5).
-- **B3** settles how the runner tells that a terminal has a session open, when it sets `canTakeOver`, and the limit on events held per session.
+- **B3** settles how the runner tells that a terminal has a session open, when it sets `canTakeOver`, and the limit on events held per session. It also adds the runner's settings, starting with how long a session stays idle before it's closed, and the messages to read and change them. C1, C2, and B6 add their own: listen addresses, runner pairing, and attachment storage with clearing files older than a date.
 - **B5** settles what search indexes and how snippets are made.
 - **B6** settles how each attachment reaches the line.
 - **C1** settles the default port and how a person opens a pairing window from the CLI on Linux.

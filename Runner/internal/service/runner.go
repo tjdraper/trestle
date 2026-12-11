@@ -1,0 +1,83 @@
+// Package service runs the runner in the background as its user's service, and installs it with
+// launchd on the Mac and systemd on Linux (§4 of the plan).
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/socket"
+	"github.com/tjdraper/trestle/Runner/internal/store"
+)
+
+// Config is what Run needs.
+type Config struct {
+	DataDir string
+	Version string
+	Log     *slog.Logger
+}
+
+// Run runs the runner until ctx is cancelled. It refuses to start while another runner uses the
+// same data directory.
+func Run(ctx context.Context, cfg Config) error {
+	started := time.Now()
+
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return fmt.Errorf("creating the data directory: %w", err)
+	}
+	// MkdirAll leaves an existing directory's mode alone.
+	if err := os.Chmod(cfg.DataDir, 0o700); err != nil { //nolint:gosec // G302: a directory needs its search bit.
+		return fmt.Errorf("restricting the data directory: %w", err)
+	}
+
+	instance, err := lockInstance(cfg.DataDir)
+	if err != nil {
+		cfg.Log.Warn("refused to start: another runner is running")
+		return err
+	}
+	defer instance.release()
+
+	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "trestle.db"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+
+	// Holding the instance lock means no other runner is using a socket left here.
+	socketPath := filepath.Join(cfg.DataDir, "runner.sock")
+	if err := os.Remove(socketPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing the socket a stopped runner left: %w", err)
+	}
+	listener, err := socket.Listen(socketPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(socketPath) }()
+
+	server := socket.NewServer(describe(cfg.Version), cfg.Log)
+	cfg.Log.Info("runner started", "version", cfg.Version, "startup", time.Since(started).Round(time.Millisecond))
+	err = server.Serve(ctx, listener)
+	cfg.Log.Info("runner stopped", "uptime", time.Since(started).Round(time.Second))
+	return err
+}
+
+func describe(version string) socket.Runner {
+	// A Mac's host name is often Ivy.local, and the runner is named for the computer, Ivy.
+	name, _ := os.Hostname()
+	name, _, _ = strings.Cut(name, ".")
+
+	osName := map[string]string{"darwin": "macOS", "linux": "Linux"}[runtime.GOOS]
+	arch := map[string]string{"amd64": "x86_64"}[runtime.GOARCH]
+	if arch == "" {
+		arch = runtime.GOARCH
+	}
+	return socket.Runner{Name: name, Version: version, OS: osName, Arch: arch}
+}
