@@ -211,9 +211,14 @@ func TestRefusesConnectionFromAnotherUser(t *testing.T) {
 	c := dial(t, path)
 
 	// Act
-	send(t, c, hello)
+	// The runner closes the connection without reading from it, so it can be gone before the
+	// hello is written. Only the close is what's checked.
+	err := protocol.WriteMessage(c, []byte(hello))
 
 	// Assert
+	if err != nil && !errors.Is(err, syscall.EPIPE) && !errors.Is(err, syscall.ECONNRESET) {
+		t.Fatal(err)
+	}
 	assertClosedWithoutAnswer(t, c)
 }
 
