@@ -269,6 +269,8 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - **Forking a session** at a chosen message, which ACP and the Claude adapter already support.
 - **Git worktrees per session,** if the harness's own support isn't enough.
 - **Finding runners on the LAN** with Bonjour, if typing or scanning their addresses gets tedious.
+- **Links between commits and sessions,** as Amp's thread ID in a commit message: a session link, and a trailer naming the session that made a commit, so a session reading `git log` can open the session behind a change.
+- **A skill that tells agents about Trestle,** which you install in Claude yourself, saying how to search and read past sessions with `trestle search` and `trestle show`, and how to start a session on another runner and have it report back (C2).
 
 ## §17. Open questions
 
@@ -276,6 +278,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - [ ] How the runner tells that a terminal has a session open, starting from the adapter's session index and session status (B3)
 - [ ] Whether Claude's transcript keeps an image sent in a prompt, so a reloaded session still shows it (B6)
 - [ ] How the Linux app and CLI ask for your account password before opening a pairing window (C1)
+- [ ] How a session learns its own runner and ID, so a session it starts on another runner can report back to it (C2)
 - [ ] The transcript renderer's Markdown and highlighting libraries (D1)
 - [ ] Where OpenClaw keeps its full transcripts (I1)
 - [x] Whether the runner can run outside your login session on the Mac when Claude keeps its login in `~/.claude/.credentials.json`: no. Claude writes that file only when the Keychain refuses, and the runner uses the Keychain login (§4)
