@@ -1,0 +1,17 @@
+# E1. The app and its runners
+
+**Phase E: The Mac app** · Mixed, 1–2 sessions, installed build
+
+References like §4 point to [00-Info.md](00-Info.md).
+
+- **TrestleKit's client** for the protocol, tested against `Protocol/fixtures/`.
+- **`trestle` and the Claude adapter inside `Trestle.app`,** both signed. Check in the installed build whether the adapter, a Bun binary, needs the JIT entitlements under the hardened runtime (§5).
+- **Registering the runner** as a LaunchAgent with `SMAppService.agent` (§4), with what to do when it isn't approved in Login Items, and removing B1's development plist. Putting `trestle` on the PATH.
+- **macOS privacy** (§4): `NSLocalNetworkUsageDescription`, and a step that gets Local Network and Files and Folders approval for the runner and its sessions, attributed to `Trestle.app`.
+- **The local runner,** reached over its Unix socket with no pairing.
+- **Other runners:** pairing from a QR code or a pasted code, the list of runners with each one's status, and devices and revoking (C1). Device keys in the Secure Enclave, with their saved form in the keychain under the app's own access group, as Beekeeper keeps them. Opening a pairing window asks for Touch ID or your password (§8).
+- **Connected to every runner at once,** reconnecting when one comes back.
+- **Login problems** for each runner's lines, with logging in from the app (§5).
+- **Settings:** each runner's listen addresses, lines, whether it may pair with other runners (C2), and attachments' space (B6).
+
+**Done when:** an installed build on Ivy registers the runner, connects to it, pairs with Clu's runner, and shows both with their lines' login state; and a session it starts on Ivy reads a project on `/Volumes/ivy-ext-02` and reaches a host on the LAN.

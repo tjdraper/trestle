@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Xcode user-specific data
+xcuserdata/
+
+# Build output
+DerivedData/
+.build/
+.swiftpm/
+build/
+*.profraw
+
+# Editor settings
+.idea/
+
+# Agent scratch files
+/.amp/in/
+
+# Local signing and release config (secrets stay in the Keychain or environment)
+.env
+*.local.xcconfig
