@@ -1,0 +1,25 @@
+{
+  "id": "claude",
+  "name": "Claude",
+  "agent": {
+    "command": "${lineDir}/claude-agent-acp",
+    "env": {"CLAUDE_CODE_EXECUTABLE": "${harness}"}
+  },
+  "harness": {
+    "command": "claude",
+    "versionArgs": ["--version"],
+    "minimum": "2.1.328"
+  },
+  "login": {
+    "command": "${harness}",
+    "args": ["auth", "login"],
+    "env": {"BROWSER": "/usr/bin/false"}
+  },
+  "oversight": {
+    "modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"],
+    "configOptions": {
+      "mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
+    }
+  },
+  "settingsCommands": ["plugin", "plugins", "marketplace", "mcp", "permissions", "hooks", "config", "add-dir"]
+}

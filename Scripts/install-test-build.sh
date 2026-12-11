@@ -8,9 +8,10 @@
 # behave correctly in an installed, signed build, which this isn't: macOS attributes a permission
 # to whatever launched the app, so a build run from Terminal or Xcode borrows their access.
 #
-# With --runner, builds the trestle binary for the Mac and installs it as a LaunchAgent that runs
-# the runner at login, replacing the one installed last time. Privacy prompts for it name the
-# Debug app, whose bundle ID comes from Signing.local.xcconfig.
+# With --runner, builds the trestle binary for the Mac, puts the Claude line and its adapter in
+# lines/claude next to it, and installs it as a LaunchAgent that runs the runner at login,
+# replacing the one installed last time. Privacy prompts for it name the Debug app, whose bundle
+# ID comes from Signing.local.xcconfig.
 #
 # Usage:
 #   Scripts/install-test-build.sh --mac       the Mac, as Xcode's Run builds it
@@ -98,6 +99,14 @@ install_runner() {
 
     step "Building the runner"
     (cd "$REPO_ROOT/Runner" && go build -o "$binary" ./cmd/trestle)
+
+    step "Fetching the Claude adapter"
+    local arch
+    case "$(uname -m)" in
+        arm64) arch=arm64 ;;
+        *) arch=x64 ;;
+    esac
+    "$REPO_ROOT/Scripts/fetch-claude-adapter.sh" "darwin-$arch" "$(dirname "$binary")/lines/claude"
 
     step "Installing the runner"
     "$binary" runner install --associated-bundle-id "$prefix.Trestle.Debug"

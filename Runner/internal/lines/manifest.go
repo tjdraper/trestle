@@ -1,0 +1,212 @@
+package lines
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Manifest describes one line: how to start its ACP agent, the harness it needs, how to log the
+// harness in, and what changing its options needs a person for (Lines/README.md).
+type Manifest struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Icon      string    `json:"icon,omitempty"`
+	Agent     Command   `json:"agent"`
+	Harness   *Harness  `json:"harness,omitempty"`
+	Login     *Command  `json:"login,omitempty"`
+	Oversight Oversight `json:"oversight"`
+	// Settings are the slash commands that change settings, plugins, MCP servers, or
+	// permissions, which a prompt starts with only when a person sent it.
+	Settings []string `json:"settingsCommands,omitempty"`
+
+	icon *Icon
+	dir  string
+}
+
+// Command is a program to run, with its arguments and the environment it adds.
+type Command struct {
+	Command string            `json:"command"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+}
+
+// Harness is the program a line drives, which the runner checks is installed and new enough.
+type Harness struct {
+	Command     string   `json:"command"`
+	VersionArgs []string `json:"versionArgs"`
+	Minimum     string   `json:"minimum"`
+}
+
+// Oversight orders the line's modes, and the values of each config option that changes
+// oversight, from most oversight to least (Protocol/spec.md §5).
+type Oversight struct {
+	Modes         []string            `json:"modes"`
+	ConfigOptions map[string][]string `json:"configOptions,omitempty"`
+}
+
+// Icon is a line's icon, as clients get it.
+type Icon struct {
+	MimeType string `json:"mimeType"`
+	Data     string `json:"data"`
+}
+
+const manifestFile = "manifest.json"
+
+const maxIconSize = 256 << 10
+
+var lineID = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+// variables are what a manifest's commands, arguments, and environment can name.
+var variables = []string{"${lineDir}", "${harness}"}
+
+var iconTypes = map[string]string{".svg": "image/svg+xml", ".png": "image/png"}
+
+// LoadManifests reads the manifest in each folder under each of dirs, in order. A folder whose
+// manifest is broken, or names a line an earlier one already did, is skipped and logged, so one
+// bad line never keeps the others from running. A dir that doesn't exist has no lines.
+func LoadManifests(log *slog.Logger, dirs ...string) []Manifest {
+	var manifests []Manifest
+	seen := map[string]bool{}
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				log.Warn("couldn't read a folder of lines", "error", err)
+			}
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			m, err := ReadManifest(filepath.Join(dir, e.Name()))
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				continue
+			case err != nil:
+				log.Warn("skipped a line whose manifest is broken", "error", err)
+				continue
+			case seen[m.ID]:
+				log.Warn("skipped a line whose ID another line has", "lineId", m.ID)
+				continue
+			}
+			seen[m.ID] = true
+			manifests = append(manifests, m)
+		}
+	}
+	return manifests
+}
+
+// ReadManifest reads and checks the manifest in dir, and the icon it names.
+func ReadManifest(dir string) (Manifest, error) {
+	data, err := os.ReadFile(filepath.Join(dir, manifestFile)) //nolint:gosec // G304: a line's own folder.
+	if err != nil {
+		return Manifest{}, fmt.Errorf("reading a line's manifest: %w", err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return Manifest{}, fmt.Errorf("reading a line's manifest: %w", err)
+	}
+	m.dir = dir
+	if err := m.check(); err != nil {
+		return Manifest{}, fmt.Errorf("line %q: %w", m.ID, err)
+	}
+	if m.Icon != "" {
+		icon, err := readIcon(filepath.Join(dir, m.Icon))
+		if err != nil {
+			return Manifest{}, fmt.Errorf("line %q: %w", m.ID, err)
+		}
+		m.icon = icon
+	}
+	return m, nil
+}
+
+func (m Manifest) check() error {
+	if !lineID.MatchString(m.ID) {
+		return errors.New("its id must be lowercase letters, digits, and -")
+	}
+	if m.Name == "" {
+		return errors.New("it has no name")
+	}
+	if m.Agent.Command == "" {
+		return errors.New("it has no agent command")
+	}
+	if len(m.Oversight.Modes) == 0 {
+		return errors.New("it lists no modes in oversight")
+	}
+	if m.Harness != nil && (m.Harness.Command == "" || m.Harness.Minimum != "" && parseVersion(m.Harness.Minimum) == nil) {
+		return errors.New("its harness needs a command, and a minimum that's a version such as 2.1.328")
+	}
+	commands := []Command{m.Agent}
+	if m.Login != nil {
+		commands = append(commands, *m.Login)
+	}
+	for _, c := range commands {
+		for _, s := range append(append([]string{c.Command}, c.Args...), values(c.Env)...) {
+			if err := checkVariables(s, m.Harness != nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func values(env map[string]string) []string {
+	var vs []string
+	for _, v := range env {
+		vs = append(vs, v)
+	}
+	return vs
+}
+
+func checkVariables(s string, hasHarness bool) error {
+	if !hasHarness && strings.Contains(s, "${harness}") {
+		return errors.New("it names ${harness} without a harness")
+	}
+	for _, v := range variables {
+		s = strings.ReplaceAll(s, v, "")
+	}
+	if strings.Contains(s, "${") {
+		return errors.New("it names a variable other than ${lineDir} and ${harness}")
+	}
+	return nil
+}
+
+func readIcon(path string) (*Icon, error) {
+	mimeType, ok := iconTypes[strings.ToLower(filepath.Ext(path))]
+	if !ok {
+		return nil, errors.New("its icon must be an SVG or PNG file")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading its icon: %w", err)
+	}
+	if info.Size() > maxIconSize {
+		return nil, errors.New("its icon is over 256 KiB")
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // G304: a file in the line's own folder.
+	if err != nil {
+		return nil, fmt.Errorf("reading its icon: %w", err)
+	}
+	return &Icon{MimeType: mimeType, Data: base64.StdEncoding.EncodeToString(data)}, nil
+}
+
+// expand fills in the variables of c, with harness the path of the line's harness.
+func (m Manifest) expand(c Command, harness string) (path string, args, env []string) {
+	r := strings.NewReplacer("${lineDir}", m.dir, "${harness}", harness)
+	for _, a := range c.Args {
+		args = append(args, r.Replace(a))
+	}
+	for k, v := range c.Env {
+		env = append(env, k+"="+r.Replace(v))
+	}
+	return r.Replace(c.Command), args, env
+}

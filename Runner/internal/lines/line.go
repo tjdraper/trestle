@@ -1,0 +1,439 @@
+package lines
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/acp"
+	"github.com/tjdraper/trestle/Runner/internal/login"
+)
+
+// State is a line's state, as clients get it (Protocol/spec.md §6).
+type State string
+
+// The states of a line.
+const (
+	StateStarting       State = "starting"
+	StateRunning        State = "running"
+	StateRestarting     State = "restarting"
+	StateCrashed        State = "crashed"
+	StateHarnessMissing State = "harnessMissing"
+	StateHarnessTooOld  State = "harnessTooOld"
+)
+
+// ErrUnavailable is returned for a request to a line that's starting, restarting, or crashed.
+var ErrUnavailable = errors.New("lines: the line is starting, restarting, or crashed")
+
+// ErrNoLogin is returned for logging in a line whose manifest has no login command.
+var ErrNoLogin = errors.New("lines: the line has no login command")
+
+const (
+	// crashLimit is how many quick crashes in a row stop the runner restarting a line.
+	crashLimit = 5
+	// stableRun is how long a line runs before a crash no longer counts as a quick one.
+	stableRun = time.Minute
+	// startTimeout bounds a line's answer to initialize.
+	startTimeout = time.Minute
+)
+
+// Info is a line as clients get it in lines/list and line/changed.
+type Info struct {
+	LineID       string        `json:"lineId"`
+	Name         string        `json:"name"`
+	Icon         *Icon         `json:"icon,omitempty"`
+	State        State         `json:"state"`
+	Harness      *HarnessInfo  `json:"harness,omitempty"`
+	Capabilities *Capabilities `json:"capabilities,omitempty"`
+	Login        LoginStatus   `json:"login"`
+}
+
+// HarnessInfo is the harness's version, left out when the runner can't tell, and the manifest's
+// minimum.
+type HarnessInfo struct {
+	Version string `json:"version,omitempty"`
+	Minimum string `json:"minimum,omitempty"`
+}
+
+// Capabilities is what the line offers, from its answer to initialize.
+type Capabilities struct {
+	Prompt   PromptCapabilities `json:"prompt"`
+	SetTitle bool               `json:"setTitle"`
+	Delete   bool               `json:"delete"`
+	Read     bool               `json:"read"`
+}
+
+// PromptCapabilities is ACP's, with its defaults filled in.
+type PromptCapabilities struct {
+	Image           bool `json:"image"`
+	Audio           bool `json:"audio"`
+	EmbeddedContext bool `json:"embeddedContext"`
+}
+
+// LoginStatus is ACP's authentication status. Accounts are for display only, and never logged.
+type LoginStatus struct {
+	State    string          `json:"state"`
+	Accounts json.RawMessage `json:"accounts,omitempty"`
+}
+
+var unknownLogin = LoginStatus{State: "unknown"}
+
+// Line is one line: its manifest, and the agent process the runner keeps running for it.
+type Line struct {
+	manifest Manifest
+	registry *Registry
+
+	mu          sync.Mutex
+	state       State
+	supervising bool
+	harness     installedHarness
+	caps        *Capabilities
+	// reportsLogin is whether the line answers auth/status and sends auth/status_update.
+	reportsLogin bool
+	login        LoginStatus
+	conn         *acp.Conn
+}
+
+// ID is the line's ID.
+func (l *Line) ID() string {
+	return l.manifest.ID
+}
+
+// Info is the line as clients get it.
+func (l *Line) Info() Info {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	info := Info{
+		LineID:       l.manifest.ID,
+		Name:         l.manifest.Name,
+		Icon:         l.manifest.icon,
+		State:        l.state,
+		Capabilities: l.caps,
+		Login:        l.login,
+	}
+	if h := l.manifest.Harness; h != nil {
+		info.Harness = &HarnessInfo{Version: l.harness.version, Minimum: h.Minimum}
+	}
+	return info
+}
+
+// Use starts the line when it isn't running or starting already, so a line that crashed, or
+// whose harness was missing or too old, gets another try.
+func (l *Line) Use() {
+	l.start(true)
+}
+
+// start starts the line unless it's being started or kept running already, or it crashed and
+// retryCrashed is false. A line whose harness was missing or too old is always checked again,
+// which is cheap, so installing the harness needs nothing more.
+func (l *Line) start(retryCrashed bool) {
+	if l.begin(retryCrashed) {
+		l.launch()
+	}
+}
+
+// begin marks the line starting, and reports whether it has to be launched.
+func (l *Line) begin(retryCrashed bool) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.supervising || l.state == StateCrashed && !retryCrashed {
+		return false
+	}
+	l.supervising = true
+	l.state = StateStarting
+	return true
+}
+
+func (l *Line) launch() {
+	l.registry.publish(l)
+	l.registry.wg.Go(func() { l.supervise(l.registry.ctx) })
+}
+
+// supervise keeps the line's agent running, restarting it after a crash, until ctx is cancelled,
+// the harness is missing or too old, or it keeps crashing.
+func (l *Line) supervise(ctx context.Context) {
+	log := l.registry.log.With("lineId", l.manifest.ID)
+	quickCrashes := 0
+	for {
+		started := time.Now()
+		err := l.run(ctx)
+		if ctx.Err() != nil {
+			l.mu.Lock()
+			l.supervising = false
+			l.mu.Unlock()
+			return
+		}
+		var tooOld *HarnessTooOldError
+		switch {
+		case errors.Is(err, ErrHarnessMissing):
+			log.Warn("the line's harness isn't installed")
+			l.finish(StateHarnessMissing)
+			return
+		case errors.As(err, &tooOld):
+			log.Warn("the line's harness is too old", "found", tooOld.Found, "minimum", tooOld.Minimum)
+			l.finish(StateHarnessTooOld)
+			return
+		}
+
+		ran := time.Since(started)
+		if ran >= stableRun {
+			quickCrashes = 0
+		}
+		quickCrashes++
+		if quickCrashes >= crashLimit {
+			log.Error("stopped restarting a line that keeps crashing", "crashes", quickCrashes)
+			l.finish(StateCrashed)
+			return
+		}
+		delay := l.registry.restartDelay << (quickCrashes - 1)
+		log.Warn("the line stopped, restarting it", "reason", stopReason(err), "ran", ran.Round(time.Millisecond), "restartIn", delay)
+		l.setState(StateRestarting)
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			l.finish(StateRestarting)
+			return
+		}
+	}
+}
+
+// finish ends supervising in state, together, so a Use that comes after sees both.
+func (l *Line) finish(state State) {
+	l.mu.Lock()
+	l.state = state
+	l.supervising = false
+	l.mu.Unlock()
+	l.registry.publish(l)
+}
+
+var errExited = errors.New("lines: the line's agent exited")
+
+// stopReason is a kind for the log, since the error itself can name a path or carry the line's
+// own words.
+func stopReason(err error) string {
+	switch {
+	case errors.Is(err, errExited):
+		return "exited"
+	case errors.Is(err, errStart):
+		return "didNotStart"
+	default:
+		return "initializeFailed"
+	}
+}
+
+// run starts the line's agent and keeps it until it exits or ctx is cancelled.
+func (l *Line) run(ctx context.Context) error {
+	env := l.registry.environment(ctx)
+	var harness installedHarness
+	if l.manifest.Harness != nil {
+		var err error
+		harness, err = findHarness(ctx, l.manifest.Harness, env)
+		l.mu.Lock()
+		l.harness = harness
+		l.mu.Unlock()
+		if err != nil {
+			return err
+		}
+	}
+
+	path, args, extra := l.manifest.expand(l.manifest.Agent, harness.path)
+	home, _ := os.UserHomeDir()
+	p, err := startProcess(path, args, append(env, extra...), home)
+	if err != nil {
+		return err
+	}
+	conn := acp.NewConn(p.stdout, p.stdin, acp.Handlers{OnNotification: l.notified})
+	served := make(chan struct{})
+	go func() {
+		_ = conn.Serve()
+		close(served)
+	}()
+
+	err = l.initialize(ctx, conn)
+	if err == nil {
+		l.mu.Lock()
+		l.conn = conn
+		l.state = StateRunning
+		reportsLogin := l.reportsLogin
+		l.mu.Unlock()
+		l.registry.publish(l)
+		l.registry.log.Info("line started", "lineId", l.manifest.ID, "harnessVersion", harness.version)
+		if reportsLogin {
+			go l.refreshLogin(ctx, conn)
+		}
+		select {
+		case <-p.exited:
+			err = errExited
+		case <-ctx.Done():
+		}
+	}
+
+	l.mu.Lock()
+	l.conn = nil
+	l.mu.Unlock()
+	p.stop()
+	<-served
+	if ctx.Err() != nil {
+		l.registry.log.Info("line stopped", "lineId", l.manifest.ID)
+		return ctx.Err()
+	}
+	return err
+}
+
+// initialize opens ACP with the line. The runner advertises what the apps draw, and never fs,
+// terminal, or auth.terminal, so the harness uses its own tools and the runner logs it in through
+// its manifest (Protocol/spec.md §9).
+func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
+	ctx, cancel := context.WithTimeout(ctx, startTimeout)
+	defer cancel()
+	params := map[string]any{
+		"protocolVersion": acp.ProtocolVersion,
+		"clientCapabilities": map[string]any{
+			"elicitation": map[string]any{"form": map[string]any{}, "url": map[string]any{}},
+			"plan":        map[string]any{},
+			"subagents":   map[string]any{},
+			"session": map[string]any{
+				"notices":    map[string]any{},
+				"compaction": map[string]any{},
+				"cursors":    map[string]any{},
+			},
+		},
+		"clientInfo": map[string]any{"name": "trestle", "title": "Trestle", "version": l.registry.version},
+	}
+	var answer struct {
+		ProtocolVersion   int `json:"protocolVersion"`
+		AgentCapabilities struct {
+			PromptCapabilities  PromptCapabilities `json:"promptCapabilities"`
+			SessionCapabilities struct {
+				Title  json.RawMessage `json:"title"`
+				Delete json.RawMessage `json:"delete"`
+			} `json:"sessionCapabilities"`
+			Auth struct {
+				Status json.RawMessage `json:"status"`
+			} `json:"auth"`
+		} `json:"agentCapabilities"`
+		Meta struct {
+			// The Claude adapter's extension for reading a stored session without opening it.
+			SessionRead json.RawMessage `json:"sessionRead"`
+		} `json:"_meta"`
+	}
+	if err := conn.Call(ctx, "initialize", params, &answer); err != nil {
+		return fmt.Errorf("lines: initialize: %w", err)
+	}
+	if answer.ProtocolVersion != acp.ProtocolVersion {
+		return fmt.Errorf("lines: the line speaks ACP %d, not %d", answer.ProtocolVersion, acp.ProtocolVersion)
+	}
+	agent := answer.AgentCapabilities
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.caps = &Capabilities{
+		Prompt:   agent.PromptCapabilities,
+		SetTitle: offered(agent.SessionCapabilities.Title),
+		Delete:   offered(agent.SessionCapabilities.Delete),
+		Read:     offered(answer.Meta.SessionRead),
+	}
+	l.reportsLogin = offered(agent.Auth.Status)
+	return nil
+}
+
+// offered reads an ACP capability, which is offered when present and not null.
+func offered(c json.RawMessage) bool {
+	return len(c) > 0 && string(c) != "null"
+}
+
+func (l *Line) notified(method string, params json.RawMessage) {
+	if method == "auth/status_update" {
+		var status LoginStatus
+		if json.Unmarshal(params, &status) == nil && status.State != "" {
+			l.setLogin(status)
+		}
+	}
+}
+
+// refreshLogin asks the line for its login status. ACP's auth/status is still unstable, so it's
+// asked only of a line that advertises it.
+func (l *Line) refreshLogin(ctx context.Context, conn *acp.Conn) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var status LoginStatus
+	if err := conn.Call(ctx, "auth/status", nil, &status); err != nil || status.State == "" {
+		return
+	}
+	l.setLogin(status)
+}
+
+func (l *Line) setLogin(status LoginStatus) {
+	l.mu.Lock()
+	changed := status.State != l.login.State || !bytes.Equal(status.Accounts, l.login.Accounts)
+	l.login = status
+	l.mu.Unlock()
+	if changed {
+		l.registry.log.Info("line login state", "lineId", l.manifest.ID, "state", status.State)
+		l.registry.publish(l)
+	}
+}
+
+func (l *Line) setState(state State) {
+	l.mu.Lock()
+	l.state = state
+	l.mu.Unlock()
+	l.registry.publish(l)
+}
+
+// Call sends a request to the line. An ACP auth_required error marks the line logged out.
+func (l *Line) Call(ctx context.Context, method string, params, result any) error {
+	l.mu.Lock()
+	conn := l.conn
+	l.mu.Unlock()
+	if conn == nil {
+		return ErrUnavailable
+	}
+	err := conn.Call(ctx, method, params, result)
+	if errors.Is(err, acp.ErrClosed) {
+		return ErrUnavailable
+	}
+	var acpErr *acp.Error
+	if errors.As(err, &acpErr) && acpErr.Code == acp.CodeAuthRequired {
+		l.setLogin(LoginStatus{State: "unauthenticated"})
+	}
+	return err
+}
+
+// loginCommand is the manifest's login command, ready to run, after checking the harness again.
+func (l *Line) loginCommand(ctx context.Context) (login.Spec, error) {
+	if l.manifest.Login == nil {
+		return login.Spec{}, ErrNoLogin
+	}
+	env := l.registry.environment(ctx)
+	var harness installedHarness
+	if l.manifest.Harness != nil {
+		var err error
+		if harness, err = findHarness(ctx, l.manifest.Harness, env); err != nil {
+			return login.Spec{}, err
+		}
+	}
+	path, args, extra := l.manifest.expand(*l.manifest.Login, harness.path)
+	home, _ := os.UserHomeDir()
+	return login.Spec{Path: path, Args: args, Env: append(env, extra...), Dir: home}, nil
+}
+
+// loggedIn learns the login state again after a login succeeded. A line that reports its login
+// is asked, and answers with an update once it has checked. One that doesn't goes back to
+// unknown from unauthenticated, until a request fails with auth_required again.
+func (l *Line) loggedIn(ctx context.Context) {
+	l.mu.Lock()
+	conn, reportsLogin := l.conn, l.reportsLogin
+	l.mu.Unlock()
+	if reportsLogin {
+		if conn != nil {
+			l.refreshLogin(ctx, conn)
+		}
+		return
+	}
+	l.setLogin(unknownLogin)
+}

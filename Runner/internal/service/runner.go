@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/socket"
 	"github.com/tjdraper/trestle/Runner/internal/store"
 )
@@ -62,11 +63,31 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	defer func() { _ = os.Remove(socketPath) }()
 
+	registry := lines.NewRegistry(ctx, lines.LoadManifests(cfg.Log, lineDirs(cfg.DataDir)...), lines.Options{
+		Version:      cfg.Version,
+		Log:          cfg.Log,
+		Environment:  lines.LoginShellEnvironment,
+		RestartDelay: time.Second,
+	})
+	defer registry.Close()
+
 	server := socket.NewServer(describe(cfg.Version), cfg.Log)
+	server.Lines = registry
 	cfg.Log.Info("runner started", "version", cfg.Version, "startup", time.Since(started).Round(time.Millisecond))
 	err = server.Serve(ctx, listener)
 	cfg.Log.Info("runner stopped", "uptime", time.Since(started).Round(time.Second))
 	return err
+}
+
+// lineDirs are where the runner finds lines: those it ships with, in lines next to its binary,
+// then those the user adds, in lines in its data directory. A shipped line wins over an added
+// one with the same ID.
+func lineDirs(dataDir string) []string {
+	dirs := []string{}
+	if exe, err := executable(); err == nil {
+		dirs = append(dirs, filepath.Join(filepath.Dir(exe), "lines"))
+	}
+	return append(dirs, filepath.Join(dataDir, "lines"))
 }
 
 func describe(version string) socket.Runner {

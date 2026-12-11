@@ -12,8 +12,10 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
 )
 
@@ -32,18 +34,32 @@ type Runner struct {
 type Server struct {
 	runner Runner
 	log    *slog.Logger
+	// Lines are the runner's lines. Set it before Serve.
+	Lines *lines.Registry
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
 
 	mu       sync.Mutex
 	conns    map[*conn]struct{}
+	logins   map[string]*relayedLogin
 	stopping bool
 	wg       sync.WaitGroup
 }
 
 // NewServer makes a server that serves only connections from the runner's own user.
 func NewServer(runner Runner, log *slog.Logger) *Server {
-	return &Server{runner: runner, log: log, uid: os.Getuid(), conns: map[*conn]struct{}{}}
+	return &Server{runner: runner, log: log, uid: os.Getuid(), conns: map[*conn]struct{}{}, logins: map[string]*relayedLogin{}}
+}
+
+// broadcast sends a notification to every connection that has said hello.
+func (s *Server) broadcast(method string, params any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for c := range s.conns {
+		if c.ready.Load() {
+			c.notify(method, params)
+		}
+	}
 }
 
 // Listen creates the socket at path, which only its user can open. The caller removes any socket
@@ -67,6 +83,11 @@ func Listen(path string) (*net.UnixListener, error) {
 func (s *Server) Serve(ctx context.Context, l *net.UnixListener) error {
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
+	if s.Lines != nil {
+		s.Lines.Subscribe(func(line lines.Info) {
+			s.broadcast("line/changed", map[string]any{"line": line})
+		})
+	}
 
 	for {
 		c, err := l.AcceptUnix()
@@ -124,6 +145,7 @@ func (s *Server) serve(raw *net.UnixConn) {
 	s.mu.Lock()
 	delete(s.conns, c)
 	s.mu.Unlock()
+	s.cancelLoginsOf(c)
 	s.log.Info("connection closed", "reason", ended, "requests", c.requests, "duration", time.Since(started).Round(time.Millisecond))
 }
 
@@ -175,6 +197,14 @@ func (s *Server) answer(c *conn, m request) bool {
 		c.reply(m.ID, map[string]any{"runner": map[string]string{
 			"name": s.runner.Name, "version": s.runner.Version, "os": s.runner.OS, "arch": s.runner.Arch,
 		}})
+	case "lines/list":
+		s.listLines(c, m)
+	case "line/login/start":
+		s.startLogin(c, m)
+	case "line/login/input":
+		s.loginInput(c, m)
+	case "line/login/cancel":
+		s.cancelLogin(c, m)
 	default:
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)
 	}
@@ -196,6 +226,7 @@ func (s *Server) hello(c *conn, m request) bool {
 		return false
 	}
 	c.saidHello = true
+	defer c.ready.Store(true)
 	c.reply(m.ID, map[string]any{
 		"protocolVersion": protocolVersion,
 		"features":        []string{},
@@ -217,6 +248,9 @@ type conn struct {
 	// Only the connection's own goroutine reads these.
 	saidHello bool
 	requests  int
+
+	// ready is set once hello is answered, so notifications from other goroutines come after it.
+	ready atomic.Bool
 
 	// writeMu keeps a notification sent while stopping from interleaving with a response.
 	writeMu sync.Mutex

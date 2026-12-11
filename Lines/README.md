@@ -1,0 +1,45 @@
+# Lines
+
+A line connects Trestle to one harness: an ACP agent the runner starts, plus the manifest in this folder that says how (§5 of the plan). Each line has a folder named for its ID, holding `manifest.json` and, when it has one, its icon.
+
+## Where the runner finds lines
+
+- **Lines Trestle ships with** are in `lines/` next to the `trestle` binary, one folder per line. `Scripts/fetch-claude-adapter.sh` puts the Claude line there, and `Scripts/install-test-build.sh --runner` runs it.
+- **Lines you add** go in `lines/` in the runner's data directory: `~/Library/Application Support/Trestle/lines/` on the Mac, and `$XDG_STATE_HOME/trestle/lines/` on Linux. Restart the runner after adding one.
+
+A shipped line wins over an added one with the same ID. A broken manifest is skipped and logged, and the other lines still run.
+
+## The manifest
+
+```json
+{
+  "id": "claude",
+  "name": "Claude",
+  "icon": "icon.svg",
+  "agent": {"command": "${lineDir}/claude-agent-acp", "args": [], "env": {"CLAUDE_CODE_EXECUTABLE": "${harness}"}},
+  "harness": {"command": "claude", "versionArgs": ["--version"], "minimum": "2.1.328"},
+  "login": {"command": "${harness}", "args": ["auth", "login"], "env": {"BROWSER": "/usr/bin/false"}},
+  "oversight": {
+    "modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"],
+    "configOptions": {"mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]}
+  },
+  "settingsCommands": ["plugin", "mcp", "permissions"]
+}
+```
+
+- **`id`** is lowercase letters, digits, and `-`. It names the line's sessions (`Protocol/spec.md` §1).
+- **`icon`** is an SVG or PNG file in the line's folder, at most 256 KiB.
+- **`agent`** starts the ACP agent. It runs in your home folder, with the environment your login shell sets up, plus `env`.
+- **`harness`** is the program the agent drives. The runner finds `command` on your login shell's PATH and checks that `versionArgs` prints a version at least `minimum`. Leave it out for an agent that needs nothing else.
+- **`login`** logs the harness in, in a pseudo-terminal the runner relays to a client. Leave it out for a line with no login.
+- **`${lineDir}`** is the line's folder, and **`${harness}`** is the harness's path. They work in `command`, `args`, and `env`.
+- **`oversight`** lists the line's modes, and the values of each config option that changes how much the harness asks before acting, from most oversight to least. Lowering oversight needs a person, and a mode or value it doesn't list counts as the least (`Protocol/spec.md` §5). Name every option that changes permissions.
+- **`settingsCommands`** are slash commands, without the `/`, that change settings, plugins, MCP servers, or permissions. A prompt starting with one needs a person.
+
+## The Claude line
+
+`claude/adapter.env` pins the standalone build of `claude-agent-acp`, with each archive's SHA-256. To move to a new release, change `VERSION` and the checksums, which GitHub lists for each asset on the release page. The archive also holds a `claude` binary, which Trestle never ships: the line runs your installed `claude` through `CLAUDE_CODE_EXECUTABLE`.
+
+`BROWSER=/usr/bin/false` stops `claude auth login` opening a browser on the runner's computer, which may be on the other side of the room from you. The link goes to the client that started the login instead.
+
+The settings commands cover Claude Code's `/plugin`, its aliases `/plugins` and `/marketplace`, and `/mcp`, which the adapter runs without a permission request, as well as `/permissions`, `/hooks`, `/config`, and `/add-dir`.

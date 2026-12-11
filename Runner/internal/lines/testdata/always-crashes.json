@@ -1,0 +1,40 @@
+{
+ "description": "The line exits before answering initialize, every time it starts.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {
+      "protocolVersion": 1,
+      "clientCapabilities": {
+       "elicitation": {
+        "form": {},
+        "url": {}
+       },
+       "plan": {},
+       "subagents": {},
+       "session": {
+        "notices": {},
+        "compaction": {},
+        "cursors": {}
+       }
+      },
+      "clientInfo": {
+       "name": "trestle",
+       "title": "Trestle",
+       "version": "dev"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "exit": 1
+   }
+  ]
+ ]
+}

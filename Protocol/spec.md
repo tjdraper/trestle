@@ -103,7 +103,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 | `permission/answer` | always |
 | `form/answer` | always |
 | `session/setMode`, `session/setOption` | when the change lowers the session's oversight |
-| `session/prompt` | when the prompt starts with a slash command the line's manifest lists as changing settings, plugins, MCP servers, or permissions, such as Claude's `/plugin`, `/mcp`, and `/permissions` |
+| `session/prompt` | when the prompt starts with a slash command the line's manifest lists as changing settings, plugins, MCP servers, or permissions, such as Claude's `/plugin`, `/mcp`, and `/permissions`, which the Claude adapter runs without asking permission |
 | `pairing/open` | always, and the runner checks that someone is there (below) |
 
 **What a client checks before sending one,** and sends `"byPerson": true` in its parameters only when it holds:
@@ -117,7 +117,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 - any of these from a connection that said `"interactive": false` in `hello`
 - any of these from a runner acting as a device (C2), whatever it says. A device is a runner when it paired through a window opened for a runner (§12), never because it says so.
 
-**Oversight** comes from the line's manifest, never from how the line labels an option. The manifest lists the line's modes from most oversight to least, such as `plan`, `default`, `acceptEdits`, then `bypassPermissions` for Claude, and names each config option that changes oversight, with its values in the same order. A mode or value the manifest doesn't list counts as the least oversight of all, so a new mode in the harness needs a person until the manifest says otherwise. A config option the manifest doesn't name needs no person, so a manifest has to name every option that changes permissions.
+**Oversight** comes from the line's manifest, never from how the line labels an option. The manifest lists the line's modes from most oversight to least, such as `plan`, `default`, `acceptEdits`, `auto`, then `bypassPermissions` for Claude, and names each config option that changes oversight, with its values in the same order. A mode or value the manifest doesn't list counts as the least oversight of all, so a new mode in the harness needs a person until the manifest says otherwise. A config option the manifest doesn't name needs no person, so a manifest has to name every option that changes permissions.
 
 **Opening a pairing window** needs proof that someone is there, in `presence`:
 
@@ -467,7 +467,6 @@ They don't check each message's fields yet. A JSON Schema for each message would
 
 ## Left to later slices
 
-- **B2** checks that the Claude adapter offers `session/delete` on ACP v1, since its README lists it only for v2, and whether it asks permission before running `/plugin` and `/mcp` from a prompt. It also writes the Claude manifest's lists of modes, oversight options, and slash commands that need a person (§5).
 - **B3** settles how the runner tells that a terminal has a session open, when it sets `canTakeOver`, and the limit on events held per session. It also adds the runner's settings, starting with how long a session stays idle before it's closed, and the messages to read and change them. C1, C2, and B6 add their own: listen addresses, runner pairing, and attachment storage with clearing files older than a date.
 - **B5** settles what search indexes and how snippets are made.
 - **B6** settles how each attachment reaches the line.

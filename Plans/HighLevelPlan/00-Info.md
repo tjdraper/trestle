@@ -19,7 +19,7 @@ Check off a slice here when its "done when" is true.
 ### Phase B: The runner
 
 - [x] [B1. The runner as a service](06-B1-TheRunnerAsAService.md): Engine, 1 session
-- [ ] [B2. Lines and ACP](07-B2-LinesAndACP.md): Engine, 1–2 sessions
+- [x] [B2. Lines and ACP](07-B2-LinesAndACP.md): Engine, 1–2 sessions
 - [ ] [B3. Sessions](08-B3-Sessions.md): Engine, 2 sessions
 - [ ] [B4. The CLI](09-B4-TheCLI.md): Engine, 1 session
 - [ ] [B5. Search](10-B5-Search.md): Engine, 1 session

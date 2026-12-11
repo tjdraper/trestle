@@ -1,0 +1,205 @@
+{
+ "description": "The line exits right after initialize the first time it starts, and runs the second time. Its initialize answer is claude-agent-acp 0.117.1's, without auth.status.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {
+      "protocolVersion": 1,
+      "clientCapabilities": {
+       "elicitation": {
+        "form": {},
+        "url": {}
+       },
+       "plan": {},
+       "subagents": {},
+       "session": {
+        "notices": {},
+        "compaction": {},
+        "cursors": {}
+       }
+      },
+      "clientInfo": {
+       "name": "trestle",
+       "title": "Trestle",
+       "version": "dev"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "_meta": {
+        "claudeCode": {
+         "promptQueueing": true
+        },
+        "authStatus": {}
+       },
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "mcpCapabilities": {
+        "http": true,
+        "sse": true,
+        "acp": true
+       },
+       "auth": {
+        "logout": {}
+       },
+       "quota": {},
+       "providers": {},
+       "loadSession": true,
+       "sessionCapabilities": {
+        "additionalDirectories": {},
+        "close": {},
+        "delete": {},
+        "fork": {},
+        "list": {},
+        "options": {},
+        "resume": {},
+        "status": {},
+        "systemPrompt": {
+         "mode": {
+          "override": {}
+         }
+        },
+        "title": {}
+       }
+      },
+      "agentInfo": {
+       "name": "@agentclientprotocol/claude-agent-acp",
+       "title": "Claude Agent",
+       "version": "0.117.1"
+      },
+      "authMethods": [],
+      "_meta": {
+       "sessionRead": {
+        "supported": true,
+        "subagents": {},
+        "filters": {
+         "subagents": {}
+        }
+       },
+       "steering": {
+        "supported": true
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "exit": 1
+   }
+  ],
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {
+      "protocolVersion": 1,
+      "clientCapabilities": {
+       "elicitation": {
+        "form": {},
+        "url": {}
+       },
+       "plan": {},
+       "subagents": {},
+       "session": {
+        "notices": {},
+        "compaction": {},
+        "cursors": {}
+       }
+      },
+      "clientInfo": {
+       "name": "trestle",
+       "title": "Trestle",
+       "version": "dev"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "_meta": {
+        "claudeCode": {
+         "promptQueueing": true
+        },
+        "authStatus": {}
+       },
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "mcpCapabilities": {
+        "http": true,
+        "sse": true,
+        "acp": true
+       },
+       "auth": {
+        "logout": {}
+       },
+       "quota": {},
+       "providers": {},
+       "loadSession": true,
+       "sessionCapabilities": {
+        "additionalDirectories": {},
+        "close": {},
+        "delete": {},
+        "fork": {},
+        "list": {},
+        "options": {},
+        "resume": {},
+        "status": {},
+        "systemPrompt": {
+         "mode": {
+          "override": {}
+         }
+        },
+        "title": {}
+       }
+      },
+      "agentInfo": {
+       "name": "@agentclientprotocol/claude-agent-acp",
+       "title": "Claude Agent",
+       "version": "0.117.1"
+      },
+      "authMethods": [],
+      "_meta": {
+       "sessionRead": {
+        "supported": true,
+        "subagents": {},
+        "filters": {
+         "subagents": {}
+        }
+       },
+       "steering": {
+        "supported": true
+       }
+      }
+     }
+    }
+   }
+  ]
+ ]
+}

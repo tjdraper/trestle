@@ -1,0 +1,207 @@
+// Package lines runs the runner's lines: each line's ACP agent, one process per line, started on
+// first use and restarted after a crash, its harness's version and login state, and logging it
+// in (§5 of the plan, Protocol/spec.md §6).
+package lines
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/login"
+)
+
+// ErrNotFound is returned for a line the runner doesn't have.
+var ErrNotFound = errors.New("lines: no such line")
+
+// Options are what a Registry needs beyond its manifests.
+type Options struct {
+	Version string
+	Log     *slog.Logger
+	// Environment is the environment lines and their logins run in. It's asked once.
+	Environment func(context.Context) ([]string, error)
+	// RestartDelay is how long the runner waits before restarting a line after its first quick
+	// crash, doubling with each one after.
+	RestartDelay time.Duration
+}
+
+// Registry holds the runner's lines.
+type Registry struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
+	version      string
+	log          *slog.Logger
+	restartDelay time.Duration
+	lines        []*Line
+
+	envMu       sync.Mutex
+	env         []string
+	environFunc func(context.Context) ([]string, error)
+
+	// notifyMu orders what subscribers are told, and keeps List's callback from interleaving with
+	// a change.
+	notifyMu    sync.Mutex
+	subscribers []func(Info)
+
+	loginMu sync.Mutex
+	logins  map[string]*Login
+}
+
+// NewRegistry makes a registry of the lines manifests describe. None starts until it's used.
+func NewRegistry(ctx context.Context, manifests []Manifest, opts Options) *Registry {
+	ctx, cancel := context.WithCancel(ctx)
+	r := &Registry{
+		ctx:          ctx,
+		cancel:       cancel,
+		version:      opts.Version,
+		log:          opts.Log,
+		restartDelay: opts.RestartDelay,
+		environFunc:  opts.Environment,
+		logins:       map[string]*Login{},
+	}
+	for _, m := range manifests {
+		r.lines = append(r.lines, &Line{manifest: m, registry: r, login: unknownLogin})
+	}
+	return r
+}
+
+// Subscribe calls fn with a line whenever any of it changes.
+func (r *Registry) Subscribe(fn func(Info)) {
+	r.notifyMu.Lock()
+	defer r.notifyMu.Unlock()
+	r.subscribers = append(r.subscribers, fn)
+}
+
+func (r *Registry) publish(l *Line) {
+	r.notifyMu.Lock()
+	defer r.notifyMu.Unlock()
+	info := l.Info()
+	for _, fn := range r.subscribers {
+		fn(info)
+	}
+}
+
+// List calls fn with every line, then starts each that hasn't started, or whose harness was
+// missing or too old. No change reaches a subscriber while fn runs, so the answer fn sends comes
+// before the changes listing causes, and never after a change newer than it.
+func (r *Registry) List(fn func([]Info)) {
+	r.notifyMu.Lock()
+	var begun []*Line
+	infos := make([]Info, 0, len(r.lines))
+	for _, l := range r.lines {
+		if l.begin(false) {
+			begun = append(begun, l)
+		}
+		infos = append(infos, l.Info())
+	}
+	fn(infos)
+	r.notifyMu.Unlock()
+	for _, l := range begun {
+		l.launch()
+	}
+}
+
+// Line returns the line with id, or nil.
+func (r *Registry) Line(id string) *Line {
+	for _, l := range r.lines {
+		if l.manifest.ID == id {
+			return l
+		}
+	}
+	return nil
+}
+
+// Close stops every line and login, and waits for the lines to stop.
+func (r *Registry) Close() {
+	r.cancel()
+	r.wg.Wait()
+}
+
+// environment is the environment lines run in, asked for once.
+func (r *Registry) environment(ctx context.Context) []string {
+	r.envMu.Lock()
+	defer r.envMu.Unlock()
+	if r.env == nil {
+		env, err := r.environFunc(ctx)
+		if err != nil {
+			r.log.Warn("using the runner's own environment for lines, since the login shell's couldn't be read", "error", err)
+		}
+		r.env = env
+	}
+	return r.env
+}
+
+// Login is a login running for a line.
+type Login struct {
+	ID       string
+	registry *Registry
+	line     *Line
+	relay    *login.Relay
+	started  time.Time
+}
+
+// StartLogin runs the line's login command. Only one login runs per line, so one already running
+// is cancelled.
+func (r *Registry) StartLogin(lineID string) (*Login, error) {
+	l := r.Line(lineID)
+	if l == nil {
+		return nil, ErrNotFound
+	}
+	spec, err := l.loginCommand(r.ctx)
+	if err != nil {
+		return nil, err
+	}
+	relay, err := login.Start(r.ctx, spec)
+	if err != nil {
+		return nil, err
+	}
+	lg := &Login{ID: "l_" + randomID(), registry: r, line: l, relay: relay, started: time.Now()}
+
+	r.loginMu.Lock()
+	earlier := r.logins[lineID]
+	r.logins[lineID] = lg
+	r.loginMu.Unlock()
+	if earlier != nil {
+		earlier.Cancel()
+	}
+	r.log.Info("login started", "lineId", lineID)
+	return lg, nil
+}
+
+// Run relays the login to onPrompt until it ends, and returns how it ended.
+func (lg *Login) Run(onPrompt func(login.Prompt)) login.Outcome {
+	outcome := lg.relay.Run(onPrompt)
+	r := lg.registry
+	r.loginMu.Lock()
+	if r.logins[lg.line.ID()] == lg {
+		delete(r.logins, lg.line.ID())
+	}
+	r.loginMu.Unlock()
+	r.log.Info("login finished", "lineId", lg.line.ID(), "outcome", outcome.String(), "duration", time.Since(lg.started).Round(time.Second))
+	if outcome == login.Succeeded {
+		lg.line.loggedIn(r.ctx)
+	}
+	return outcome
+}
+
+// Input passes text to the login command.
+func (lg *Login) Input(text string) error {
+	return lg.relay.Input(text)
+}
+
+// Cancel stops the login.
+func (lg *Login) Cancel() {
+	lg.relay.Cancel()
+}
+
+func randomID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
