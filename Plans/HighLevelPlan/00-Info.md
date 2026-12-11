@@ -13,7 +13,7 @@ Check off a slice here when its "done when" is true.
 - [x] [A1. App icon](01-A1-AppIcon.md): UI, 1 session, needs you
 - [x] [A2. The Apple and Go projects](02-A2-TheAppleAndGoProjects.md): Engine, 1 session
 - [x] [A3. The Linux and transcript projects](03-A3-TheLinuxAndTranscriptProjects.md): Engine, 1 session
-- [ ] [A4. Qt WebEngine on Linux](04-A4-QtWebEngineOnLinux.md): Engine, 1 session
+- [x] [A4. Qt WebEngine on Linux](04-A4-QtWebEngineOnLinux.md): Engine, 1 session
 - [ ] [A5. The Trestle protocol](05-A5-TheTrestleProtocol.md): Engine, 1–2 sessions, needs you
 
 ### Phase B: The runner
@@ -274,13 +274,14 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 
 ## §17. Open questions
 
-- [ ] Whether Qt WebEngine works for the Linux app on arm64 and inside an AppImage, with its sandbox on (A4)
 - [ ] How the runner tells that a terminal has a session open, starting from the adapter's session index and session status (B3)
 - [ ] Whether Claude's transcript keeps an image sent in a prompt, so a reloaded session still shows it (B6)
 - [ ] How the Linux app and CLI ask for your account password before opening a pairing window (C1)
 - [ ] How a session learns its own runner and ID, so a session it starts on another runner can report back to it (C2)
 - [ ] The transcript renderer's Markdown and highlighting libraries (D1)
 - [ ] Where OpenClaw keeps its full transcripts (I1)
+- [x] Whether Qt WebEngine works for the Linux app on arm64 and inside an AppImage, with its sandbox on: yes, on Clu and in the ARM virtual machine, under the §10 content security policy, adding about 110 MB to the AppImage. Ubuntu 23.10 and later block its sandbox unless an AppArmor profile is installed (A4, `Linux/AGENTS.md`)
+- [x] Which system the arm64 AppImage is built on: Ubuntu 24.04 with Qt's own binaries, since Qt's arm64 WebEngine needs glibc 2.38. arm64 needs Ubuntu 24.04, Debian 13, or newer; x86_64 stays on Ubuntu 22.04 (G5, `Linux/AGENTS.md`)
 - [x] Whether the runner can run outside your login session on the Mac when Claude keeps its login in `~/.claude/.credentials.json`: no. Claude writes that file only when the Keychain refuses, and the runner uses the Keychain login (§4)
 - [x] How the runner gets the Claude adapter: the standalone build of `claude-agent-acp` alone, bundled and signed at build time (§5)
 - [x] Where keys live on Linux: `0600` files for the runner and the CLI, and the Secret Service for the app (§8)

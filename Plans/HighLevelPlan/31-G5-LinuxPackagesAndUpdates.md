@@ -7,6 +7,8 @@ References like §2 point to [00-Info.md](00-Info.md).
 Adapted from Locus Git Gui's `Linux/packaging/` and `Scripts/release-linux.sh`.
 
 - **An AppImage** for x86_64 and arm64, with `trestle` and the Claude adapter inside, and an **Arch package** (§2).
+- **Qt WebEngine in the AppImage,** as `Linux/AGENTS.md` describes. The x86_64 AppImage is built on Ubuntu 22.04 and the arm64 one on Ubuntu 24.04, both with Qt's own binaries, so arm64 drops Locus Git Gui's Qt built from source (§17).
+- **Where WebEngine's sandbox can't start,** such as Ubuntu 23.10 and later without an AppArmor profile, the app says why and how to fix it, and never turns the sandbox off.
 - **Installing the runner** as a `systemd --user` service from the app, the Linux counterpart of E1.
 - **Updates** for the AppImage from an appcast, checked against the update key, as Locus Git Gui's are.
 - **The tarball** of `trestle` and the adapter for computers that only run sessions, and `trestle update`, which checks the same feed and key and restarts the runner.
