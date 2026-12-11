@@ -17,4 +17,10 @@ References like §6 point to [00-Info.md](00-Info.md).
 - **Session options:** the modes, models, and other options the line offers, and changing them. Switching to a more permissive mode needs a person (§8).
 - **Deleting a session,** in the harness, through `session/delete`.
 
-**Done when:** tests against the fake agent cover two sessions streaming at once, two clients on one session with the first answer winning, a reconnect, an idle session being closed, and a session open in a terminal; and by hand, a session started through the runner continues with `claude --resume` once idle, a session started in Terminal is listed and followed while it runs, and a title set through the runner shows in `claude --resume`.
+**Done when:** tests against the fake agent cover two sessions streaming at once, two clients on one session with the first answer winning, a reconnect, an idle session being closed, and a session open in a terminal; and by hand, a session started through the runner continues with `claude --resume <id>` once idle, a session started in Terminal is listed and followed while it runs, and a title set through the runner is stored as Claude's own (§6).
+
+**Follow-ups:**
+
+- The runner sends `sessions/changed` for sessions it has open or follows. A session a terminal starts or changes shows on the next `sessions/list`. The adapter's `_session/list/subscribe` could push those too.
+- A changed `closeIdleSessionsAfter` applies from the next time a session goes idle.
+- Closing a client that falls too far behind with `connection/closing` and `tooSlow` (`Protocol/spec.md` §13) matters once clients connect over TLS, so it comes with C1.

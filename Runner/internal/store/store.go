@@ -19,7 +19,32 @@ var ErrNewerStore = errors.New("store: the database was written by a newer runne
 
 // migrations are applied in order, each once, and never edited after they ship: a change to the
 // schema is a new migration at the end. The database's user_version counts those applied.
-var migrations []string
+var migrations = []string{
+	`CREATE TABLE projects (
+		id INTEGER PRIMARY KEY,
+		path TEXT NOT NULL UNIQUE
+	);
+	CREATE TABLE session_folders (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL
+	);
+	CREATE TABLE sessions (
+		session_id TEXT PRIMARY KEY,
+		folder_id INTEGER REFERENCES session_folders (id) ON DELETE SET NULL,
+		pinned INTEGER NOT NULL DEFAULT 0,
+		title TEXT
+	);
+	CREATE TABLE settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
+	CREATE TABLE prompt_keys (
+		session_id TEXT NOT NULL,
+		key TEXT NOT NULL,
+		sent_at INTEGER NOT NULL,
+		PRIMARY KEY (session_id, key)
+	);`,
+}
 
 // Store is the open database.
 type Store struct {

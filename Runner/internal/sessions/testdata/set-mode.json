@@ -1,0 +1,107 @@
+{
+ "description": "A session is started, then switched to plan mode.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "session/new",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "modes": {
+       "currentModeId": "default",
+       "availableModes": [
+        {
+         "id": "plan",
+         "name": "Plan"
+        },
+        {
+         "id": "default",
+         "name": "Manual"
+        },
+        {
+         "id": "bypassPermissions",
+         "name": "Bypass"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "session/set_mode",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {}
+    }
+   }
+  ]
+ ]
+}

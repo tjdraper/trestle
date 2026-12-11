@@ -1,0 +1,410 @@
+{
+ "description": "A terminal has a session open. The runner's load is refused, so it reads the session and polls it; once the terminal's turn ends, the runner takes it over.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "cccccccc-0000-4000-8000-000000000003",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:10:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "running"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "session/load",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "error": {
+      "code": -32600,
+      "message": "This Claude session is in use by another Claude Code process.",
+      "data": {
+       "reason": "thread_active_writer",
+       "sessionId": "cccccccc-0000-4000-8000-000000000003",
+       "held": {
+        "entrypoint": "cli",
+        "status": "busy"
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "cccccccc-0000-4000-8000-000000000003",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:10:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "running"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "method": "_session/read",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "user_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Dates should show as 11 Dec 2026."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "cursor_update",
+       "cursorId": "c1"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "cursorId": "c1"
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 6,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 6,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "cccccccc-0000-4000-8000-000000000003",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:11:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "running"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 7,
+     "method": "_session/read",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Fixed in format.go."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "cursor_update",
+       "cursorId": "c2"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 7,
+     "result": {
+      "cursorId": "c2"
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 8,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 8,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "cccccccc-0000-4000-8000-000000000003",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:12:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "idle"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 9,
+     "method": "_session/read",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 9,
+     "result": {
+      "cursorId": "c2"
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 10,
+     "method": "session/load",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "user_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Dates should show as 11 Dec 2026."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Fixed in format.go."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 10,
+     "result": {
+      "modes": {
+       "currentModeId": "default",
+       "availableModes": [
+        {
+         "id": "plan",
+         "name": "Plan"
+        },
+        {
+         "id": "default",
+         "name": "Manual"
+        },
+        {
+         "id": "bypassPermissions",
+         "name": "Bypass"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ]
+ ]
+}

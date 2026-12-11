@@ -1,0 +1,426 @@
+package sessions
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/acp/acptest"
+	"github.com/tjdraper/trestle/Runner/internal/lines"
+	"github.com/tjdraper/trestle/Runner/internal/settings"
+	"github.com/tjdraper/trestle/Runner/internal/store"
+)
+
+func TestMain(m *testing.M) {
+	acptest.Main()
+	os.Exit(m.Run())
+}
+
+const (
+	sessionA = "claude:aaaaaaaa-0000-4000-8000-000000000001"
+	sessionB = "claude:bbbbbbbb-0000-4000-8000-000000000002"
+	sessionC = "claude:cccccccc-0000-4000-8000-000000000003"
+)
+
+// startCoordinator runs a coordinator whose one line, claude, plays the recording in testdata.
+func startCoordinator(t *testing.T, recording string) *Coordinator {
+	t.Helper()
+	agent := acptest.New(t, filepath.Join("testdata", recording))
+	lineDir := t.TempDir()
+	manifest, _ := json.Marshal(map[string]any{
+		"id": "claude", "name": "Claude",
+		"agent":            map[string]any{"command": agent.Command, "env": agent.Env},
+		"oversight":        map[string]any{"modes": []string{"plan", "default", "bypassPermissions"}},
+		"settingsCommands": []string{"plugin"},
+	})
+	if err := os.WriteFile(filepath.Join(lineDir, "manifest.json"), manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mf, err := lines.ReadManifest(lineDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	registry := lines.NewRegistry(ctx, []lines.Manifest{mf}, lines.Options{
+		Version:      "test",
+		Log:          slog.New(slog.DiscardHandler),
+		Environment:  func(context.Context) ([]string, error) { return []string{"PATH=/usr/bin:/bin"}, nil },
+		RestartDelay: 10 * time.Millisecond,
+	})
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "trestle.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keeper, err := settings.Load(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(ctx, registry, db, keeper, slog.New(slog.DiscardHandler))
+	m.pollEvery = time.Hour
+	t.Cleanup(func() {
+		cancel()
+		m.Wait()
+		registry.Close()
+		_ = db.Close()
+	})
+	return m
+}
+
+// follower records what it's sent, as a connection would.
+type follower struct {
+	name        string
+	interactive bool
+
+	mu       sync.Mutex
+	received []message
+}
+
+type message struct {
+	Method string
+	Params map[string]any
+}
+
+func newFollower(name string, interactive bool) *follower {
+	return &follower{name: name, interactive: interactive}
+}
+
+func (f *follower) Notify(method string, params any) {
+	body, _ := json.Marshal(params)
+	var p map[string]any
+	_ = json.Unmarshal(body, &p)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.received = append(f.received, message{method, p})
+}
+
+func (f *follower) Interactive() bool { return f.interactive }
+func (f *follower) Name() string      { return f.name }
+
+func (f *follower) messages() []message {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.received)
+}
+
+// waitFor waits until one of the follower's messages matches, and returns it.
+func (f *follower) waitFor(t *testing.T, what string, match func(message) bool) message {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, m := range f.messages() {
+			if match(m) {
+				return m
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("%s never got %s; it got %v", f.name, what, f.messages())
+	return message{}
+}
+
+// texts are the texts of the follower's events of kind, for the session.
+func (f *follower) texts(sessionID, kind string) []string {
+	var texts []string
+	for _, m := range f.messages() {
+		if m.Method != "session/event" || m.Params["sessionId"] != sessionID {
+			continue
+		}
+		u, _ := m.Params["update"].(map[string]any)
+		content, _ := u["content"].(map[string]any)
+		if u["sessionUpdate"] == kind {
+			texts = append(texts, content["text"].(string))
+		}
+	}
+	return texts
+}
+
+func isState(sessionID, state string) func(message) bool {
+	return func(m message) bool {
+		return m.Method == "session/state" && m.Params["sessionId"] == sessionID && m.Params["state"] == state
+	}
+}
+
+// call runs an operation and returns how it answered.
+func call(op func(Answer)) (any, *Error) {
+	var result any
+	var err *Error
+	op(func(r any, e *Error) { result, err = r, e })
+	return result, err
+}
+
+func prompt(text string) PromptParams {
+	block, _ := json.Marshal(map[string]string{"type": "text", "text": text})
+	return PromptParams{Prompt: []json.RawMessage{block}, IdempotencyKey: "k_" + text}
+}
+
+func TestTwoSessionsStreamAtOnceEachToItsOwnFollowers(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "two-sessions.json")
+	ctx := context.Background()
+	x, y := newFollower("x", true), newFollower("y", true)
+	for _, f := range []*follower{x, y} {
+		if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
+			t.Fatalf("session/new: %v", err)
+		}
+	}
+
+	// Act
+	pa, pb := prompt("go A"), prompt("go B")
+	pa.SessionID, pb.SessionID = sessionA, sessionB
+	_, errA := call(func(a Answer) { m.Prompt(ctx, x, pa, a) })
+	_, errB := call(func(a Answer) { m.Prompt(ctx, y, pb, a) })
+	x.waitFor(t, "the end of A's turn", isState(sessionA, StateIdle))
+	y.waitFor(t, "the end of B's turn", isState(sessionB, StateIdle))
+
+	// Assert
+	if errA != nil || errB != nil {
+		t.Fatalf("prompts answered %v and %v", errA, errB)
+	}
+	if got := x.texts(sessionA, "agent_message_chunk"); !slices.Equal(got, []string{"A one ", "A two"}) {
+		t.Errorf("x got A's reply %q", got)
+	}
+	if got := y.texts(sessionB, "agent_message_chunk"); !slices.Equal(got, []string{"B one ", "B two"}) {
+		t.Errorf("y got B's reply %q", got)
+	}
+	if got := x.texts(sessionB, "agent_message_chunk"); got != nil {
+		t.Errorf("x, which follows only A, got B's reply %q", got)
+	}
+	if got := x.texts(sessionA, "user_message_chunk"); !slices.Equal(got, []string{"go A"}) {
+		t.Errorf("x got A's echoed prompt %q", got)
+	}
+}
+
+func TestFirstAnswerToAPermissionRequestWins(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "permission.json")
+	ctx := context.Background()
+	mac, phone, agent := newFollower("Trestle on macOS", true), newFollower("Trestle on iOS", true), newFollower("trestle on CLI", false)
+	if _, err := call(func(a Answer) { m.New(ctx, mac, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []*follower{phone, agent} {
+		if _, err := call(func(a Answer) { m.Open(ctx, f, OpenParams{SessionID: sessionA}, a) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := prompt("clean up")
+	p.SessionID = sessionA
+	if _, err := call(func(a Answer) { m.Prompt(ctx, mac, p, a) }); err != nil {
+		t.Fatal(err)
+	}
+	requested := phone.waitFor(t, "the permission request", func(m message) bool { return m.Method == "permission/requested" })
+	id, _ := requested.Params["permissionId"].(string)
+	answer := func(f *follower, option string, byPerson bool) *Error {
+		outcome, _ := json.Marshal(map[string]string{"outcome": "selected", "optionId": option})
+		_, err := call(func(a Answer) {
+			m.AnswerRequest(ctx, f, AnswerParams{PermissionID: id, Outcome: outcome, ByPerson: byPerson}, false, a)
+		})
+		return err
+	}
+
+	// Act
+	fromAgent := answer(agent, "allow-once", true)
+	notOffered := answer(mac, "allow-always", true)
+	first := answer(mac, "allow-once", true)
+	second := answer(phone, "reject-once", true)
+	mac.waitFor(t, "the end of the turn", isState(sessionA, StateIdle))
+
+	// Assert
+	if fromAgent == nil || fromAgent.Code != codeNeedsPerson {
+		t.Errorf("an answer from a client no person is at got %v, want needsPerson", fromAgent)
+	}
+	if notOffered == nil || notOffered.Code != codeInvalidParams {
+		t.Errorf("an option the request didn't offer got %v, want invalid params", notOffered)
+	}
+	if first != nil {
+		t.Errorf("the first answer got %v", first)
+	}
+	if second == nil || second.Code != codeAlreadyAnswered {
+		t.Fatalf("the second answer got %v, want alreadyAnswered", second)
+	}
+	if by := second.Data.(map[string]any)["answeredBy"]; by.(map[string]string)["name"] != "Trestle on macOS" {
+		t.Errorf("alreadyAnswered names %v, want the Mac", by)
+	}
+	for _, f := range []*follower{mac, phone, agent} {
+		resolved := f.waitFor(t, "permission/resolved", func(m message) bool { return m.Method == "permission/resolved" })
+		if o := resolved.Params["outcome"].(map[string]any); o["optionId"] != "allow-once" {
+			t.Errorf("%s was told the outcome was %v", f.name, o)
+		}
+	}
+	mac.waitFor(t, "waitingOnPerson", isState(sessionA, StateWaitingOnPerson))
+}
+
+func TestReconnectGetsOnlyWhatItMissed(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "two-sessions.json")
+	ctx := context.Background()
+	x, y := newFollower("x", true), newFollower("y", true)
+	for _, f := range []*follower{x, y} {
+		if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pa, pb := prompt("go A"), prompt("go B")
+	pa.SessionID, pb.SessionID = sessionA, sessionB
+	_, _ = call(func(a Answer) { m.Prompt(ctx, x, pa, a) })
+	_, _ = call(func(a Answer) { m.Prompt(ctx, y, pb, a) })
+	x.waitFor(t, "the end of A's turn", isState(sessionA, StateIdle))
+	var positions []string
+	for _, msg := range x.messages() {
+		if msg.Method == "session/event" {
+			positions = append(positions, msg.Params["position"].(string))
+		}
+	}
+	m.Disconnected(x)
+	again, stranger := newFollower("x again", true), newFollower("stranger", true)
+
+	// Act
+	resumed, err := call(func(a Answer) { m.Open(ctx, again, OpenParams{SessionID: sessionA, After: positions[1]}, a) })
+	full, err2 := call(func(a Answer) { m.Open(ctx, stranger, OpenParams{SessionID: sessionA, After: "s0000000000:9"}, a) })
+
+	// Assert
+	if err != nil || err2 != nil {
+		t.Fatalf("session/open answered %v and %v", err, err2)
+	}
+	if r := resumed.(map[string]any)["replay"]; r != "resumed" {
+		t.Errorf("reopening after a position the runner holds replayed %v, want resumed", r)
+	}
+	if got := again.texts(sessionA, "agent_message_chunk"); !slices.Equal(got, []string{"A two"}) {
+		t.Errorf("the reconnected client got %q, want only what it missed", got)
+	}
+	if r := full.(map[string]any)["replay"]; r != "full" {
+		t.Errorf("reopening after an unknown position replayed %v, want full", r)
+	}
+	if got := stranger.texts(sessionA, "agent_message_chunk"); !slices.Equal(got, []string{"A one ", "A two"}) {
+		t.Errorf("the full replay was %q", got)
+	}
+	caughtUp := again.waitFor(t, "caughtUp", func(m message) bool { return m.Method == "session/caughtUp" })
+	if caughtUp.Params["position"] != positions[len(positions)-1] {
+		t.Errorf("caughtUp is at %v, want the last event %v", caughtUp.Params["position"], positions[len(positions)-1])
+	}
+}
+
+func TestIdleSessionIsClosedOnlyOnceNobodyFollowsIt(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "idle.json")
+	m.idleUnit = time.Millisecond
+	ctx := context.Background()
+	f := newFollower("mac", true)
+	if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := m.session(sessionA)
+	inLine := func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.inLine
+	}
+
+	// Act
+	time.Sleep(300 * time.Millisecond)
+	followedStillOpen := inLine()
+	m.Disconnected(f)
+	deadline := time.Now().Add(5 * time.Second)
+	for inLine() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Assert
+	if !followedStillOpen {
+		t.Error("the session was closed while a client followed it")
+	}
+	if inLine() {
+		t.Error("the idle session nobody follows was never closed")
+	}
+}
+
+func TestSessionATerminalHoldsIsFollowedThenTakenOver(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "held-by-terminal.json")
+	ctx := context.Background()
+	f := newFollower("mac", true)
+	poll := func() {
+		s, _ := m.session(sessionC)
+		s.op.Lock()
+		defer s.op.Unlock()
+		m.pollOnce(ctx, s)
+	}
+
+	// Act
+	opened, openErr := call(func(a Answer) { m.Open(ctx, f, OpenParams{SessionID: sessionC}, a) })
+	p := prompt("Add a test too.")
+	p.SessionID = sessionC
+	_, promptErr := call(func(a Answer) { m.Prompt(ctx, f, p, a) })
+	early, earlyErr := call(func(a Answer) { m.TakeOver(ctx, sessionC, a) })
+	poll()
+	added := f.texts(sessionC, "agent_message_chunk")
+	poll()
+	done := f.waitFor(t, "canTakeOver", func(m message) bool {
+		return isState(sessionC, StateHeldByTerminal)(m) && m.Params["canTakeOver"] == true
+	})
+	_, takeErr := call(func(a Answer) { m.TakeOver(ctx, sessionC, a) })
+
+	// Assert
+	if openErr != nil {
+		t.Fatalf("session/open answered %v", openErr)
+	}
+	if state := opened.(map[string]any)["session"].(map[string]any)["state"]; state != StateHeldByTerminal {
+		t.Errorf("the session opened %v, want heldByTerminal", state)
+	}
+	if promptErr == nil || promptErr.Code != codeHeldByTerminal {
+		t.Errorf("a prompt while a terminal has it got %v, want heldByTerminal", promptErr)
+	}
+	if earlyErr == nil || earlyErr.Code != codeHeldByTerminal || early != nil {
+		t.Errorf("taking over during the terminal's turn got %v, want heldByTerminal", earlyErr)
+	}
+	if !slices.Equal(added, []string{"Fixed in format.go."}) {
+		t.Errorf("following the terminal's turn got %q", added)
+	}
+	if done.Params["canTakeOver"] != true {
+		t.Errorf("got %v", done)
+	}
+	if takeErr != nil {
+		t.Fatalf("session/takeOver answered %v", takeErr)
+	}
+	reset := f.waitFor(t, "session/reset", func(m message) bool { return m.Method == "session/reset" })
+	if reset.Params["reason"] != "takenOver" {
+		t.Errorf("session/reset says %v, want takenOver", reset.Params["reason"])
+	}
+	f.waitFor(t, "idle", isState(sessionC, StateIdle))
+}
+
+func TestLoweringOversightOrChangingSettingsNeedsAPerson(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "set-mode.json")
+	ctx := context.Background()
+	script := newFollower("script", false)
+	if _, err := call(func(a Answer) { m.New(ctx, script, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	plugin := prompt("/plugin install something")
+	plugin.SessionID, plugin.ByPerson = sessionA, true
+
+	// Act
+	_, bypass := call(func(a Answer) {
+		m.SetMode(ctx, script, SetModeParams{SessionID: sessionA, ModeID: "bypassPermissions", ByPerson: true}, a)
+	})
+	_, unlisted := call(func(a Answer) { m.SetMode(ctx, script, SetModeParams{SessionID: sessionA, ModeID: "yolo"}, a) })
+	_, settingsCommand := call(func(a Answer) { m.Prompt(ctx, script, plugin, a) })
+	_, plan := call(func(a Answer) { m.SetMode(ctx, script, SetModeParams{SessionID: sessionA, ModeID: "plan"}, a) })
+
+	// Assert
+	for what, err := range map[string]*Error{"bypassPermissions": bypass, "an unlisted mode": unlisted, "/plugin": settingsCommand} {
+		if err == nil || err.Code != codeNeedsPerson {
+			t.Errorf("%s from a client no person is at got %v, want needsPerson", what, err)
+		}
+	}
+	if plan != nil {
+		t.Errorf("switching to plan, which raises oversight, got %v", plan)
+	}
+}

@@ -20,7 +20,7 @@ Check off a slice here when its "done when" is true.
 
 - [x] [B1. The runner as a service](06-B1-TheRunnerAsAService.md): Engine, 1 session
 - [x] [B2. Lines and ACP](07-B2-LinesAndACP.md): Engine, 1–2 sessions
-- [ ] [B3. Sessions](08-B3-Sessions.md): Engine, 2 sessions
+- [x] [B3. Sessions](08-B3-Sessions.md): Engine, 2 sessions
 - [ ] [B4. The CLI](09-B4-TheCLI.md): Engine, 1 session
 - [ ] [B5. Search](10-B5-Search.md): Engine, 1 session
 - [ ] [B6. Attachments](11-B6-Attachments.md): Engine, 1 session
@@ -154,14 +154,14 @@ Phase G can start once E5 is done, in parallel with Phase F.
 
 ## §6. Sessions and projects
 
-- **The harness owns the session.** For Claude, sessions are Claude Code's own transcripts under `~/.claude/projects`. Sessions started in a terminal show in Trestle, and sessions started in Trestle continue with `claude --resume`. Trestle reads them through ACP and the adapter's extensions, and never parses a harness's files itself.
-- **Titles are the harness's,** set with ACP's `session/set_title` when the line offers it, so a title you set shows in `claude --resume` too. Trestle keeps a title of its own only for a line without it.
+- **The harness owns the session.** For Claude, sessions are Claude Code's own transcripts under `~/.claude/projects`. Sessions started in a terminal show in Trestle, and sessions started in Trestle continue with `claude --resume <id>` in their folder. Claude's `--resume` picker lists only sessions an interactive `claude` started, so it never shows Trestle's, and the CLI prints the command instead (B4). Trestle reads them through ACP and the adapter's extensions, and never parses a harness's files itself.
+- **Titles are the harness's,** set with ACP's `session/set_title` when the line offers it, so a title you set is Claude's own and stays with the transcript. Trestle keeps a title of its own only for a line without it.
 - **Trestle adds only its own data:** folders, pins, and which project a session belongs to.
 - **Projects** are folders on a runner, added from the app, the CLI, or the first time a session starts in one. A session's project is the folder it runs in.
 - **One session open in two programs corrupts its transcript,** whichever way round:
   - **Trestle closes sessions it isn't using.** After a session has been idle for a while with no client following it, the runner closes it with `session/close`, so `claude --resume` in a terminal is safe. Opening it in Trestle again resumes it.
   - **When a terminal has a session open,** Trestle follows it without sending, by polling the adapter's extension for reading a stored session, and offers "take over" once the terminal is done with it.
-  - **Telling that a terminal has it open** starts from the adapter's session index and session status (B3).
+  - **Telling that a terminal has it open:** the Claude adapter refuses to load a session another Claude Code process holds, and its session index reports whether a terminal is in a turn (`Protocol/spec.md` §9).
 - **Several devices on one session** all see it live. A permission request goes to all of them, and the first answer wins.
 - **Many sessions at once** is the normal case. Each one runs on its own, and the runner has no limit of its own beyond what the computer and the harness's plan allow.
 - **Deleting a session** deletes it in the harness, after a confirmation, and its attachments (§9).
@@ -274,12 +274,13 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 
 ## §17. Open questions
 
-- [ ] How the runner tells that a terminal has a session open, starting from the adapter's session index and session status (B3)
 - [ ] Whether Claude's transcript keeps an image sent in a prompt, so a reloaded session still shows it (B6)
 - [ ] How the Linux app and CLI ask for your account password before opening a pairing window (C1)
 - [ ] How a session learns its own runner and ID, so a session it starts on another runner can report back to it (C2)
 - [ ] The transcript renderer's Markdown and highlighting libraries (D1)
 - [ ] Where OpenClaw keeps its full transcripts (I1)
+- [x] Whether `claude --resume`'s picker shows sessions Trestle starts: no, it lists only sessions an interactive `claude` started, hiding every one an SDK started. `claude --resume <id>` continues them (B3)
+- [x] How the runner tells that a terminal has a session open: the Claude adapter's writer guard refuses `session/load` of a session another Claude Code process holds, and its session index says whether that process is in a turn. Between turns the index can't tell a held session from a free one, so taking over can still be refused until the terminal quits Claude (B3, `Protocol/spec.md` §9)
 - [x] Whether Qt WebEngine works for the Linux app on arm64 and inside an AppImage, with its sandbox on: yes, on Clu and in the ARM virtual machine, under the §10 content security policy, adding about 110 MB to the AppImage. Ubuntu 23.10 and later block its sandbox unless an AppArmor profile is installed (A4, `Linux/AGENTS.md`)
 - [x] Which system the arm64 AppImage is built on: Ubuntu 24.04 with Qt's own binaries, since Qt's arm64 WebEngine needs glibc 2.38. arm64 needs Ubuntu 24.04, Debian 13, or newer; x86_64 stays on Ubuntu 22.04 (G5, `Linux/AGENTS.md`)
 - [x] Whether the runner can run outside your login session on the Mac when Claude keeps its login in `~/.claude/.credentials.json`: no. Claude writes that file only when the Keychain refuses, and the runner uses the Keychain login (§4)

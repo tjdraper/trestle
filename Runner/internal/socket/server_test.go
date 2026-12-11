@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
+	"github.com/tjdraper/trestle/Runner/internal/settings"
+	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
 var testRunner = Runner{Name: "Ivy", Version: "0.1.0", OS: "macOS", Arch: "arm64"}
@@ -266,5 +268,46 @@ func assertJSON(t *testing.T, name string, got, want map[string]any) {
 		gj, _ := json.Marshal(got)
 		wj, _ := json.Marshal(want)
 		t.Errorf("%s answered %s, want %s", name, gj, wj)
+	}
+}
+
+func TestSettingsUpdateIsCheckedStoredAndBroadcast(t *testing.T) {
+	// Arrange
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "trestle.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	keeper, err := settings.Load(context.Background(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _ := start(t, func(s *Server) { s.Settings = keeper })
+	mac, phone := dial(t, path), dial(t, path)
+	for _, c := range []net.Conn{mac, phone} {
+		send(t, c, hello)
+		receive(t, c)
+	}
+
+	// Act
+	send(t, mac, `{"jsonrpc":"2.0","id":2,"method":"settings/update","params":{"settings":{"closeIdleSessionsAfter":5}}}`)
+	tooShort := receive(t, mac)
+	send(t, mac, `{"jsonrpc":"2.0","id":3,"method":"settings/update","params":{"settings":{"closeIdleSessionsAfter":1800}}}`)
+	updated := receive(t, mac)
+	changed := receive(t, phone)
+	reloaded, err := settings.Load(context.Background(), db)
+
+	// Assert
+	if errorCode(tooShort) != -32602 {
+		t.Errorf("a value out of range got %v, want invalid params", tooShort)
+	}
+	if updated["error"] != nil {
+		t.Fatalf("the update was refused: %v", updated)
+	}
+	if changed["method"] != "settings/changed" {
+		t.Errorf("the other connection got %v, want settings/changed", changed)
+	}
+	if err != nil || reloaded.Get().CloseIdleSessionsAfter != 1800 {
+		t.Errorf("the stored setting is %v (%v), want 1800", reloaded.Get(), err)
 	}
 }

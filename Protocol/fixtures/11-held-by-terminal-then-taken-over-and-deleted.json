@@ -26,6 +26,6 @@
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "session/delete", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "state": "closed"}}}
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "state": "closed", "deleted": true}}}
   ]
 }

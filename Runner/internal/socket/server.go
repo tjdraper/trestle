@@ -11,12 +11,15 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
+	"github.com/tjdraper/trestle/Runner/internal/sessions"
+	"github.com/tjdraper/trestle/Runner/internal/settings"
 )
 
 // protocolVersion is the one major version of the protocol this runner speaks.
@@ -36,6 +39,9 @@ type Server struct {
 	log    *slog.Logger
 	// Lines are the runner's lines. Set it before Serve.
 	Lines *lines.Registry
+	// Sessions are the runner's sessions, and Settings its settings. Set them before Serve.
+	Sessions *sessions.Coordinator
+	Settings *settings.Keeper
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
 
@@ -49,6 +55,19 @@ type Server struct {
 // NewServer makes a server that serves only connections from the runner's own user.
 func NewServer(runner Runner, log *slog.Logger) *Server {
 	return &Server{runner: runner, log: log, uid: os.Getuid(), conns: map[*conn]struct{}{}, logins: map[string]*relayedLogin{}}
+}
+
+// followers returns every connection that has said hello.
+func (s *Server) followers() []sessions.Follower {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var fs []sessions.Follower
+	for c := range s.conns {
+		if c.ready.Load() {
+			fs = append(fs, c)
+		}
+	}
+	return fs
 }
 
 // broadcast sends a notification to every connection that has said hello.
@@ -87,6 +106,9 @@ func (s *Server) Serve(ctx context.Context, l *net.UnixListener) error {
 		s.Lines.Subscribe(func(line lines.Info) {
 			s.broadcast("line/changed", map[string]any{"line": line})
 		})
+	}
+	if s.Sessions != nil {
+		s.Sessions.Everyone = s.followers
 	}
 
 	for {
@@ -129,7 +151,9 @@ func (s *Server) serve(raw *net.UnixConn) {
 		return
 	}
 
-	c := &conn{raw: raw}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := &conn{raw: raw, ctx: ctx}
 	s.mu.Lock()
 	if s.stopping {
 		s.mu.Unlock()
@@ -146,6 +170,13 @@ func (s *Server) serve(raw *net.UnixConn) {
 	delete(s.conns, c)
 	s.mu.Unlock()
 	s.cancelLoginsOf(c)
+	// Requests still being answered can make c follow a session, so it stops following only
+	// once they're done.
+	cancel()
+	c.inFlight.Wait()
+	if s.Sessions != nil {
+		s.Sessions.Disconnected(c)
+	}
 	s.log.Info("connection closed", "reason", ended, "requests", c.requests, "duration", time.Since(started).Round(time.Millisecond))
 }
 
@@ -206,6 +237,9 @@ func (s *Server) answer(c *conn, m request) bool {
 	case "line/login/cancel":
 		s.cancelLogin(c, m)
 	default:
+		if s.answerSessions(c, m) {
+			return true
+		}
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)
 	}
 	return true
@@ -214,6 +248,11 @@ func (s *Server) answer(c *conn, m request) bool {
 func (s *Server) hello(c *conn, m request) bool {
 	var params struct {
 		ProtocolVersion *int `json:"protocolVersion"`
+		Interactive     bool `json:"interactive"`
+		Client          struct {
+			Name     string `json:"name"`
+			Platform string `json:"platform"`
+		} `json:"client"`
 	}
 	if err := json.Unmarshal(m.Params, &params); err != nil || params.ProtocolVersion == nil {
 		c.fail(m.ID, -32602, "hello needs protocolVersion.", nil)
@@ -226,6 +265,8 @@ func (s *Server) hello(c *conn, m request) bool {
 		return false
 	}
 	c.saidHello = true
+	c.interactive = params.Interactive
+	c.name = strings.TrimSpace(params.Client.Name + " on " + params.Client.Platform)
 	defer c.ready.Store(true)
 	c.reply(m.ID, map[string]any{
 		"protocolVersion": protocolVersion,
@@ -244,6 +285,14 @@ type request struct {
 
 type conn struct {
 	raw *net.UnixConn
+	// ctx is cancelled once the connection has closed.
+	ctx context.Context
+	// inFlight counts the requests being answered on goroutines of their own.
+	inFlight sync.WaitGroup
+
+	// Set by hello, before any request that reads them is answered.
+	interactive bool
+	name        string
 
 	// Only the connection's own goroutine reads these.
 	saidHello bool
@@ -267,6 +316,17 @@ func (c *conn) fail(id json.RawMessage, code int, message string, data any) {
 	}
 	c.write(map[string]any{"jsonrpc": "2.0", "id": id, "error": e})
 }
+
+// Notify sends a notification, for the sessions the connection follows.
+func (c *conn) Notify(method string, params any) {
+	c.notify(method, params)
+}
+
+// Interactive is whether a person can answer at this connection, as its hello said.
+func (c *conn) Interactive() bool { return c.interactive }
+
+// Name names the connection's client to other devices.
+func (c *conn) Name() string { return c.name }
 
 func (c *conn) notify(method string, params any) {
 	c.write(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})

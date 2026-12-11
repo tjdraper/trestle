@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/lines"
+	"github.com/tjdraper/trestle/Runner/internal/sessions"
+	"github.com/tjdraper/trestle/Runner/internal/settings"
 	"github.com/tjdraper/trestle/Runner/internal/socket"
 	"github.com/tjdraper/trestle/Runner/internal/store"
 )
@@ -71,8 +73,19 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 	defer registry.Close()
 
+	keeper, err := settings.Load(ctx, db)
+	if err != nil {
+		return err
+	}
+	coordinator := sessions.New(ctx, registry, db, keeper, cfg.Log)
+	// Deferred after the registry's Close, so it runs first: once ctx is cancelled, the
+	// coordinator's turns and polls end, then the lines stop.
+	defer coordinator.Wait()
+
 	server := socket.NewServer(describe(cfg.Version), cfg.Log)
 	server.Lines = registry
+	server.Sessions = coordinator
+	server.Settings = keeper
 	cfg.Log.Info("runner started", "version", cfg.Version, "startup", time.Since(started).Round(time.Millisecond))
 	err = server.Serve(ctx, listener)
 	cfg.Log.Info("runner stopped", "uptime", time.Since(started).Round(time.Second))

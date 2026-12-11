@@ -7,11 +7,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"sync"
 	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/acp"
 	"github.com/tjdraper/trestle/Runner/internal/login"
 )
 
@@ -48,6 +50,10 @@ type Registry struct {
 	// a change.
 	notifyMu    sync.Mutex
 	subscribers []func(Info)
+	changed     chan struct{}
+
+	handlerMu sync.Mutex
+	handler   SessionHandler
 
 	loginMu sync.Mutex
 	logins  map[string]*Login
@@ -64,6 +70,7 @@ func NewRegistry(ctx context.Context, manifests []Manifest, opts Options) *Regis
 		restartDelay: opts.RestartDelay,
 		environFunc:  opts.Environment,
 		logins:       map[string]*Login{},
+		changed:      make(chan struct{}),
 	}
 	for _, m := range manifests {
 		r.lines = append(r.lines, &Line{manifest: m, registry: r, login: unknownLogin})
@@ -85,6 +92,40 @@ func (r *Registry) publish(l *Line) {
 	for _, fn := range r.subscribers {
 		fn(info)
 	}
+	close(r.changed)
+	r.changed = make(chan struct{})
+}
+
+// nextChange returns a channel that's closed at the next change to any line.
+func (r *Registry) nextChange() <-chan struct{} {
+	r.notifyMu.Lock()
+	defer r.notifyMu.Unlock()
+	return r.changed
+}
+
+// SessionHandler receives what lines send about their sessions: every notification but the
+// line's login state, and every request, such as a permission request.
+type SessionHandler interface {
+	LineNotified(l *Line, method string, params json.RawMessage)
+	LineAsked(l *Line, method string, params json.RawMessage) (any, *acp.Error)
+}
+
+// HandleSessions sends what lines say about their sessions to h. Set it before any line starts.
+func (r *Registry) HandleSessions(h SessionHandler) {
+	r.handlerMu.Lock()
+	defer r.handlerMu.Unlock()
+	r.handler = h
+}
+
+func (r *Registry) sessionHandler() SessionHandler {
+	r.handlerMu.Lock()
+	defer r.handlerMu.Unlock()
+	return r.handler
+}
+
+// Lines returns every line.
+func (r *Registry) Lines() []*Line {
+	return r.lines
 }
 
 // List calls fn with every line, then starts each that hasn't started, or whose harness was

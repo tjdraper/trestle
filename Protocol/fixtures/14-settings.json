@@ -1,0 +1,24 @@
+{
+  "description": "The Mac app reads the runner's settings and changes how long an idle session stays open. A value out of range is refused and changes nothing. Every connection, the phone's too, learns of the change.",
+  "connections": {
+    "mac": {"transport": "local", "interactive": true},
+    "phone": {"transport": "tls", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "iOS"}, "interactive": true}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "auth/token", "params": {"deviceId": "d_2kq7", "token": "t_exampleToken0001"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"expiresAt": "2026-12-11T16:20:00Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "settings/get", "params": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"settings": {"closeIdleSessionsAfter": 600}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "settings/update", "params": {"settings": {"closeIdleSessionsAfter": 5}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32602, "message": "closeIdleSessionsAfter must be from 60 to 86400 seconds."}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "settings/update", "params": {"settings": {"closeIdleSessionsAfter": 1800}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"settings": {"closeIdleSessionsAfter": 1800}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "settings/changed", "params": {"settings": {"closeIdleSessionsAfter": 1800}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "settings/changed", "params": {"settings": {"closeIdleSessionsAfter": 1800}}}}
+  ]
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -83,6 +84,14 @@ type LoginStatus struct {
 
 var unknownLogin = LoginStatus{State: "unknown"}
 
+// Support is what the line offers for sessions beyond what clients see in its capabilities.
+type Support struct {
+	Load     bool
+	Resume   bool
+	Close    bool
+	BatchGet bool
+}
+
 // Line is one line: its manifest, and the agent process the runner keeps running for it.
 type Line struct {
 	manifest Manifest
@@ -93,6 +102,7 @@ type Line struct {
 	supervising bool
 	harness     installedHarness
 	caps        *Capabilities
+	support     Support
 	// reportsLogin is whether the line answers auth/status and sends auth/status_update.
 	reportsLogin bool
 	login        LoginStatus
@@ -120,6 +130,47 @@ func (l *Line) Info() Info {
 		info.Harness = &HarnessInfo{Version: l.harness.version, Minimum: h.Minimum}
 	}
 	return info
+}
+
+// Manifest is the line's manifest.
+func (l *Line) Manifest() Manifest {
+	return l.manifest
+}
+
+// Capabilities is what the line offers, once it has started.
+func (l *Line) Capabilities() (Capabilities, Support, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.caps == nil {
+		return Capabilities{}, Support{}, false
+	}
+	return *l.caps, l.support, true
+}
+
+// Ready starts the line when it isn't running, and waits until it is.
+func (l *Line) Ready(ctx context.Context) error {
+	for {
+		changed := l.registry.nextChange()
+		l.Use()
+		l.mu.Lock()
+		state, harness := l.state, l.harness
+		l.mu.Unlock()
+		switch state {
+		case StateRunning:
+			return nil
+		case StateHarnessMissing:
+			return ErrHarnessMissing
+		case StateHarnessTooOld:
+			return &HarnessTooOldError{Minimum: l.manifest.Harness.Minimum, Found: harness.version}
+		case StateCrashed:
+			return ErrUnavailable
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ErrUnavailable
+		}
+	}
 }
 
 // Use starts the line when it isn't running or starting already, so a line that crashed, or
@@ -247,7 +298,7 @@ func (l *Line) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	conn := acp.NewConn(p.stdout, p.stdin, acp.Handlers{OnNotification: l.notified})
+	conn := acp.NewConn(p.stdout, p.stdin, acp.Handlers{OnNotification: l.notified, OnRequest: l.asked})
 	served := make(chan struct{})
 	go func() {
 		_ = conn.Serve()
@@ -305,13 +356,21 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		},
 		"clientInfo": map[string]any{"name": "trestle", "title": "Trestle", "version": l.registry.version},
 	}
+	// The Claude adapter's extensions for each session's state in the session list, and for
+	// refusing a session another Claude Code process holds. Other agents ignore them.
+	params["clientCapabilities"].(map[string]any)["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{
+		"version": 1, "capabilities": []string{"sessionIndex", "sessionWriterGuard"},
+	}}}
 	var answer struct {
 		ProtocolVersion   int `json:"protocolVersion"`
 		AgentCapabilities struct {
 			PromptCapabilities  PromptCapabilities `json:"promptCapabilities"`
+			LoadSession         bool               `json:"loadSession"`
 			SessionCapabilities struct {
 				Title  json.RawMessage `json:"title"`
 				Delete json.RawMessage `json:"delete"`
+				Resume json.RawMessage `json:"resume"`
+				Close  json.RawMessage `json:"close"`
 			} `json:"sessionCapabilities"`
 			Auth struct {
 				Status json.RawMessage `json:"status"`
@@ -320,6 +379,11 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		Meta struct {
 			// The Claude adapter's extension for reading a stored session without opening it.
 			SessionRead json.RawMessage `json:"sessionRead"`
+			JetBrains   struct {
+				Air struct {
+					Capabilities []string `json:"capabilities"`
+				} `json:"air"`
+			} `json:"jetbrains"`
 		} `json:"_meta"`
 	}
 	if err := conn.Call(ctx, "initialize", params, &answer); err != nil {
@@ -337,6 +401,12 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		Delete:   offered(agent.SessionCapabilities.Delete),
 		Read:     offered(answer.Meta.SessionRead),
 	}
+	l.support = Support{
+		Load:     agent.LoadSession,
+		Resume:   offered(agent.SessionCapabilities.Resume),
+		Close:    offered(agent.SessionCapabilities.Close),
+		BatchGet: slices.Contains(answer.Meta.JetBrains.Air.Capabilities, "sessionBatchGet"),
+	}
 	l.reportsLogin = offered(agent.Auth.Status)
 	return nil
 }
@@ -352,7 +422,18 @@ func (l *Line) notified(method string, params json.RawMessage) {
 		if json.Unmarshal(params, &status) == nil && status.State != "" {
 			l.setLogin(status)
 		}
+		return
 	}
+	if h := l.registry.sessionHandler(); h != nil {
+		h.LineNotified(l, method, params)
+	}
+}
+
+func (l *Line) asked(method string, params json.RawMessage) (any, *acp.Error) {
+	if h := l.registry.sessionHandler(); h != nil {
+		return h.LineAsked(l, method, params)
+	}
+	return nil, &acp.Error{Code: -32601, Message: "Method not found"}
 }
 
 // refreshLogin asks the line for its login status. ACP's auth/status is still unstable, so it's
@@ -402,6 +483,17 @@ func (l *Line) Call(ctx context.Context, method string, params, result any) erro
 		l.setLogin(LoginStatus{State: "unauthenticated"})
 	}
 	return err
+}
+
+// Notify sends a notification to the line.
+func (l *Line) Notify(method string, params any) error {
+	l.mu.Lock()
+	conn := l.conn
+	l.mu.Unlock()
+	if conn == nil {
+		return ErrUnavailable
+	}
+	return conn.Notify(method, params)
 }
 
 // loginCommand is the manifest's login command, ready to run, after checking the harness again.

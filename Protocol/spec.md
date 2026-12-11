@@ -160,6 +160,18 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 - **`login`** is ACP's authentication status, passed through with ACP's own values: `state` is `authenticated`, `unauthenticated`, `not_required`, or `unknown`, and a client treats any other value as `unknown`. `accounts` is for display only, and clients never log it. ACP's `auth/status` is still unstable, so the runner uses it only when the line advertises it. Otherwise the line reports `unknown` until a request fails with ACP's `auth_required`, then `unauthenticated` until a login succeeds.
 - **`line/changed`** carries a whole line whenever any of it changes, to every signed-in connection.
 
+### Settings
+
+The runner keeps its settings in its store. `settings/get` answers with `settings`, holding every one. `settings/update` with `settings`, holding only those to change, checks them all before changing any, refuses a value out of range or a setting it doesn't know with `-32602`, and answers with every setting. `settings/changed` then carries every setting to each signed-in connection.
+
+```json
+{"settings": {"closeIdleSessionsAfter": 600}}
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `closeIdleSessionsAfter` | Seconds a session stays open in its line while it's `idle` and nobody follows it, before the runner closes it so a terminal can resume it safely (§6 of the plan). From 60 to 86400, and 600 by default. |
+
 ### Logging a line in
 
 The runner runs the manifest's login command, such as `claude auth login`, in a pseudo-terminal, and relays it to the one connection that started it, so you can log in to Claude on Ivy from your phone.
@@ -224,7 +236,11 @@ A session can be followed while `closed` or `heldByTerminal`. The runner then re
 
 - `stopReason`, ACP's reason, when a turn has just ended, such as `end_turn` or `cancelled`
 - `error`, `{"code", "message"}`, when the turn failed instead
-- `canTakeOver`, while `heldByTerminal`, once the terminal seems done with it (B3 settles how the runner tells)
+- `canTakeOver`, while `heldByTerminal`, once the terminal's turn has ended
+
+**How the runner tells that a terminal has a session.** The Claude adapter guards against two writers: it refuses to load, resume, or prompt a session that another live Claude Code process holds, with ACP's `-32600` and `data.reason` `thread_active_writer`. When the runner's own `session/load` gets that refusal, the session is `heldByTerminal`. In the session list, a session the runner doesn't have open is `heldByTerminal` when the adapter's session index reports it `running` or `requires_action`, and `closed` otherwise, since the index reports a session a terminal holds between turns as `idle`, the same as one nobody holds.
+
+While it follows a `heldByTerminal` session, the runner polls the adapter every 2 seconds, reading what the terminal added and the session's state, and sets `canTakeOver` once the state is no longer `running` or `requires_action`. The adapter can't tell the runner whether the terminal is still open, so `session/takeOver` can still be refused with `heldByTerminal` until you quit Claude in the terminal.
 
 ### Opening and following
 
@@ -259,14 +275,14 @@ A session can be followed while `closed` or `heldByTerminal`. The runner then re
 
 ### What the runner advertises to the line
 
-ACP sends some updates only to a client that advertised them, so the runner's `initialize` advertises everything the apps draw: `elicitation` with `form` and `url`, `plan`, `subagents`, `session.notices`, `session.compaction`, and `session.cursors` for reading stored sessions. It never advertises `fs`, `terminal`, or `auth.terminal`, so the harness uses its own tools and the runner logs a line in through its manifest (§6). Supporting a new ACP feature of this kind means adding it here and to the runner.
+ACP sends some updates only to a client that advertised them, so the runner's `initialize` advertises everything the apps draw: `elicitation` with `form` and `url`, `plan`, `subagents`, `session.notices`, `session.compaction`, and `session.cursors` for reading stored sessions. It also declares two of the Claude adapter's extensions in `_meta.jetbrains.air`, which other agents ignore: `sessionIndex`, for each session's state in the session list, and `sessionWriterGuard`, so the adapter refuses a session a terminal holds instead of letting two programs write it (§9, States). It never advertises `fs`, `terminal`, or `auth.terminal`, so the harness uses its own tools and the runner logs a line in through its manifest (§6). Supporting a new ACP feature of this kind means adding it here and to the runner.
 
 ### Positions and reconnecting
 
 Every event carries a `position`, and `session/caughtUp` carries the last one, or `null` when there are no events.
 
 - **Positions never repeat** within a session, across reopening, resets, and restarts of the runner: the runner starts each stream with a random part of the position, so a position from before a restart can't match a new stream.
-- **While a session is followed,** the runner holds its events in memory, from when it opened, so it can send any of them again, up to a limit per session that B3 sets. Past it, the runner drops the oldest. It frees them when nobody follows the session and it's closed (§6 of the plan), and never writes them to disk, since the transcript is the harness's.
+- **While a session is followed,** the runner holds its events in memory, from when it opened, so it can send any of them again, up to 64 MiB of them per session. Past it, the runner drops the oldest, so a full replay of a very long session starts partway through, and the harness still has all of it. It frees them when nobody follows the session and it's closed (§6 of the plan), and never writes them to disk, since the transcript is the harness's.
 - **A client that reconnects** sends `session/open` with `after`, the last position it has. When the runner still has that position and every event after it, it answers `"replay": "resumed"` and sends only those events. Otherwise, such as after the runner restarted or the session was closed, it answers `"replay": "full"` and sends the whole session, and the client throws away what it had.
 - **`session/reset`** tells every follower to throw away the session's content, because the runner is sending it again from the start, then `session/caughtUp`. It carries the session's summary in `session` and its ACP state in `acp`, as `session/open` answers. `reason` says why: `takenOver`, `lineRestarted` after the line crashed and the runner loaded the session again, or `rewritten` when the transcript changed under it, such as a compaction while a terminal held it.
 
@@ -388,6 +404,8 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `line/login/start` | client | | | §6 |
 | `line/login/input` | client | | | §6 |
 | `line/login/cancel` | client | | | §6 |
+| `settings/get` | client | | | §6 |
+| `settings/update` | client | | | §6 |
 | `projects/list` | client | | | §7 |
 | `projects/add` | client | | | §7 |
 | `projects/remove` | client | | | §7 |
@@ -422,6 +440,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `line/changed` | runner | | | §6 |
 | `line/login/prompt` | runner | | | §6 |
 | `line/login/finished` | runner | | | §6 |
+| `settings/changed` | runner | | | §6 |
 | `sessions/changed` | runner | | | §8 |
 | `session/event` | runner | | | §9 |
 | `session/caughtUp` | runner | | | §9 |
@@ -467,7 +486,7 @@ They don't check each message's fields yet. A JSON Schema for each message would
 
 ## Left to later slices
 
-- **B3** settles how the runner tells that a terminal has a session open, when it sets `canTakeOver`, and the limit on events held per session. It also adds the runner's settings, starting with how long a session stays idle before it's closed, and the messages to read and change them. C1, C2, and B6 add their own: listen addresses, runner pairing, and attachment storage with clearing files older than a date.
+- **C1, C2, and B6** add their own settings (§6): listen addresses, runner pairing, and attachment storage with clearing files older than a date.
 - **B5** settles what search indexes and how snippets are made.
 - **B6** settles how each attachment reaches the line.
 - **C1** settles the default port and how a person opens a pairing window from the CLI on Linux.
