@@ -63,6 +63,8 @@ func commandList() []command {
 		{name: "status", usage: "[--json]", summary: "Show the runner and its lines", run: runStatus},
 		{name: "projects", usage: "[--json]", summary: "List the runner's projects", run: runProjects},
 		{name: "sessions", usage: "[--state <state>] [--line <line>] [--json]", summary: "List sessions, and how to continue each in a terminal", run: runSessions},
+		{name: "search", usage: "[--project <folder>] [--folder <name>] [--line <line>] [--state <state>] [--since <day>] [--until <day>] [--json] <words>...", summary: "Find sessions by what was said in them", run: runSearch},
+		{name: "show", usage: "[--json] <session>", summary: "Print a session, without starting its harness", run: runShow},
 		{name: "new", usage: "[--line <line>] [--cwd <folder>] [--follow] [--json] [<prompt>...]", summary: "Start a session, and send it a prompt", run: runNew},
 		{name: "send", usage: "[--follow] [--json] <session> [<prompt>...]", summary: "Send a prompt, from the arguments or standard input", run: runSend},
 		{name: "follow", usage: "[--live] [--json] <session>", summary: "Show a session, and follow it until its turn ends", run: runFollow},

@@ -259,31 +259,10 @@ func (m *Coordinator) List(ctx context.Context, f Follower, p ListParams, answer
 		}
 		offset = n
 	}
-	var inFolder map[string]bool
-	if p.FolderID != "" {
-		id, ok := storeID(p.FolderID, "f_")
-		if !ok {
-			answer(nil, notFound("folder"))
-			return
-		}
-		ids, err := m.store.OrganizedSessions(ctx, &id)
-		if err != nil {
-			answer(nil, errInternal)
-			return
-		}
-		inFolder = map[string]bool{}
-		for _, id := range ids {
-			inFolder[id] = true
-		}
-	}
-	var matched []map[string]any
-	for _, summary := range m.all(ctx, p.LineID) {
-		if p.ProjectID != "" && summary["projectId"] != p.ProjectID ||
-			p.State != "" && summary["state"] != p.State ||
-			inFolder != nil && !inFolder[summary["sessionId"].(string)] {
-			continue
-		}
-		matched = append(matched, summary)
+	matched, e := m.Matching(ctx, p)
+	if e != nil {
+		answer(nil, e)
+		return
 	}
 	page := matched[min(offset, len(matched)):min(offset+listPageSize, len(matched))]
 	var next any
@@ -301,6 +280,36 @@ func (m *Coordinator) List(ctx context.Context, f Follower, p ListParams, answer
 		}
 		m.mu.Unlock()
 	}
+}
+
+// Matching returns the summaries of the sessions that sessions/list's filters in p let through,
+// newest first.
+func (m *Coordinator) Matching(ctx context.Context, p ListParams) ([]map[string]any, *Error) {
+	var inFolder map[string]bool
+	if p.FolderID != "" {
+		id, ok := storeID(p.FolderID, "f_")
+		if !ok {
+			return nil, notFound("folder")
+		}
+		ids, err := m.store.OrganizedSessions(ctx, &id)
+		if err != nil {
+			return nil, errInternal
+		}
+		inFolder = map[string]bool{}
+		for _, id := range ids {
+			inFolder[id] = true
+		}
+	}
+	var matched []map[string]any
+	for _, summary := range m.all(ctx, p.LineID) {
+		if p.ProjectID != "" && summary["projectId"] != p.ProjectID ||
+			p.State != "" && summary["state"] != p.State ||
+			inFolder != nil && !inFolder[summary["sessionId"].(string)] {
+			continue
+		}
+		matched = append(matched, summary)
+	}
+	return matched, nil
 }
 
 func storeID(id, prefix string) (int64, bool) {

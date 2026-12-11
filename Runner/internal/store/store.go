@@ -44,6 +44,31 @@ var migrations = []string{
 		sent_at INTEGER NOT NULL,
 		PRIMARY KEY (session_id, key)
 	);`,
+	// The search index keeps its messages in a table of their own, which the full-text table
+	// indexes as external content, so a session's messages are replaced through an ordinary
+	// index on session_id instead of a scan of the whole full-text table.
+	`CREATE TABLE search_sessions (
+		session_id TEXT PRIMARY KEY,
+		updated_at TEXT NOT NULL,
+		cursor TEXT NOT NULL
+	);
+	CREATE TABLE search_messages (
+		id INTEGER PRIMARY KEY,
+		session_id TEXT NOT NULL,
+		message_id TEXT,
+		role TEXT NOT NULL,
+		text TEXT NOT NULL
+	);
+	CREATE INDEX search_messages_session ON search_messages (session_id);
+	CREATE VIRTUAL TABLE search_text USING fts5 (
+		text, content = 'search_messages', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2'
+	);
+	CREATE TRIGGER search_message_added AFTER INSERT ON search_messages BEGIN
+		INSERT INTO search_text (rowid, text) VALUES (new.id, new.text);
+	END;
+	CREATE TRIGGER search_message_removed AFTER DELETE ON search_messages BEGIN
+		INSERT INTO search_text (search_text, rowid, text) VALUES ('delete', old.id, old.text);
+	END;`,
 }
 
 // Store is the open database.

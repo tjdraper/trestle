@@ -56,6 +56,9 @@ type Session struct {
 	pending      map[string]*request
 	idle         *time.Timer
 	deleted      bool
+	// sink takes what the line sends about the session in place of its stream, while the
+	// session is read for someone other than its followers, such as the search index.
+	sink func(kind string, update json.RawMessage)
 }
 
 // stream is the events the runner holds for a session, so it can send them again.
@@ -64,6 +67,8 @@ type stream struct {
 	next   int
 	events []event
 	size   int
+	// dropped is whether the stream no longer holds its oldest events.
+	dropped bool
 }
 
 type event struct {
@@ -112,6 +117,7 @@ func (s *Session) emitLocked(method string, params map[string]any) {
 	for s.stream.size > s.m.heldLimit && len(s.stream.events) > 1 {
 		s.stream.size -= len(s.stream.events[0].params)
 		s.stream.events = s.stream.events[1:]
+		s.stream.dropped = true
 	}
 	if !s.loading {
 		for f := range s.followers {
@@ -127,6 +133,12 @@ func (s *Session) updated(kind string, update json.RawMessage, subagent string) 
 	defer s.mu.Unlock()
 	if kind == "cursor_update" {
 		// The adapter's cursors are for the runner's reads, and mean nothing to a client.
+		return
+	}
+	if s.sink != nil {
+		if subagent == "" {
+			s.sink(kind, update)
+		}
 		return
 	}
 	if subagent == "" {

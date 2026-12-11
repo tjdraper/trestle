@@ -118,6 +118,10 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage) {
 		StopReason string `json:"stopReason"`
 	}
 	err := s.line.Call(m.ctx, "session/prompt", map[string]any{"sessionId": s.harnessID, "prompt": prompt}, &res)
+	if m.TurnEnded != nil {
+		// Deferred before s.mu's unlock, so it runs after it.
+		defer m.TurnEnded(s.id)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

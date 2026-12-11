@@ -129,6 +129,9 @@ type Coordinator struct {
 
 	// Everyone returns every connection, for a form outside any session. Set it before Serve.
 	Everyone func() []Follower
+	// TurnEnded, when set, learns each time a turn ends, such as for the search index to index
+	// what the turn added. Set it before Serve.
+	TurnEnded func(sessionID string)
 
 	wg sync.WaitGroup
 

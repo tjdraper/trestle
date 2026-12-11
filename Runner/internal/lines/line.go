@@ -90,6 +90,9 @@ type Support struct {
 	Resume   bool
 	Close    bool
 	BatchGet bool
+	// ReadStatusOnly is whether reading a stored session can leave out its subagents'
+	// transcripts, with the Claude adapter's filters.subagents "status".
+	ReadStatusOnly bool
 }
 
 // Line is one line: its manifest, and the agent process the runner keeps running for it.
@@ -393,6 +396,12 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		return fmt.Errorf("lines: the line speaks ACP %d, not %d", answer.ProtocolVersion, acp.ProtocolVersion)
 	}
 	agent := answer.AgentCapabilities
+	var read struct {
+		Filters struct {
+			Subagents json.RawMessage `json:"subagents"`
+		} `json:"filters"`
+	}
+	_ = json.Unmarshal(answer.Meta.SessionRead, &read)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.caps = &Capabilities{
@@ -402,10 +411,11 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		Read:     offered(answer.Meta.SessionRead),
 	}
 	l.support = Support{
-		Load:     agent.LoadSession,
-		Resume:   offered(agent.SessionCapabilities.Resume),
-		Close:    offered(agent.SessionCapabilities.Close),
-		BatchGet: slices.Contains(answer.Meta.JetBrains.Air.Capabilities, "sessionBatchGet"),
+		Load:           agent.LoadSession,
+		Resume:         offered(agent.SessionCapabilities.Resume),
+		Close:          offered(agent.SessionCapabilities.Close),
+		BatchGet:       slices.Contains(answer.Meta.JetBrains.Air.Capabilities, "sessionBatchGet"),
+		ReadStatusOnly: offered(read.Filters.Subagents),
 	}
 	l.reportsLogin = offered(agent.Auth.Status)
 	return nil

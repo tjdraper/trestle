@@ -18,6 +18,7 @@ import (
 
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
+	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
 )
@@ -42,6 +43,8 @@ type Server struct {
 	// Sessions are the runner's sessions, and Settings its settings. Set them before Serve.
 	Sessions *sessions.Coordinator
 	Settings *settings.Keeper
+	// Search is the runner's search index. Set it before Serve.
+	Search *search.Index
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
 

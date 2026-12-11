@@ -214,9 +214,33 @@ A session in a list is a summary:
 
 - **`sessions/list`** takes optional `projectId`, `lineId`, `folderId`, `state`, and a `cursor` from an earlier answer, and answers with `sessions`, newest first, and `nextCursor`, which is `null` on the last page.
 - **With `"subscribe": true`,** the runner also sends `sessions/changed` to this connection from then on, with summaries that changed in `changed` and session IDs that went away in `removed`, for every session, whatever the filters were. The runner sends at most one a second per connection, merging what changed in between, so a streaming reply doesn't send one per chunk.
-- **`sessions/search`** with `query` and an optional `cursor` answers with `hits`, each `{"session": <summary>, "snippet"}`, and `nextCursor`. B5 settles what's indexed and how the snippet is made.
+- **`sessions/search`** finds sessions by what was said in them (below).
 - **Folders** are Trestle's own, for organizing sessions (§6 of the plan). `sessionFolders/list` answers with `folders`, each `{"folderId", "name"}`. `sessionFolders/save` with `name`, and `folderId` to rename one, answers with `folder`. `sessionFolders/delete` with `folderId` deletes the folder, and its sessions go back to no folder.
 - **`session/organize`** with `sessionId` and either or both of `folderId` (`null` for none) and `pinned` changes where the session shows.
+
+### Search
+
+The runner keeps a full-text index of its sessions in its store, holding the text of each user and agent message and nothing else, such as tool calls, thoughts, or attachments. It reads each session for the index through the line without opening it, from where its last read ended, such as with the Claude adapter's `_session/read`, so building the index never starts the harness. A session the runner has open in its line is indexed from what the runner holds of it at the end of each turn. The index is built in the background when the runner first starts, and kept up to date as sessions change, within about a minute for a change a terminal makes. A line that can't read a session without opening it (§6) has its sessions indexed only while the runner has them open.
+
+`sessions/search` takes:
+
+- **`query`,** the text to find. Every word has to appear in one message, in any order, ignoring case and accents. Words in double quotes have to appear together, as a phrase. The last word also matches the start of a longer word, so results can follow typing. A query that's empty is refused with `-32602`, and one with no letters or digits finds nothing.
+- **Filters,** each optional: `projectId`, `lineId`, `folderId`, and `state`, as `sessions/list` takes them, and `since` and `until`, times a session's `updatedAt` has to be at or after, and before. A client turns a day or a range of days into times in its own time zone.
+- **`cursor`,** from an earlier answer.
+
+It answers with `hits`, one for each session with a matching message, best match first, at most 50 at a time; `nextCursor`, which is `null` on the last page; and `indexing`, which is `true` while the runner is reading sessions into the index, so a session that changed a moment ago may be missing.
+
+```json
+{
+  "session": { "sessionId": "claude:4f9d…", "…": "a summary" },
+  "messageId": "m_1",
+  "role": "user",
+  "snippet": [{"text": "Write a "}, {"text": "README", "match": true}, {"text": " that says how to run the app."}]
+}
+```
+
+- **`messageId`** is the ACP `messageId` of the session's best matching message, so a client can open the session at it, or `null` when the line gave the message none, such as a prompt the runner echoed (§9). `role` is `user` or `agent`.
+- **`snippet`** is the matching part of that message, up to about 24 words, in parts, with `"match": true` on each part that matched, so a client highlights them without parsing any markup. It starts or ends with `…` where the message goes on.
 
 ## 9. A session
 
@@ -487,7 +511,6 @@ They don't check each message's fields yet. A JSON Schema for each message would
 ## Left to later slices
 
 - **C1, C2, and B6** add their own settings (§6): listen addresses, runner pairing, and attachment storage with clearing files older than a date.
-- **B5** settles what search indexes and how snippets are made.
 - **B6** settles how each attachment reaches the line.
 - **C1** settles the default port and how a person opens a pairing window from the CLI on Linux.
 - **C2** adds queuing a prompt to a busy session, and a runner as a device.

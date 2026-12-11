@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/lines"
+	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
 	"github.com/tjdraper/trestle/Runner/internal/socket"
@@ -82,10 +83,22 @@ func Run(ctx context.Context, cfg Config) error {
 	// coordinator's turns and polls end, then the lines stop.
 	defer coordinator.Wait()
 
+	index := search.New(db, coordinator, cfg.Log)
+	coordinator.TurnEnded = index.TurnEnded
+	indexed := make(chan struct{})
+	go func() {
+		index.Run(ctx)
+		close(indexed)
+	}()
+	// Deferred after the coordinator's Wait, so it runs first: the index stops reading before the
+	// lines stop.
+	defer func() { <-indexed }()
+
 	server := socket.NewServer(describe(cfg.Version), cfg.Log)
 	server.Lines = registry
 	server.Sessions = coordinator
 	server.Settings = keeper
+	server.Search = index
 	cfg.Log.Info("runner started", "version", cfg.Version, "startup", time.Since(started).Round(time.Millisecond))
 	err = server.Serve(ctx, listener)
 	cfg.Log.Info("runner stopped", "uptime", time.Since(started).Round(time.Second))

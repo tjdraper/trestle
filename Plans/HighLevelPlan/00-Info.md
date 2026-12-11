@@ -22,7 +22,7 @@ Check off a slice here when its "done when" is true.
 - [x] [B2. Lines and ACP](07-B2-LinesAndACP.md): Engine, 1–2 sessions
 - [x] [B3. Sessions](08-B3-Sessions.md): Engine, 2 sessions
 - [x] [B4. The CLI](09-B4-TheCLI.md): Engine, 1 session
-- [ ] [B5. Search](10-B5-Search.md): Engine, 1 session
+- [x] [B5. Search](10-B5-Search.md): Engine, 1 session
 - [ ] [B6. Attachments](11-B6-Attachments.md): Engine, 1 session
 - [ ] [B7. The runner on Linux](12-B7-TheRunnerOnLinux.md): Engine, 1 session
 

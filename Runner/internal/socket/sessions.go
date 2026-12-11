@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
 )
@@ -89,6 +90,13 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 	case "sessions/list":
 		return func(ctx context.Context, c *conn, m request, answer sessions.Answer) bool {
 			return decode(m, func(sessions.ListParams) bool { return true }, func(p sessions.ListParams) { sm.List(ctx, c, p, answer) })
+		}
+	case "sessions/search":
+		if s.Search == nil {
+			return nil
+		}
+		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			return decode(m, func(search.Params) bool { return true }, func(p search.Params) { s.Search.Search(ctx, p, answer) })
 		}
 	case "sessionFolders/list":
 		return func(ctx context.Context, _ *conn, _ request, answer sessions.Answer) bool {

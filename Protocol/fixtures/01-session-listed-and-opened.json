@@ -1,5 +1,5 @@
 {
-  "description": "The Mac app on the runner's own computer connects, lists the runner's lines, projects, folders, and sessions, organizes a session, and opens it. The runner replays the session's content, then says it has caught up.",
+  "description": "The Mac app on the runner's own computer connects, lists the runner's lines, projects, folders, and sessions, searches them, organizes a session, and opens it. The runner replays the session's content, then says it has caught up.",
   "connections": {
     "mac": {"transport": "local", "interactive": true}
   },
@@ -28,8 +28,8 @@
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 8, "method": "sessions/list", "params": {"projectId": "p_3", "subscribe": true}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 8, "result": {"sessions": [{"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Add a README", "updatedAt": "2026-12-11T14:58:00Z", "state": "closed", "stopReason": null, "folderId": null, "pinned": false, "imported": false}], "nextCursor": null}}},
 
-    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 9, "method": "sessions/search", "params": {"query": "README"}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 9, "result": {"hits": [{"session": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Add a README", "updatedAt": "2026-12-11T14:58:00Z", "state": "closed", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "snippet": "Write a README that says how to run the app."}], "nextCursor": null}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 9, "method": "sessions/search", "params": {"query": "readme", "projectId": "p_3", "since": "2026-12-10T06:00:00Z"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 9, "result": {"hits": [{"session": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Add a README", "updatedAt": "2026-12-11T14:58:00Z", "state": "closed", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "messageId": "m_1", "role": "user", "snippet": [{"text": "Write a "}, {"text": "README", "match": true}, {"text": " that says how to run the app."}]}], "nextCursor": null, "indexing": false}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 10, "method": "sessionFolders/save", "params": {"name": "Docs"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 10, "result": {"folder": {"folderId": "f_1", "name": "Docs"}}}},
