@@ -1,0 +1,106 @@
+package protocol
+
+// Sender is the side that sends a message. Clients send only requests, and the runner
+// sends only responses and notifications.
+type Sender int
+
+// The two senders.
+const (
+	SentByClient Sender = iota
+	SentByRunner
+)
+
+// PersonRule says when a request needs a person to have chosen it.
+type PersonRule int
+
+// The person rules of spec §5.
+const (
+	NoPerson PersonRule = iota
+	NeedsPerson
+	NeedsPersonToLowerOversight
+	NeedsPersonForSettingsCommand
+)
+
+// Message describes one message of the protocol, as the spec's message index lists it.
+type Message struct {
+	Method string
+	Sender Sender
+	// BeforeSignIn is true for the requests a TLS connection can send before signing in.
+	BeforeSignIn bool
+	Person       PersonRule
+}
+
+// Messages is every message of the protocol, in the order of the spec's message index.
+var Messages = []Message{
+	{Method: "hello", Sender: SentByClient, BeforeSignIn: true},
+	{Method: "health", Sender: SentByClient, BeforeSignIn: true},
+	{Method: "ping", Sender: SentByClient},
+	{Method: "auth/challenge", Sender: SentByClient, BeforeSignIn: true},
+	{Method: "auth/signIn", Sender: SentByClient, BeforeSignIn: true},
+	{Method: "auth/token", Sender: SentByClient, BeforeSignIn: true},
+	{Method: "runner/status", Sender: SentByClient},
+	{Method: "lines/list", Sender: SentByClient},
+	{Method: "line/login/start", Sender: SentByClient},
+	{Method: "line/login/input", Sender: SentByClient},
+	{Method: "line/login/cancel", Sender: SentByClient},
+	{Method: "projects/list", Sender: SentByClient},
+	{Method: "projects/add", Sender: SentByClient},
+	{Method: "projects/remove", Sender: SentByClient},
+	{Method: "files/browse", Sender: SentByClient},
+	{Method: "sessions/list", Sender: SentByClient},
+	{Method: "sessions/search", Sender: SentByClient},
+	{Method: "sessionFolders/list", Sender: SentByClient},
+	{Method: "sessionFolders/save", Sender: SentByClient},
+	{Method: "sessionFolders/delete", Sender: SentByClient},
+	{Method: "session/organize", Sender: SentByClient},
+	{Method: "session/new", Sender: SentByClient},
+	{Method: "session/open", Sender: SentByClient},
+	{Method: "session/unfollow", Sender: SentByClient},
+	{Method: "session/prompt", Sender: SentByClient, Person: NeedsPersonForSettingsCommand},
+	{Method: "session/cancel", Sender: SentByClient},
+	{Method: "session/setMode", Sender: SentByClient, Person: NeedsPersonToLowerOversight},
+	{Method: "session/setOption", Sender: SentByClient, Person: NeedsPersonToLowerOversight},
+	{Method: "session/setTitle", Sender: SentByClient},
+	{Method: "session/takeOver", Sender: SentByClient},
+	{Method: "session/delete", Sender: SentByClient},
+	{Method: "permission/answer", Sender: SentByClient, Person: NeedsPerson},
+	{Method: "form/answer", Sender: SentByClient, Person: NeedsPerson},
+	{Method: "attachment/start", Sender: SentByClient},
+	{Method: "attachment/append", Sender: SentByClient},
+	{Method: "attachment/finish", Sender: SentByClient},
+	{Method: "devices/list", Sender: SentByClient},
+	{Method: "devices/revoke", Sender: SentByClient},
+	{Method: "pairing/open", Sender: SentByClient, Person: NeedsPerson},
+	{Method: "pairing/close", Sender: SentByClient},
+	{Method: "pairing/pair", Sender: SentByClient, BeforeSignIn: true},
+	{Method: "connection/closing", Sender: SentByRunner},
+	{Method: "line/changed", Sender: SentByRunner},
+	{Method: "line/login/prompt", Sender: SentByRunner},
+	{Method: "line/login/finished", Sender: SentByRunner},
+	{Method: "sessions/changed", Sender: SentByRunner},
+	{Method: "session/event", Sender: SentByRunner},
+	{Method: "session/caughtUp", Sender: SentByRunner},
+	{Method: "session/reset", Sender: SentByRunner},
+	{Method: "session/state", Sender: SentByRunner},
+	{Method: "permission/requested", Sender: SentByRunner},
+	{Method: "permission/resolved", Sender: SentByRunner},
+	{Method: "form/requested", Sender: SentByRunner},
+	{Method: "form/resolved", Sender: SentByRunner},
+	{Method: "pairing/completed", Sender: SentByRunner},
+}
+
+// LookUp returns the message with this method, and whether there is one.
+func LookUp(method string) (Message, bool) {
+	for _, m := range Messages {
+		if m.Method == method {
+			return m, true
+		}
+	}
+	return Message{}, false
+}
+
+// Error codes the fixtures' checks act on. The spec's §14 lists them all.
+const (
+	CodeUnauthenticated = 1001
+	CodeNeedsPerson     = 1004
+)

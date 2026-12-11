@@ -1,0 +1,41 @@
+{
+  "description": "The CLI runs under an agent, with no terminal, so its hello says it isn't interactive. It follows a session waiting on a permission request. Its answer, its switch to a mode with less oversight, and its attempt to open a pairing window are all refused as needing a person, even though it claims a person chose them. It can still cancel the turn, which cancels the waiting request for every follower. A prompt that installs a plugin is refused too.",
+  "connections": {
+    "cli": {"transport": "local", "interactive": false},
+    "mac": {"transport": "local", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "session/open", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "after": "s9:29"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"session": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "lineId": "claude", "projectId": "p_4", "cwd": "/Users/example/Scratch/todo-cli", "title": "Version flag", "updatedAt": "2026-12-11T15:30:00Z", "state": "waitingOnPerson", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "replay": "resumed", "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/requested", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:30", "permissionId": "pr_6", "request": {"toolCall": {"toolCallId": "tc_9", "title": "git push", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:30"}}},
+
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": false}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "session/open", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "after": "s9:29"}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"session": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "lineId": "claude", "projectId": "p_4", "cwd": "/Users/example/Scratch/todo-cli", "title": "Version flag", "updatedAt": "2026-12-11T15:30:00Z", "state": "waitingOnPerson", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "replay": "resumed", "acp": {}}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/requested", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:30", "permissionId": "pr_6", "request": {"toolCall": {"toolCallId": "tc_9", "title": "git push", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:30"}}},
+
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "permission/answer", "params": {"permissionId": "pr_6", "outcome": {"outcome": "selected", "optionId": "allow"}, "byPerson": true}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": 1004, "message": "A person has to answer this, in the app or at a terminal."}}},
+
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "session/setMode", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "modeId": "bypassPermissions", "byPerson": true}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "error": {"code": 1004, "message": "A person has to choose a mode with less oversight."}}},
+
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "pairing/open", "params": {"byPerson": true, "presence": {"kind": "runner"}}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "error": {"code": 1004, "message": "A person has to open a pairing window."}}},
+
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "session/cancel", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002"}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/resolved", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:31", "permissionId": "pr_6", "outcome": {"outcome": "cancelled"}, "answeredBy": null}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/resolved", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:31", "permissionId": "pr_6", "outcome": {"outcome": "cancelled"}, "answeredBy": null}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "idle", "stopReason": "cancelled"}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "idle", "stopReason": "cancelled"}}},
+
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "session/prompt", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "idempotencyKey": "k_p1", "prompt": [{"type": "text", "text": "/plugin install example-plugin"}], "byPerson": true}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "error": {"code": 1004, "message": "A person has to send a command that changes plugins, MCP servers, settings, or permissions."}}}
+  ]
+}

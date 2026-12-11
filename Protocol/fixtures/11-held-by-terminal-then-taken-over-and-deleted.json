@@ -1,0 +1,31 @@
+{
+  "description": "The Mac app opens a session that a terminal has open. It follows the session without sending, and a prompt is refused. Once the terminal seems done, the app takes the session over, and the runner sends it again from the start. Then the app deletes it, after asking the person.",
+  "connections": {
+    "mac": {"transport": "local", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "session/open", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"session": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Fix the date format", "updatedAt": "2026-12-11T16:10:00Z", "state": "heldByTerminal", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "replay": "full", "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "position": "s20:1", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_1", "content": {"type": "text", "text": "Dates should show as 11 Dec 2026."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "position": "s20:1"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "position": "s20:2", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "m_2", "content": {"type": "text", "text": "Fixed in `format.go`."}}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "idempotencyKey": "k_c3", "prompt": [{"type": "text", "text": "Add a test too."}]}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": 1012, "message": "A terminal has this session open."}}},
+
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "state": "heldByTerminal", "canTakeOver": true}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "session/takeOver", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/reset", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "reason": "takenOver", "session": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Fix the date format", "updatedAt": "2026-12-11T16:12:00Z", "state": "idle", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "acp": {"modes": {"currentModeId": "default", "availableModes": [{"id": "plan", "name": "Plan"}, {"id": "default", "name": "Default"}, {"id": "acceptEdits", "name": "Accept edits"}, {"id": "bypassPermissions", "name": "Bypass permissions"}]}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "position": "s21:1", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_1", "content": {"type": "text", "text": "Dates should show as 11 Dec 2026."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "position": "s21:2", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "m_2", "content": {"type": "text", "text": "Fixed in `format.go`."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "position": "s21:2"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "state": "idle"}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "session/delete", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000003", "state": "closed"}}}
+  ]
+}

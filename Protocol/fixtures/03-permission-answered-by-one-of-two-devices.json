@@ -1,0 +1,59 @@
+{
+  "description": "The Mac app and a phone, signed in over TLS, follow one session. A permission request goes to both, the phone answers first, both are told, and the Mac's later answer is refused as already answered. Then a form goes to both, and the Mac answers it.",
+  "connections": {
+    "mac": {"transport": "local", "interactive": true},
+    "phone": {"transport": "tls", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "iOS"}, "interactive": true}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "auth/challenge", "params": {"deviceId": "d_2kq7", "purpose": "signIn"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"challengeId": "c_81fz", "nonce": "q2Kp0wq8f1xY6nE3n1m7Qw==", "expiresAt": "2026-12-11T15:21:00Z"}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "auth/signIn", "params": {"deviceId": "d_2kq7", "challengeId": "c_81fz", "signature": "MEUCIQDexampleexampleexampleexampleexampleexampleAiBexampleexampleexampleexampleexample="}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"token": "t_exampleToken0001", "expiresAt": "2026-12-11T16:20:00Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "session/open", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"session": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "lineId": "claude", "projectId": "p_4", "cwd": "/Users/example/Scratch/todo-cli", "title": "Version flag", "updatedAt": "2026-12-11T15:12:00Z", "state": "idle", "stopReason": "end_turn", "folderId": null, "pinned": false, "imported": false}, "replay": "resumed", "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:14"}}},
+
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "session/open", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "after": "s9:14"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"session": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "lineId": "claude", "projectId": "p_4", "cwd": "/Users/example/Scratch/todo-cli", "title": "Version flag", "updatedAt": "2026-12-11T15:12:00Z", "state": "idle", "stopReason": "end_turn", "folderId": null, "pinned": false, "imported": false}, "replay": "resumed", "acp": {}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:14"}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "idempotencyKey": "k_91aa", "prompt": [{"type": "text", "text": "Clean the build folder."}]}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "running"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "running"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:15", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_4", "content": {"type": "text", "text": "Clean the build folder."}}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:15", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_4", "content": {"type": "text", "text": "Clean the build folder."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:16", "update": {"sessionUpdate": "tool_call", "toolCallId": "tc_3", "title": "rm -rf build", "kind": "execute", "status": "pending", "rawInput": {"command": "rm -rf build"}}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:16", "update": {"sessionUpdate": "tool_call", "toolCallId": "tc_3", "title": "rm -rf build", "kind": "execute", "status": "pending", "rawInput": {"command": "rm -rf build"}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "waitingOnPerson"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "waitingOnPerson"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/requested", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:17", "permissionId": "pr_5", "request": {"toolCall": {"toolCallId": "tc_3", "title": "rm -rf build", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/requested", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:17", "permissionId": "pr_5", "request": {"toolCall": {"toolCallId": "tc_3", "title": "rm -rf build", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}}},
+
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "permission/answer", "params": {"permissionId": "pr_5", "outcome": {"outcome": "selected", "optionId": "allow"}, "byPerson": true}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "permission/answer", "params": {"permissionId": "pr_5", "outcome": {"outcome": "selected", "optionId": "reject"}, "byPerson": true}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/resolved", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:18", "permissionId": "pr_5", "outcome": {"outcome": "selected", "optionId": "allow"}, "answeredBy": {"name": "Example's iPhone"}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/resolved", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:18", "permissionId": "pr_5", "outcome": {"outcome": "selected", "optionId": "allow"}, "answeredBy": {"name": "Example's iPhone"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "error": {"code": 1013, "message": "Another device answered first.", "data": {"answeredBy": {"name": "Example's iPhone"}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "running"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "running"}}},
+
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "waitingOnPerson"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "waitingOnPerson"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/requested", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:19", "formId": "fm_2", "request": {"mode": "form", "message": "Which folders should stay?", "requestedSchema": {"type": "object", "properties": {"keep": {"type": "string", "enum": ["none", "cache", "logs"]}}, "required": ["keep"]}}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/requested", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:19", "formId": "fm_2", "request": {"mode": "form", "message": "Which folders should stay?", "requestedSchema": {"type": "object", "properties": {"keep": {"type": "string", "enum": ["none", "cache", "logs"]}}, "required": ["keep"]}}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "form/answer", "params": {"formId": "fm_2", "response": {"action": "accept", "content": {"keep": "cache"}}, "byPerson": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/resolved", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:20", "formId": "fm_2", "response": {"action": "accept", "content": {"keep": "cache"}}, "answeredBy": {"name": "Ivy"}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/resolved", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:20", "formId": "fm_2", "response": {"action": "accept", "content": {"keep": "cache"}}, "answeredBy": {"name": "Ivy"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "idle", "stopReason": "end_turn"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "idle", "stopReason": "end_turn"}}}
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "description": "A phone, signed in over TLS with a token, finds the Claude line logged out when it starts a session. It starts a login and cancels it, then starts one again: the runner relays the login command's link and code prompt, passes the pasted code back, and reports the new login state.",
+  "connections": {
+    "phone": {"transport": "tls", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "iOS"}, "interactive": true}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "auth/token", "params": {"deviceId": "d_2kq7", "token": "t_exampleToken0001"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"expiresAt": "2026-12-11T16:20:00Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"lineId": "claude", "cwd": "/Users/example/Scratch/notes-app"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": 1023, "message": "Claude needs you to log in on Ivy.", "data": {"lineId": "claude"}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/changed", "params": {"line": {"lineId": "claude", "name": "Claude", "icon": {"mimeType": "image/svg+xml", "data": "PHN2Zy8+"}, "state": "running", "harness": {"version": "2.1.330", "minimum": "2.1.328"}, "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true}, "login": {"state": "unauthenticated", "accounts": []}}}}},
+
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "line/login/start", "params": {"lineId": "claude"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"loginId": "l_1"}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "line/login/cancel", "params": {"loginId": "l_1"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/login/finished", "params": {"loginId": "l_1", "outcome": "cancelled"}}},
+
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "line/login/start", "params": {"lineId": "claude"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "result": {"loginId": "l_2"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/login/prompt", "params": {"loginId": "l_2", "text": "Open this link in your browser to log in to Claude.", "url": "https://claude.ai/oauth/authorize?code=true&state=example", "expectsInput": false}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/login/prompt", "params": {"loginId": "l_2", "text": "Paste code here if prompted >", "expectsInput": true}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "line/login/input", "params": {"loginId": "l_2", "text": "example-code#example-state"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "result": {}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/login/finished", "params": {"loginId": "l_2", "outcome": "succeeded"}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/changed", "params": {"line": {"lineId": "claude", "name": "Claude", "icon": {"mimeType": "image/svg+xml", "data": "PHN2Zy8+"}, "state": "running", "harness": {"version": "2.1.330", "minimum": "2.1.328"}, "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true}, "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}}}}}
+  ]
+}

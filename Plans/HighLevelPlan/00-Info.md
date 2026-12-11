@@ -14,7 +14,7 @@ Check off a slice here when its "done when" is true.
 - [x] [A2. The Apple and Go projects](02-A2-TheAppleAndGoProjects.md): Engine, 1 session
 - [x] [A3. The Linux and transcript projects](03-A3-TheLinuxAndTranscriptProjects.md): Engine, 1 session
 - [x] [A4. Qt WebEngine on Linux](04-A4-QtWebEngineOnLinux.md): Engine, 1 session
-- [ ] [A5. The Trestle protocol](05-A5-TheTrestleProtocol.md): Engine, 1–2 sessions, needs you
+- [x] [A5. The Trestle protocol](05-A5-TheTrestleProtocol.md): Engine, 1–2 sessions, needs you
 
 ### Phase B: The runner
 
@@ -182,7 +182,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 - **No trust in the network.** The tailnet is treated like the open internet.
 - **Always TLS 1.3, with no plain mode** for anything that leaves the computer. The runner's certificate is self-signed for its identity key, and clients pin the key's hash.
 - **Listen addresses:** none by default, beyond the Unix socket. A setting adds the Tailscale address, a LAN address, or all of them.
-- **Unauthenticated requests reach only** the challenge endpoint, the pairing endpoint while a pairing window is open, and a minimal health check. Everything else is refused before routing or parsing.
+- **Unauthenticated requests reach only** the challenge endpoint, the pairing endpoint while a pairing window is open, and a minimal health check. Everything else is refused before routing, with no more parsed than the JSON-RPC envelope of a small message (`Protocol/spec.md` §4).
 - **Pairing:** a paired client opens a pairing window, which shows a QR code and a long code to paste. Both carry the runner's addresses, its key hash, and a one-time token, and expire in about 5 minutes. A short code to type would mean trusting the network for the key, so there isn't one. The new device makes its own key and the runner records it. Every paired device has full access.
 - **Opening a pairing window needs you there:** Touch ID or your password on Apple devices and in the CLI on a Mac, through LocalAuthentication, and your account password on Linux (C1). An agent running as you can't open one.
 - **A person answers permission requests and forms,** and only a person switches a session to a more permissive mode. Apps answer from their own native interface, never from the transcript's web view (§10). The CLI and TUI answer only in an interactive terminal, after a confirmation at a prompt. Without a terminal, or with `--json`, they refuse. An agent can still start, prompt, follow, and cancel sessions, which is a deliberate choice: it's how runners drive each other (§13).

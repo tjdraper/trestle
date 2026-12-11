@@ -1,0 +1,31 @@
+{
+  "description": "A stranger reaches the runner over TLS. It learns only that the runner is up. Every request outside the sign-in list is refused without its parameters being read, a bad signature and a bad token fail the same way, pairing without an open window is refused, and repeated failures are rate limited.",
+  "connections": {
+    "stranger": {"transport": "tls", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "Linux"}, "interactive": true}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
+
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "health", "params": {}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {}}},
+
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "sessions/list", "params": {}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": 1001, "message": "Sign in first."}}},
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "permission/answer", "params": {"permissionId": "pr_5", "outcome": {"outcome": "selected", "optionId": "allow"}, "byPerson": true}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "error": {"code": 1001, "message": "Sign in first."}}},
+
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "auth/challenge", "params": {"deviceId": "d_unknown", "purpose": "signIn"}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"challengeId": "c_93kd", "nonce": "Zm9yIGEgc3RyYW5nZXIuLi4=", "expiresAt": "2026-12-11T15:51:00Z"}}},
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "auth/signIn", "params": {"deviceId": "d_unknown", "challengeId": "c_93kd", "signature": "MEQCIGJhZHNpZ25hdHVyZWJhZHNpZ25hdHVyZWJhZHNpZ24CIGJhZHNpZ25hdHVyZQ=="}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "error": {"code": 1002, "message": "Signing in failed."}}},
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "auth/token", "params": {"deviceId": "d_unknown", "token": "t_guessed"}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "error": {"code": 1002, "message": "Signing in failed."}}},
+
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 8, "method": "pairing/pair", "params": {"token": "pt_guessed", "device": {"name": "Laptop", "kind": "cli", "platform": "Linux"}, "publicKey": "BExampleExampleExampleExampleExampleExampleExampleExampleExampleExampleExampleExampleExample="}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 8, "error": {"code": 1005, "message": "Pairing isn't open, or the code is wrong or used."}}},
+
+    {"connection": "stranger", "from": "client", "message": {"jsonrpc": "2.0", "id": 9, "method": "auth/signIn", "params": {"deviceId": "d_unknown", "challengeId": "c_93kd", "signature": "MEQCIGJhZHNpZ25hdHVyZWJhZHNpZ25hdHVyZWJhZHNpZ24CIGJhZHNpZ25hdHVyZQ=="}}},
+    {"connection": "stranger", "from": "runner", "message": {"jsonrpc": "2.0", "id": 9, "error": {"code": 1003, "message": "Too many attempts. Try again later.", "data": {"retryAfter": 60}}}}
+  ]
+}

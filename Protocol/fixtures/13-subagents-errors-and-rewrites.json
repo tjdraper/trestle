@@ -1,0 +1,60 @@
+{
+  "description": "The Mac app views a closed session read-only, is told an unknown session doesn't exist, and gets the line's own error when Claude rejects a title. In a running session, a subagent starts, writes, and asks for permission, which the app answers. A login fails, and an MCP server outside any session asks for a login in the browser, which completes. The terminal compacts a held session, so the runner sends it again. An update too large to send arrives as a placeholder. Finally the app deletes a session.",
+  "connections": {
+    "mac": {"transport": "local", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "sessions/list", "params": {"subscribe": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"sessions": [], "nextCursor": null}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "session/open", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "readOnly": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"session": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Add a README", "updatedAt": "2026-12-11T14:58:00Z", "state": "closed", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "replay": "full", "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "position": "r3:1", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_1", "content": {"type": "text", "text": "Write a README that says how to run the app."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "position": "r3:1"}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "session/open", "params": {"sessionId": "claude:00000000-0000-4000-8000-0000000000ff"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "error": {"code": 1010, "message": "That session doesn't exist.", "data": {"kind": "session"}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "session/open", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "after": "x4:9"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"session": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "lineId": "claude", "projectId": "p_4", "cwd": "/Users/example/Scratch/todo-cli", "title": "Version flag", "updatedAt": "2026-12-11T17:10:00Z", "state": "running", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "replay": "resumed", "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "x4:9"}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "session/setTitle", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "title": ""}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "error": {"code": 1040, "message": "Claude refused the request.", "data": {"acp": {"code": -32602, "message": "Title can't be empty"}}}}},
+
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "x4:10", "update": {"sessionUpdate": "subagent_update", "sessionId": "a1b2c3d4e5f6a7b8c", "state": {"state": "running"}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "x4:11", "subagent": "a1b2c3d4e5f6a7b8c", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "sm_1", "content": {"type": "text", "text": "Checking the docs folder."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "waitingOnPerson"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/requested", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "x4:12", "subagent": "a1b2c3d4e5f6a7b8c", "permissionId": "pr_7", "request": {"toolCall": {"toolCallId": "tc_s1", "title": "ls docs", "kind": "execute"}, "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "permission/answer", "params": {"permissionId": "pr_7", "outcome": {"outcome": "selected", "optionId": "allow"}, "byPerson": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "permission/resolved", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "x4:13", "subagent": "a1b2c3d4e5f6a7b8c", "permissionId": "pr_7", "outcome": {"outcome": "selected", "optionId": "allow"}, "answeredBy": {"name": "Ivy"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "state": "running"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "x4:14", "update": {"sessionUpdate": "_trestle_too_large", "kind": "tool_call_update", "size": 41943040}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 8, "method": "line/login/start", "params": {"lineId": "claude"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 8, "result": {"loginId": "l_3"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/login/finished", "params": {"loginId": "l_3", "outcome": "failed", "error": {"code": 1024, "message": "Logging in to Claude failed."}}}},
+
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/requested", "params": {"lineId": "claude", "formId": "fm_3", "request": {"mode": "url", "elicitationId": "mcp-oauth-001", "url": "https://mcp.example.com/authorize?state=example", "message": "Log in to the example MCP server."}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 9, "method": "form/answer", "params": {"formId": "fm_3", "response": {"action": "accept"}, "byPerson": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 9, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/resolved", "params": {"lineId": "claude", "formId": "fm_3", "response": {"action": "accept"}, "answeredBy": {"name": "Ivy"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/resolved", "params": {"lineId": "claude", "formId": "fm_3", "completed": true}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 10, "method": "session/open", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 10, "result": {"session": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Tidy the tests", "updatedAt": "2026-12-11T17:20:00Z", "state": "heldByTerminal", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "replay": "full", "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004", "position": "q8:1", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_1", "content": {"type": "text", "text": "Tidy the tests."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004", "position": "q8:1"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/reset", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004", "reason": "rewritten", "session": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004", "lineId": "claude", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Tidy the tests", "updatedAt": "2026-12-11T17:25:00Z", "state": "heldByTerminal", "stopReason": null, "folderId": null, "pinned": false, "imported": false}, "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004", "position": "k2:1", "update": {"sessionUpdate": "compaction_update", "compactionId": "cmp_1", "status": "completed", "summary": [{"type": "text", "text": "The user asked to tidy the tests."}]}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "claude:c0ffee00-0000-4000-8000-000000000004", "position": "k2:1"}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 11, "method": "session/delete", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 11, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "state": "closed", "deleted": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "sessions/changed", "params": {"changed": [], "removed": ["claude:4f9d2c1e-0000-4000-8000-000000000001"]}}}
+  ]
+}

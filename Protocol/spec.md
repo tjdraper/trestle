@@ -1,0 +1,478 @@
+# The Trestle protocol
+
+Version 1. Every client (TrestleKit, the Linux app, and the CLI and TUI) and the runner implement this, and every client's tests read the fixtures in `fixtures/` (§16). A change to the protocol changes this file and the fixtures first, then each client.
+
+The protocol carries what a client needs from a runner: its lines, projects, and sessions, a session's content as it streams, permission requests and forms for a person to answer, attachments, logging a line in, devices, and pairing. A session's content is ACP's (Agent Client Protocol v1), passed through from the line unchanged. A new ACP update or field reaches the apps without a change here. A new ACP feature that the client has to advertise needs the runner to advertise it (§9), which is a change to the runner but not to this protocol.
+
+## 1. Conventions
+
+- **Messages are JSON-RPC 2.0:** requests with `id`, `method`, and `params`, responses with the request's `id` and either `result` or `error`, and notifications with `method` and `params` but no `id`. Every message has `"jsonrpc": "2.0"`.
+- **The client sends only requests. The runner sends only responses and notifications.** The runner never asks a client anything, so a client never has to answer. Everything the runner wants a person to answer, such as a permission request, is a notification, and a person answers it with a request.
+- **Request IDs** are integers between -2^53 and 2^53, or strings, that the client chooses, unique among its requests that haven't been answered yet on that connection. The runner sends each ID back exactly as it came. Responses can arrive in a different order from their requests.
+- **Notifications about one session arrive in order,** and a response comes before any notification its request causes, such as `session/open`'s answer before the session's events. Nothing else about ordering is promised.
+- **Field names are camelCase,** and string values that work as a kind or state are camelCase too, as `waitingOnPerson`. ACP content keeps ACP's own names, which use snake_case values, such as `agent_message_chunk`.
+- **Unknown fields are ignored,** by both sides. An unknown notification is ignored. An unknown request gets `-32601`.
+- **Paths are absolute.** Times are RFC 3339 in UTC, such as `2026-12-11T15:04:05Z`. Binary data, such as keys, signatures, and attachment chunks, is standard base64 with padding.
+- **IDs the runner makes,** such as a permission ID or a position, are opaque. A client compares them only for equality and never parses or builds one.
+- **Sessions are named `<lineId>:<harness session ID>`,** such as `claude:4f9d2c1e-0000-4000-8000-000000000001`, so two lines can't collide. A line ID is lowercase letters, digits, and `-`, so it never holds the `:`. ACP content inside a message keeps the harness's own session IDs.
+
+## 2. Framing
+
+The same framing runs over the Unix socket on the runner's own computer and inside TLS 1.3 to other computers. There's no WebSocket, since neither Qt's `QWebSocket` nor `URLSessionWebSocketTask` reaches a Unix socket.
+
+- **Each message is a 4-byte unsigned length, big-endian, followed by that many bytes of UTF-8 JSON,** holding one JSON object. A length of zero isn't allowed.
+- **A message is at most 16 MiB.** Before a TLS connection has signed in (§4), it's at most 64 KiB. Attachments upload in chunks to fit (§11).
+- **The receiver reads the length before anything else,** and when it's zero or over the limit, it closes the connection without reading the body or answering. The same goes for a body that isn't one JSON object. The runner never parses a message larger than the limit for the connection's state.
+- **The runner's socket** is `runner.sock` in its data directory (§4 of the plan), which only its user can open. The runner also checks each connection's user with `getpeereid` on the Mac and `SO_PEERCRED` on Linux, and closes one from any other user without reading from it.
+
+## 3. Connecting
+
+The first message on every connection is `hello`. The runner closes a connection whose first message is anything else.
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {
+  "protocolVersion": 1,
+  "features": [],
+  "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"},
+  "interactive": true
+}}
+```
+
+- **`protocolVersion`** is the latest major version the client speaks. A major version changes only for a change an older side can't ignore.
+- **`features`** are names of additions within a major version that the client handles. Version 1 defines none yet. A feature is used only when both sides list it.
+- **`interactive`** is `false` when no person can answer at this client, such as the CLI without a terminal or with `--json`, or a runner acting as a device (C2). §5 says what it changes.
+
+The runner answers with the version they'll use:
+
+```json
+{"jsonrpc": "2.0", "id": 1, "result": {
+  "protocolVersion": 1,
+  "features": [],
+  "signedIn": true,
+  "runner": {"name": "Ivy", "version": "0.1.0"}
+}}
+```
+
+- **The version** is the client's when the runner speaks it, and otherwise the runner's latest. A client that doesn't speak the answered version closes the connection and says which side to update.
+- **When the runner speaks no version as old as the client's,** it answers with `unsupportedVersion` (1000), with `data.supported` holding its oldest and latest, and closes the connection. The client says to update the app.
+- **`signedIn`** is `true` on the Unix socket, where being the same user on the same computer is the check (§4 of the plan), and `false` on TLS until the client signs in (§4). `runner` is left out until then, so a connection that hasn't signed in learns nothing about the runner.
+- **The runner speaks ACP v1** with every line. When Trestle moves to ACP v2, that's a new major version of this protocol, unless the runner translates.
+
+## 4. Signing in
+
+Only TLS connections sign in. The runner's certificate is self-signed for its identity key, and the client pins the SHA-256 of that public key's X9.63 form, which it got when pairing (§12). It ignores the certificate's chain, name, and dates, and it refuses a connection whose key doesn't match without sending anything.
+
+Every key here is P-256. A public key is its X9.63 uncompressed form, and a signature is ECDSA with SHA-256 in DER form, as the Secure Enclave makes it.
+
+**Before signing in,** a TLS connection can send only `hello`, `health`, `auth/challenge` with the purpose `signIn`, `auth/signIn`, `auth/token`, and `pairing/pair` while a pairing window is open (§12). These are marked in the index (§15). For any other request, the runner parses the message, at most 64 KiB (§2), only as far as its JSON-RPC envelope, and answers `unauthenticated` (1001) without decoding or routing its parameters. A connection that hasn't signed in within 30 seconds is closed, and each address can hold at most 8 connections that haven't signed in.
+
+```json
+{"jsonrpc": "2.0", "id": 2, "method": "auth/challenge", "params": {"deviceId": "d_2kq7", "purpose": "signIn"}}
+{"jsonrpc": "2.0", "id": 2, "result": {"challengeId": "c_81fz", "nonce": "q2Kp0wq8f1xY6nE3n1m7Qw==", "expiresAt": "2026-12-11T15:05:05Z"}}
+```
+
+The runner answers a challenge for any device ID, so asking can't tell anyone which devices exist. For an unknown device it checks the signature against a fixed dummy key, so the time an answer takes doesn't tell either. A challenge is single use, expires after a minute, and works only on the connection that asked for it, which can hold at most 4 at once. The device signs these bytes, lines joined with `\n` and no newline at the end:
+
+```text
+trestle-sign-in-v1
+<runner key hash, base64>
+<deviceId>
+<nonce>
+```
+
+```json
+{"jsonrpc": "2.0", "id": 3, "method": "auth/signIn", "params": {"deviceId": "d_2kq7", "challengeId": "c_81fz", "signature": "MEUCIQ…"}}
+{"jsonrpc": "2.0", "id": 3, "result": {"token": "t_Jx0…", "expiresAt": "2026-12-11T16:04:05Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}
+```
+
+- **The connection is signed in** from this answer until the token expires, an hour later. Before then the client signs in again on the same connection, and gets a new token. When it doesn't, the runner sends `connection/closing` and closes it.
+- **`auth/token`** with `deviceId` and `token` signs a new connection in with a token that hasn't expired, and answers with its `expiresAt` and `runner`, so a phone that lost its connection for a moment reconnects without signing again. The token is a secret: the client keeps it in memory or the platform's secure storage, and the runner keeps only its hash.
+- **Every failure is `signInFailed` (1002),** with the same message, whether the device is unknown or revoked, the signature is wrong, or the challenge or token has expired or was used.
+- **Tokens, pairing tokens, and nonces** are at least 128 random bits.
+- **Failed sign-ins and pairing attempts are rate limited** per address and per device ID, never for everyone at once. Past an address's limit, the runner answers `rateLimited` (1003) with `data.retryAfter` in seconds, without checking the request. Past a device's limit, it still checks each signature and accepts a good one, since anyone can send a device ID and the limit mustn't lock the real device out. The runner keeps a bounded number of counters, dropping the oldest, and keeps none for device IDs it doesn't know.
+- **Revoking a device** (§12) closes its connections at once, after `connection/closing` with the reason `revoked`, and its tokens stop working.
+
+`health` answers `{}`, and nothing else, so a client or a monitor can tell that the runner is up before signing in.
+
+## 5. Messages that need a person
+
+A paired device or a program on the runner's computer can do what a person can, except these, which need a person there (§8 of the plan):
+
+| Message | Needs a person |
+| --- | --- |
+| `permission/answer` | always |
+| `form/answer` | always |
+| `session/setMode`, `session/setOption` | when the change lowers the session's oversight |
+| `session/prompt` | when the prompt starts with a slash command the line's manifest lists as changing settings, plugins, MCP servers, or permissions, such as Claude's `/plugin`, `/mcp`, and `/permissions` |
+| `pairing/open` | always, and the runner checks that someone is there (below) |
+
+**What a client checks before sending one,** and sends `"byPerson": true` in its parameters only when it holds:
+
+- **In the apps,** a person chose this in the app's native interface: the bar where permission requests are answered, a form sheet, or a mode picker. Never in the transcript's web view, whose bridge carries no answers, and never on a timer or as a default.
+- **In the CLI and TUI,** the person typed the choice at an interactive terminal and then confirmed it at a prompt. Without a terminal, or with `--json`, the client sends `"interactive": false` in `hello` and refuses before sending anything.
+
+**What the runner refuses with `needsPerson` (1004),** without acting on the request:
+
+- a request without `"byPerson": true`
+- any of these from a connection that said `"interactive": false` in `hello`
+- any of these from a runner acting as a device (C2), whatever it says. A device is a runner when it paired through a window opened for a runner (§12), never because it says so.
+
+**Oversight** comes from the line's manifest, never from how the line labels an option. The manifest lists the line's modes from most oversight to least, such as `plan`, `default`, `acceptEdits`, then `bypassPermissions` for Claude, and names each config option that changes oversight, with its values in the same order. A mode or value the manifest doesn't list counts as the least oversight of all, so a new mode in the harness needs a person until the manifest says otherwise. A config option the manifest doesn't name needs no person, so a manifest has to name every option that changes permissions.
+
+**Opening a pairing window** needs proof that someone is there, in `presence`:
+
+- `{"kind": "runner"}`: only on the Unix socket. The runner asks on its own computer and waits up to a minute: Touch ID or the account password through LocalAuthentication on the Mac, and the account password on Linux (C1 settles how).
+- `{"kind": "deviceKey", "challengeId": "…", "signature": "…"}`: from a paired device with a presence key, which it registered when it paired. The platform asks for Face ID, Touch ID, or the passcode before the key signs. The device gets a challenge with `auth/challenge` and the purpose `presence`, and signs the same lines as signing in, with the first line `trestle-presence-v1` and a last line `pairing/open`.
+
+A device without a presence key, such as the CLI on Linux, opens a pairing window only on the runner's own computer.
+
+**What this doesn't stop.**
+
+- Every program running as you can reach the Unix socket (§4 of the plan), and a paired device holds its key. Either could claim `"interactive": true` and `"byPerson": true`. So for everything but pairing, the person rule holds because Trestle's own clients keep it, and the runner's checks catch a client that says it can't ask a person, such as the CLI run plainly by an agent.
+- The CLI's terminal check stops an agent that runs `trestle` as a command, but not one that drives it through a pseudo-terminal or tmux and types the confirmation itself.
+- The runner can't tell that a presence key needs Face ID or Touch ID: a device registers its own presence key when it pairs, and a modified client could register an ordinary key. So `pairing/open` is checked by the runner itself only with `{"kind": "runner"}`. With `deviceKey`, it holds because Trestle's own apps keep the key in the Secure Enclave behind user presence.
+- A runner acting as a device is refused all of these, since its kind comes from how it paired.
+
+## 6. The runner and its lines
+
+`runner/status` answers with the runner's name, version, and platform:
+
+```json
+{"runner": {"name": "Ivy", "version": "0.1.0", "os": "macOS", "arch": "arm64"}}
+```
+
+`lines/list` answers with every line the runner has, in `lines`. Each line:
+
+```json
+{
+  "lineId": "claude",
+  "name": "Claude",
+  "icon": {"mimeType": "image/svg+xml", "data": "PHN2Zy8+"},
+  "state": "running",
+  "harness": {"version": "2.1.330", "minimum": "2.1.328"},
+  "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true},
+  "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}
+}
+```
+
+- **`capabilities`** says what the line offers, from its ACP `initialize` answer: `prompt` is ACP's prompt capabilities, so a client knows which content it can attach, and `setTitle`, `delete`, and `read` say whether `session/setTitle` reaches the harness, `session/delete` works, and a session can be read without opening it (§9). It's left out until the line has started.
+- **`state`** is `starting`, `running`, `restarting` after a crash, `crashed` when it keeps crashing and the runner has stopped restarting it, `harnessMissing` when the harness isn't installed, or `harnessTooOld` when it's older than `harness.minimum`. `harness.version` is left out when the runner can't tell.
+- **`login`** is ACP's authentication status, passed through with ACP's own values: `state` is `authenticated`, `unauthenticated`, `not_required`, or `unknown`, and a client treats any other value as `unknown`. `accounts` is for display only, and clients never log it. ACP's `auth/status` is still unstable, so the runner uses it only when the line advertises it. Otherwise the line reports `unknown` until a request fails with ACP's `auth_required`, then `unauthenticated` until a login succeeds.
+- **`line/changed`** carries a whole line whenever any of it changes, to every signed-in connection.
+
+### Logging a line in
+
+The runner runs the manifest's login command, such as `claude auth login`, in a pseudo-terminal, and relays it to the one connection that started it, so you can log in to Claude on Ivy from your phone.
+
+1. `line/login/start` with `lineId` answers with a `loginId`. Only one login runs per line at a time. A second start cancels the first.
+2. `line/login/prompt` carries what the command asks: `text` to show, a `url` to offer to open in the browser when there is one, and `expectsInput` when it waits for something to be pasted back, such as a code.
+3. `line/login/input` with `loginId` and `text` passes it to the command, followed by a newline. `text` is one line of at most 4 KiB with no control characters, since it goes into a terminal, and anything else is refused with `-32602`. Neither side logs it.
+4. `line/login/finished` ends it, with `outcome` `succeeded`, `failed` with an `error` object (`loginFailed`, 1024), or `cancelled`. `line/login/cancel` stops it early. A `line/changed` with the new login state follows a success.
+
+## 7. Projects and folders on disk
+
+A project is a folder on the runner's computer where sessions run (§6 of the plan). Each project is `{"projectId", "path", "name", "sessionCount", "updatedAt"}`, where `name` is the folder's name.
+
+- `projects/list` answers with `projects`.
+- `projects/add` with `path` answers with `project`. Starting a session in a folder adds it too.
+- `projects/remove` with `projectId` forgets the project in Trestle. Its sessions stay in the harness, and the project comes back when one is listed again.
+- `files/browse` with `path`, or without it for the home folder, answers with `path`, `parent` (`null` at the root), and `folders`, each `{"name", "path"}`. It lists folders only, so a client can choose a project folder on another computer.
+
+## 8. The session list
+
+A session in a list is a summary:
+
+```json
+{
+  "sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001",
+  "lineId": "claude",
+  "projectId": "p_3",
+  "cwd": "/Users/example/Scratch/notes-app",
+  "title": "Add a README",
+  "updatedAt": "2026-12-11T14:58:00Z",
+  "state": "idle",
+  "stopReason": "end_turn",
+  "folderId": "f_1",
+  "pinned": false,
+  "imported": false
+}
+```
+
+`state` is the session's state (§9), `stopReason` is how its last turn ended, if it's ended one since it was opened, and `title` is the harness's title (§6 of the plan). `folderId` is `null` outside a folder.
+
+- **`sessions/list`** takes optional `projectId`, `lineId`, `folderId`, `state`, and a `cursor` from an earlier answer, and answers with `sessions`, newest first, and `nextCursor`, which is `null` on the last page.
+- **With `"subscribe": true`,** the runner also sends `sessions/changed` to this connection from then on, with summaries that changed in `changed` and session IDs that went away in `removed`, for every session, whatever the filters were. The runner sends at most one a second per connection, merging what changed in between, so a streaming reply doesn't send one per chunk.
+- **`sessions/search`** with `query` and an optional `cursor` answers with `hits`, each `{"session": <summary>, "snippet"}`, and `nextCursor`. B5 settles what's indexed and how the snippet is made.
+- **Folders** are Trestle's own, for organizing sessions (§6 of the plan). `sessionFolders/list` answers with `folders`, each `{"folderId", "name"}`. `sessionFolders/save` with `name`, and `folderId` to rename one, answers with `folder`. `sessionFolders/delete` with `folderId` deletes the folder, and its sessions go back to no folder.
+- **`session/organize`** with `sessionId` and either or both of `folderId` (`null` for none) and `pinned` changes where the session shows.
+
+## 9. A session
+
+### States
+
+| State | Meaning |
+| --- | --- |
+| `closed` | The runner doesn't have it open in its line. Opening it loads it. |
+| `idle` | Open, between turns. |
+| `running` | A turn is under way. |
+| `waitingOnPerson` | A turn is waiting on at least one permission request or form (§10). |
+| `heldByTerminal` | A terminal has it open, so Trestle follows it without sending (§6 of the plan). |
+
+A session can be followed while `closed` or `heldByTerminal`. The runner then reads the stored session through the line, such as the Claude adapter's `_session/read`, without opening it in the line, so a terminal can still resume it safely.
+
+`session/state` carries the state to every connection following the session, as `{"sessionId", "state"}` with:
+
+- `stopReason`, ACP's reason, when a turn has just ended, such as `end_turn` or `cancelled`
+- `error`, `{"code", "message"}`, when the turn failed instead
+- `canTakeOver`, while `heldByTerminal`, once the terminal seems done with it (B3 settles how the runner tells)
+
+### Opening and following
+
+`session/new` with `lineId` and `cwd` starts a session, and `session/open` with `sessionId` opens one. Both answer the same way, and the connection then follows the session until it sends `session/unfollow` or disconnects.
+
+`session/open` with `"readOnly": true` follows a session without opening it in the line, as above, for viewing a past session or `trestle show`. It needs the line's `read` capability (§6), and leaves a `closed` session closed. A session that's already open is simply followed. To send to it, a client opens it again without `readOnly`.
+
+```json
+{"jsonrpc": "2.0", "id": 4, "result": {
+  "session": { "sessionId": "claude:4f9d…", "state": "idle", "…": "a summary, as in §8" },
+  "replay": "full",
+  "acp": {"modes": {"currentModeId": "default", "availableModes": [ ]}}
+}}
+```
+
+- **`acp`** is the ACP response to `session/new`, `session/load`, or `session/resume` without its `sessionId`, passed through: the modes, models, and config options when the line offers them. Their later changes come as events.
+- **Then the session's content follows,** as `session/event` notifications, then `session/caughtUp`. After that, events are live. Permission requests and forms come in the same stream (§10).
+
+```json
+{"jsonrpc": "2.0", "method": "session/event", "params": {
+  "sessionId": "claude:4f9d…",
+  "position": "s7:42",
+  "update": {"sessionUpdate": "agent_message_chunk", "messageId": "m_9", "content": {"type": "text", "text": "Done."}}
+}}
+```
+
+- **`update`** is ACP's `SessionUpdate`, exactly as the line sent it: messages, thoughts, tool calls with their diffs and output, plans, modes, config options, commands, usage, notices, compactions, and subagents.
+- **`subagent`** is present when the update belongs to one of the session's subagents, holding that subagent's ACP session ID, which comes from an earlier `subagent_update`.
+- **Unknown content** is drawn, never dropped: an update whose `sessionUpdate` a client doesn't know, or a content block whose `type` it doesn't know, shows as a plain element naming the kind, with its JSON in a code block, rendered as Markdown (§5 of the plan). A field a client doesn't know, such as an unknown key in `_meta`, is ignored.
+- **The runner echoes each prompt** as ACP `user_message_chunk` events, since ACP v1 doesn't report a prompt to the client that sent it, and every other device following needs to see it.
+- **An update too large to send** in one message (§2), such as a huge tool output, comes as an event whose `update` is `{"sessionUpdate": "_trestle_too_large", "kind": "<its sessionUpdate>", "size": <bytes>}`, which clients show as content too large to show.
+
+### What the runner advertises to the line
+
+ACP sends some updates only to a client that advertised them, so the runner's `initialize` advertises everything the apps draw: `elicitation` with `form` and `url`, `plan`, `subagents`, `session.notices`, `session.compaction`, and `session.cursors` for reading stored sessions. It never advertises `fs`, `terminal`, or `auth.terminal`, so the harness uses its own tools and the runner logs a line in through its manifest (§6). Supporting a new ACP feature of this kind means adding it here and to the runner.
+
+### Positions and reconnecting
+
+Every event carries a `position`, and `session/caughtUp` carries the last one, or `null` when there are no events.
+
+- **Positions never repeat** within a session, across reopening, resets, and restarts of the runner: the runner starts each stream with a random part of the position, so a position from before a restart can't match a new stream.
+- **While a session is followed,** the runner holds its events in memory, from when it opened, so it can send any of them again, up to a limit per session that B3 sets. Past it, the runner drops the oldest. It frees them when nobody follows the session and it's closed (§6 of the plan), and never writes them to disk, since the transcript is the harness's.
+- **A client that reconnects** sends `session/open` with `after`, the last position it has. When the runner still has that position and every event after it, it answers `"replay": "resumed"` and sends only those events. Otherwise, such as after the runner restarted or the session was closed, it answers `"replay": "full"` and sends the whole session, and the client throws away what it had.
+- **`session/reset`** tells every follower to throw away the session's content, because the runner is sending it again from the start, then `session/caughtUp`. It carries the session's summary in `session` and its ACP state in `acp`, as `session/open` answers. `reason` says why: `takenOver`, `lineRestarted` after the line crashed and the runner loaded the session again, or `rewritten` when the transcript changed under it, such as a compaction while a terminal held it.
+
+### Sending
+
+- **`session/prompt`** with `sessionId`, `prompt` (ACP content blocks), and an `idempotencyKey` answers `{}` once the line has the prompt. The turn's progress comes as events and `session/state`. The key is the runner's own, since ACP v1 has none: it's unique to the session, the runner keeps it in its store for 24 hours, across restarts, and checks it before anything else. A prompt sent again with a key it has seen, such as after a dropped connection, answers `{}` again and isn't sent to the line, even while its own turn is running. The prompt can hold only the content the line's ACP prompt capabilities allow, and attachments as §11 says.
+- **A session that's `running` or `waitingOnPerson`** refuses a prompt with `sessionBusy` (1011). C2 adds queuing.
+- **A session that's `heldByTerminal`** refuses `session/prompt`, `cancel`, `setMode`, `setOption`, `setTitle`, and `delete` with `heldByTerminal` (1012). It still takes `session/open`, `unfollow`, `organize`, and `takeOver`. `session/takeOver` takes it once `canTakeOver` is true: the runner opens it in its line, sends `session/reset`, and it's `idle`.
+- **`session/cancel`** ends the current turn. Any waiting permission request is answered with ACP's `cancelled` outcome, and resolved for every follower.
+- **`session/setMode`** with `modeId`, and **`session/setOption`** with `configId` and `value`, change the session's options through ACP's `session/set_mode` and `session/set_config_option`. Lowering oversight needs a person (§5).
+- **`session/setTitle`** with `title` sets the harness's title through ACP's `session/set_title` when the line offers it, so it shows in `claude --resume` too, and Trestle's own title when it doesn't.
+- **`session/delete`** deletes it in the harness through ACP's `session/delete`, with its attachments. The client asks for confirmation first. Followers get `session/state` with `closed` and `"deleted": true`, and stop following it, and subscribers get it in `removed`.
+
+An error the line returns for a request it handled, such as an ACP `-32602` for a title it rejects, comes back as `lineError` (1040), with ACP's error in `data.acp`.
+
+## 10. Permission requests and forms
+
+When a line asks for permission, every connection following the session gets it, and the first answer wins (§6 of the plan).
+
+```json
+{"jsonrpc": "2.0", "method": "permission/requested", "params": {
+  "sessionId": "claude:4f9d…",
+  "position": "s9:43",
+  "permissionId": "pr_5",
+  "request": {"toolCall": {"toolCallId": "tc_3", "title": "rm -rf build", "kind": "execute"}, "options": [
+    {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+    {"optionId": "reject", "name": "Reject", "kind": "reject_once"}
+  ]}
+}}
+```
+
+- **Requests and their answers are part of the session's stream.** `permission/requested`, `permission/resolved`, `form/requested`, and `form/resolved` carry a `position` like events, and the runner holds and replays them with the events (§9), so the transcript keeps its record of each request and how it was answered. The harness doesn't store these, so after the runner restarts, a full replay has the tool calls but not the requests.
+- **The requests a client shows as waiting** are those its replay leaves unresolved, so opening a session again replaces the set it had. When the line crashes or the session closes, every waiting request is resolved as cancelled.
+- **`subagent`** is present when a subagent asked, holding its ACP session ID, as on events (§9).
+- **`request`** is ACP's `session/request_permission` parameters without `sessionId`. Clients show the tool call's commands and paths in full, and treat its `title` and the options' names as the agent's words (ACP's security rules).
+- **`permission/answer`** with `permissionId`, `outcome` (ACP's `RequestPermissionOutcome`), and `"byPerson": true` answers it, and needs a person (§5). An `optionId` the request didn't offer is refused with `-32602`.
+- **`permission/resolved`** goes to every follower once it's answered, with the `outcome` and `answeredBy`, `{"name"}` naming the device, or `null` when it was cancelled. A later answer gets `alreadyAnswered` (1013), with the same `answeredBy` in `data`.
+- **Forms** are ACP's elicitation and work the same way: `form/requested` with a `formId` and `request`, the `elicitation/create` parameters without `sessionId`; `form/answer` with `formId`, `response` (ACP's `{"action", "content"}`), and `"byPerson": true`; and `form/resolved` with the `response` and `answeredBy`. For a URL form, a client shows the whole URL and opens it in the browser only after the person agrees.
+- **A form outside any session,** such as an MCP server's login, has `lineId` in place of `sessionId` and no `position`, and goes to every signed-in connection that said `"interactive": true`. ACP's `elicitation/complete` for a URL form arrives as `form/resolved` with `"completed": true` and no `response`.
+
+## 11. Attachments
+
+Every attachment is uploaded, even on the runner's own computer (§9 of the plan).
+
+1. `attachment/start` with `sessionId`, `name`, `mimeType`, `size` in bytes, and `sha256` (base64) answers with an `attachmentId` and the `chunkSize` to send, at most 1 MiB. A file over the runner's limit is refused with `attachmentRejected` (1030) and `data.reason` `tooLarge`.
+2. `attachment/append` with `attachmentId`, `offset`, and `data` sends each chunk, in order. `offset` has to equal the bytes received so far, and each chunk is at most `chunkSize`. Anything else is refused with `-32602`.
+3. `attachment/finish` checks the size and checksum, refusing with `attachmentRejected` and `data.reason` `mismatch`, and answers with `attachment`, `{"attachmentId", "name", "mimeType", "size"}`.
+
+- **`name` is for display only.** The runner names the file it saves itself, from the attachment ID and the name with every path separator and leading dot removed, so a name like `../../.claude/settings.json` can't write anywhere but the session's folder.
+- **An attachment belongs to its session.** A prompt to another session that names it gets `notFound` (1010).
+- **An upload not finished within an hour** is thrown away, and its ID gets `notFound`.
+
+The prompt names it with an ACP resource link, `{"type": "resource_link", "uri": "trestle-attachment:<attachmentId>", "name": "…"}`. Before sending the prompt to the line, the runner replaces it with ACP image or embedded-resource content, or with a resource link to the file it saved in the session's folder, and the echoed prompt shows what the line got. B6 settles which.
+
+## 12. Devices and pairing
+
+### Devices
+
+A device is `{"deviceId", "name", "kind", "platform", "pairedAt", "lastSeenAt", "current"}`, with `kind` `app`, `cli`, or `runner`, and `current` true for the device on this connection. `devices/list` answers with `devices`, and `devices/revoke` with `deviceId` revokes one at once (§4).
+
+### Pairing
+
+1. **A paired client opens a window** with `pairing/open`, which needs a person and proof they're there (§5). It answers with a `pairingId`, the `code`, and `expiresAt`, five minutes later. The client shows the code as a QR code and as text to copy. With `"forRunner": true`, the window pairs another runner, and is refused with `-32602` unless runner pairing is turned on (C2). A device that pairs through it is a runner (§5), and one that pairs through any other window never is, whatever `device.kind` says.
+2. **The code** is `trestle-pair-1.` and then base64url without padding of a JSON object: the runner's `name`, its `addresses` (each `host:port`), its `keyHash`, the one-time `token`, and `expiresAt`. There's no short code to type, since that would mean trusting the network for the key.
+3. **The new device connects** to one of the addresses, checks the runner's key against `keyHash` before sending anything, sends `hello`, then `pairing/pair` with the `token`, its `device` (`name`, `kind`, and `platform`), its `publicKey`, and its `presenceKey` when it has one. It answers with the new `deviceId` and `runner`, `{"name"}`, and the device then signs in (§4).
+4. **The opener gets `pairing/completed`** with the `pairingId` and the new device. The window closes once used, when it expires, or with `pairing/close`.
+
+A token that's wrong, used, or expired, or a `pairing/pair` with no window open, gets `pairingRefused` (1005), and counts toward the rate limit (§4).
+
+## 13. The connection
+
+- **`ping`** answers `{}`. A client on TLS sends one every 30 seconds, and the runner closes a TLS connection it hasn't heard from in 90.
+- **`connection/closing`** comes just before the runner closes a connection itself, with `reason`: `revoked`, `tokenExpired`, `runnerStopping`, or `tooSlow`, when a client fell so far behind that the runner stopped holding what it hadn't sent. The client reconnects, except after `revoked`, and opens its sessions again with `after` (§9).
+- **A dropped connection** stops following every session it followed. Nothing else changes: sessions keep running, and a waiting permission request waits for another device or the reconnect.
+
+## 14. Errors
+
+An error is a JSON-RPC error, with `code`, `message`, a short sentence for a person, and sometimes `data`. Clients act on `code`, never on `message`, and treat a code they don't know as a general failure. No message or `data` holds a token, a key, a pairing code, a prompt, or a login's input. The one exception is `data.acp` in `lineError`, which is the line's error passed through, so the runner never logs it.
+
+| Code | Name | When |
+| --- | --- | --- |
+| -32700 | parseError | The message isn't JSON. The runner closes the connection instead (§2). |
+| -32600 | invalidRequest | The message isn't a valid request. |
+| -32601 | methodNotFound | The runner doesn't know the method. |
+| -32602 | invalidParams | The parameters are missing, malformed, or name something the request can't use, such as a permission option that wasn't offered. |
+| -32603 | internalError | The runner failed. |
+| 1000 | unsupportedVersion | The runner speaks no version as old as the client's. `data.supported` is `[oldest, latest]`. |
+| 1001 | unauthenticated | The connection hasn't signed in. |
+| 1002 | signInFailed | A sign-in, token, or presence proof failed, for any reason. |
+| 1003 | rateLimited | Too many failures from this address or device. `data.retryAfter` is in seconds. |
+| 1004 | needsPerson | The request needs a person, and the client didn't say one chose it, or can't (§5). |
+| 1005 | pairingRefused | No pairing window is open, or the token is wrong, used, or expired. |
+| 1010 | notFound | A session, project, line, folder, permission request, form, login, attachment, or device doesn't exist. `data.kind` says which. |
+| 1011 | sessionBusy | The session is in a turn. |
+| 1012 | heldByTerminal | A terminal has the session open. |
+| 1013 | alreadyAnswered | Another device answered first. `data.answeredBy` names it. |
+| 1020 | lineUnavailable | The line is starting, restarting, or crashed. |
+| 1021 | harnessMissing | The line's harness isn't installed. |
+| 1022 | harnessTooOld | The line's harness is older than its manifest allows. `data.minimum` and `data.found` are the versions. |
+| 1023 | loginRequired | The line needs a login first, from ACP's `auth_required`. `data.lineId` names the line. |
+| 1024 | loginFailed | Logging a line in failed. Only in `line/login/finished`. |
+| 1030 | attachmentRejected | `data.reason` is `tooLarge` or `mismatch`. |
+| 1040 | lineError | The line returned an ACP error. `data.acp` holds it. |
+
+## 15. Message index
+
+From is who sends it: client requests and runner notifications. Before sign-in marks what a TLS connection can send before signing in (§4). Person marks what needs a person (§5).
+
+| Message | From | Before sign-in | Person | Section |
+| --- | --- | --- | --- | --- |
+| `hello` | client | yes | | §3 |
+| `health` | client | yes | | §4 |
+| `ping` | client | | | §13 |
+| `auth/challenge` | client | yes | | §4 |
+| `auth/signIn` | client | yes | | §4 |
+| `auth/token` | client | yes | | §4 |
+| `runner/status` | client | | | §6 |
+| `lines/list` | client | | | §6 |
+| `line/login/start` | client | | | §6 |
+| `line/login/input` | client | | | §6 |
+| `line/login/cancel` | client | | | §6 |
+| `projects/list` | client | | | §7 |
+| `projects/add` | client | | | §7 |
+| `projects/remove` | client | | | §7 |
+| `files/browse` | client | | | §7 |
+| `sessions/list` | client | | | §8 |
+| `sessions/search` | client | | | §8 |
+| `sessionFolders/list` | client | | | §8 |
+| `sessionFolders/save` | client | | | §8 |
+| `sessionFolders/delete` | client | | | §8 |
+| `session/organize` | client | | | §8 |
+| `session/new` | client | | | §9 |
+| `session/open` | client | | | §9 |
+| `session/unfollow` | client | | | §9 |
+| `session/prompt` | client | | settings commands | §9 |
+| `session/cancel` | client | | | §9 |
+| `session/setMode` | client | | lowering oversight | §9 |
+| `session/setOption` | client | | lowering oversight | §9 |
+| `session/setTitle` | client | | | §9 |
+| `session/takeOver` | client | | | §9 |
+| `session/delete` | client | | | §9 |
+| `permission/answer` | client | | always | §10 |
+| `form/answer` | client | | always | §10 |
+| `attachment/start` | client | | | §11 |
+| `attachment/append` | client | | | §11 |
+| `attachment/finish` | client | | | §11 |
+| `devices/list` | client | | | §12 |
+| `devices/revoke` | client | | | §12 |
+| `pairing/open` | client | | always | §12 |
+| `pairing/close` | client | | | §12 |
+| `pairing/pair` | client | yes | | §12 |
+| `connection/closing` | runner | | | §13 |
+| `line/changed` | runner | | | §6 |
+| `line/login/prompt` | runner | | | §6 |
+| `line/login/finished` | runner | | | §6 |
+| `sessions/changed` | runner | | | §8 |
+| `session/event` | runner | | | §9 |
+| `session/caughtUp` | runner | | | §9 |
+| `session/reset` | runner | | | §9 |
+| `session/state` | runner | | | §9 |
+| `permission/requested` | runner | | | §10 |
+| `permission/resolved` | runner | | | §10 |
+| `form/requested` | runner | | | §10 |
+| `form/resolved` | runner | | | §10 |
+| `pairing/completed` | runner | | | §12 |
+
+## 16. Fixtures
+
+Each file in `fixtures/` is one exchange, as JSON:
+
+```json
+{
+  "description": "What the exchange shows.",
+  "connections": {"mac": {"transport": "local", "interactive": true}},
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {}}}
+  ]
+}
+```
+
+- **`connections`** names each connection in the exchange, with its `transport`, `local` for the Unix socket or `tls`, and whether it's `interactive`, as its `hello` says.
+- **`exchange`** lists every message in the order it crosses its connection. Messages on different connections are listed in the order they happen.
+- **Values are examples.** Keys, signatures, tokens, and codes are made up, and the runner's real ones never appear in a fixture.
+
+The fixtures use the Claude line, with the modes `plan`, `default`, `acceptEdits`, and `bypassPermissions` in that order (§5).
+
+Every client's tests read every fixture. The Go module's tests check each against this spec:
+
+- every message frames and unframes unchanged, within 64 KiB on a TLS connection before it signs in (§2)
+- each one's sender and method match §15, and a connection's first message is a `hello` whose `interactive` matches the fixture
+- every request gets one answer, and the runner sends a TLS connection no notification before it signs in, and no `runner` in its answer to `hello`
+- a TLS connection is refused everything outside §4's list before signing in
+- a request needing a person without a person behind it is refused (§5), including a switch to `bypassPermissions`, while a switch to `plan` never is
+- every error code, in a response or inside a notification, is in §14
+- every message in §15 appears in some fixture
+
+They don't check each message's fields yet. A JSON Schema for each message would, and is worth adding before a second client starts.
+
+## Left to later slices
+
+- **B1** adds the runner's settings, such as idle closing, and the messages to read and change them. C1, C2, and B6 add their own: listen addresses, runner pairing, and attachment storage with clearing files older than a date.
+- **B2** checks that the Claude adapter offers `session/delete` on ACP v1, since its README lists it only for v2, and whether it asks permission before running `/plugin` and `/mcp` from a prompt. It also writes the Claude manifest's lists of modes, oversight options, and slash commands that need a person (§5).
+- **B3** settles how the runner tells that a terminal has a session open, when it sets `canTakeOver`, and the limit on events held per session.
+- **B5** settles what search indexes and how snippets are made.
+- **B6** settles how each attachment reaches the line.
+- **C1** settles the default port and how a person opens a pairing window from the CLI on Linux.
+- **C2** adds queuing a prompt to a busy session, and a runner as a device.
+- **E5** adds listing a project's files for @-mentions, since `files/browse` lists only folders.
+- **F4** adds registering a device for push notifications, and the per-device settings for them.

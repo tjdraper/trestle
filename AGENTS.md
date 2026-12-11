@@ -114,7 +114,7 @@ The runner:
 
 - Nothing leaves the computer without TLS 1.3. No plain listener, option, or fallback.
 - By default the runner listens only on its Unix socket, which only its user can open. Any other address is a setting the user turns on.
-- Only the challenge endpoint, the pairing endpoint while a pairing window is open, and the health check answer unauthenticated requests. Everything else is refused before routing or parsing.
+- Only the challenge endpoint, the pairing endpoint while a pairing window is open, and the health check answer unauthenticated requests. Everything else is refused before routing, with no more parsed than the JSON-RPC envelope of a message of at most 64 KiB (`Protocol/spec.md` §4).
 - Opening a pairing window needs the person at the computer: Touch ID or the password through LocalAuthentication on Apple devices and in the CLI on a Mac, and the account password on Linux. Reaching the local socket is never enough, since every agent running as the user can.
 - Pairing codes carry the runner's key hash and a one-time token, and expire in about 5 minutes. There is no short code to type, since that would mean trusting the network for the key.
 - Failed sign-ins and pairing attempts are rate limited per address and per device, never for everyone at once.

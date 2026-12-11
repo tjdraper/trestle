@@ -1,0 +1,35 @@
+{
+  "description": "The Mac app opens a pairing window after Touch ID on the runner's computer. A laptop's CLI pairs with the code over TLS, checking the runner's key first, then signs in and lists the devices. The Mac app opens and closes a second window unused, then revokes the laptop, whose connection is closed at once.",
+  "connections": {
+    "mac": {"transport": "local", "interactive": true},
+    "laptop": {"transport": "tls", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "pairing/open", "params": {"byPerson": true, "presence": {"kind": "runner"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"pairingId": "pw_1", "code": "trestle-pair-1.eyJuYW1lIjoiSXZ5IiwiYWRkcmVzc2VzIjpbIjEwMC42NC4wLjI6NDQ4NCJdLCJrZXlIYXNoIjoiZXhhbXBsZSIsInRva2VuIjoiZXhhbXBsZSIsImV4cGlyZXNBdCI6IjIwMjYtMTItMTFUMTY6MDU6MDBaIn0", "expiresAt": "2026-12-11T16:05:00Z"}}},
+
+    {"connection": "laptop", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "trestle", "version": "0.1.0", "platform": "Linux"}, "interactive": true}}},
+    {"connection": "laptop", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
+    {"connection": "laptop", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "pairing/pair", "params": {"token": "example", "device": {"name": "Laptop", "kind": "cli", "platform": "Linux"}, "publicKey": "BExampleExampleExampleExampleExampleExampleExampleExampleExampleExampleExampleExampleExample="}}},
+    {"connection": "laptop", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"deviceId": "d_7m3x", "runner": {"name": "Ivy"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "pairing/completed", "params": {"pairingId": "pw_1", "device": {"deviceId": "d_7m3x", "name": "Laptop", "kind": "cli", "platform": "Linux", "pairedAt": "2026-12-11T16:01:10Z", "lastSeenAt": "2026-12-11T16:01:10Z", "current": false}}}},
+
+    {"connection": "laptop", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "auth/challenge", "params": {"deviceId": "d_7m3x", "purpose": "signIn"}}},
+    {"connection": "laptop", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"challengeId": "c_4p2w", "nonce": "bmV3IGxhcHRvcCBub25jZQ==", "expiresAt": "2026-12-11T16:02:10Z"}}},
+    {"connection": "laptop", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "auth/signIn", "params": {"deviceId": "d_7m3x", "challengeId": "c_4p2w", "signature": "MEUCIQDlaptoplaptoplaptoplaptoplaptoplaptoplaptopAiBlaptoplaptoplaptoplaptoplaptop="}}},
+    {"connection": "laptop", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"token": "t_exampleToken0002", "expiresAt": "2026-12-11T17:01:15Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "laptop", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "devices/list", "params": {}}},
+    {"connection": "laptop", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"devices": [{"deviceId": "d_2kq7", "name": "Example's iPhone", "kind": "app", "platform": "iOS", "pairedAt": "2026-12-01T09:00:00Z", "lastSeenAt": "2026-12-11T15:45:00Z", "current": false}, {"deviceId": "d_7m3x", "name": "Laptop", "kind": "cli", "platform": "Linux", "pairedAt": "2026-12-11T16:01:10Z", "lastSeenAt": "2026-12-11T16:01:15Z", "current": true}]}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "pairing/open", "params": {"byPerson": true, "presence": {"kind": "runner"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"pairingId": "pw_2", "code": "trestle-pair-1.eyJuYW1lIjoiSXZ5In0", "expiresAt": "2026-12-11T16:07:00Z"}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "pairing/close", "params": {"pairingId": "pw_2"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "devices/revoke", "params": {"deviceId": "d_7m3x"}}},
+    {"connection": "laptop", "from": "runner", "message": {"jsonrpc": "2.0", "method": "connection/closing", "params": {"reason": "revoked"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}}
+  ]
+}
