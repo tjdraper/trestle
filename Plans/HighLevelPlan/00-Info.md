@@ -274,7 +274,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 
 ## §17. Open questions
 
-- [ ] How the Linux app and CLI ask for your account password before opening a pairing window (C1)
+- [x] How the Linux app and CLI ask for your account password before opening a pairing window: they ask for it themselves, at the terminal or in the app's dialog, and send it over the Unix socket. The runner checks it with PAM's `unix_chkpwd`, which keeps the binary static and needs no polkit policy or agent, so it works on a headless server too (C1)
 - [ ] How a session learns its own runner and ID, so a session it starts on another runner can report back to it (C2)
 - [ ] The transcript renderer's Markdown and highlighting libraries (D1)
 - [ ] Where OpenClaw keeps its full transcripts (I1)

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/tlsidentity"
 )
 
 // runInBackground starts Run on dataDir and returns a function that stops it and returns its error.
@@ -17,7 +19,10 @@ func runInBackground(t *testing.T, dataDir string) func() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, Config{DataDir: dataDir, Version: "test", Log: slog.New(slog.DiscardHandler)})
+		done <- Run(ctx, Config{
+			DataDir: dataDir, Version: "test", Log: slog.New(slog.DiscardHandler),
+			IdentityStore: tlsidentity.FileStore{Path: filepath.Join(filepath.Dir(dataDir), "identity.key")},
+		})
 	}()
 	waitFor(t, func() bool {
 		c, err := (&net.Dialer{}).DialContext(t.Context(), "unix", filepath.Join(dataDir, "runner.sock"))
@@ -66,7 +71,10 @@ func TestSecondRunnerRefusesToStart(t *testing.T) {
 	defer func() { _ = stop() }()
 
 	// Act
-	err := Run(context.Background(), Config{DataDir: dataDir, Version: "test", Log: slog.New(slog.DiscardHandler)})
+	err := Run(context.Background(), Config{
+		DataDir: dataDir, Version: "test", Log: slog.New(slog.DiscardHandler),
+		IdentityStore: tlsidentity.FileStore{Path: filepath.Join(filepath.Dir(dataDir), "identity.key")},
+	})
 
 	// Assert
 	if !errors.Is(err, ErrAlreadyRunning) {

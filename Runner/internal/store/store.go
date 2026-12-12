@@ -80,6 +80,17 @@ var migrations = []string{
 	);
 	CREATE INDEX attachments_session ON attachments (session_id);
 	CREATE INDEX attachments_saved ON attachments (saved_at);`,
+	// Revoking a device deletes its row, so a revoked device is one the store doesn't have.
+	`CREATE TABLE devices (
+		device_id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		platform TEXT NOT NULL,
+		public_key BLOB NOT NULL,
+		presence_key BLOB,
+		paired_at INTEGER NOT NULL,
+		last_seen_at INTEGER NOT NULL
+	);`,
 }
 
 // Store is the open database.

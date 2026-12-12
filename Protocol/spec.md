@@ -89,7 +89,7 @@ trestle-sign-in-v1
 - **`auth/token`** with `deviceId` and `token` signs a new connection in with a token that hasn't expired, and answers with its `expiresAt` and `runner`, so a phone that lost its connection for a moment reconnects without signing again. The token is a secret: the client keeps it in memory or the platform's secure storage, and the runner keeps only its hash.
 - **Every failure is `signInFailed` (1002),** with the same message, whether the device is unknown or revoked, the signature is wrong, or the challenge or token has expired or was used.
 - **Tokens, pairing tokens, and nonces** are at least 128 random bits.
-- **Failed sign-ins and pairing attempts are rate limited** per address and per device ID, never for everyone at once. Past an address's limit, the runner answers `rateLimited` (1003) with `data.retryAfter` in seconds, without checking the request. Past a device's limit, it still checks each signature and accepts a good one, since anyone can send a device ID and the limit mustn't lock the real device out. The runner keeps a bounded number of counters, dropping the oldest, and keeps none for device IDs it doesn't know.
+- **Failed sign-ins and pairing attempts are rate limited** per address and per device ID, never for everyone at once: 5 failures within 15 minutes lock the address or device out until the oldest of them is 15 minutes old. An IPv6 address counts by its /64, since one computer usually holds a whole /64. Past an address's limit, the runner answers `rateLimited` (1003) with `data.retryAfter` in seconds, without checking the request. Past a device's limit, it still checks each signature and accepts a good one, since anyone can send a device ID and the limit mustn't lock the real device out. The runner keeps a bounded number of counters, dropping the oldest, and keeps none for device IDs it doesn't know.
 - **Revoking a device** (§12) closes its connections at once, after `connection/closing` with the reason `revoked`, and its tokens stop working.
 
 `health` answers `{}`, and nothing else, so a client or a monitor can tell that the runner is up before signing in.
@@ -121,7 +121,8 @@ A paired device or a program on the runner's computer can do what a person can, 
 
 **Opening a pairing window** needs proof that someone is there, in `presence`:
 
-- `{"kind": "runner"}`: only on the Unix socket. The runner asks on its own computer and waits up to a minute: Touch ID or the account password through LocalAuthentication on the Mac, and the account password on Linux (C1 settles how).
+- `{"kind": "runner"}`: only on the Unix socket of a Mac. The runner asks on its own computer and waits up to a minute for Touch ID or the account password through LocalAuthentication.
+- `{"kind": "password", "password": "…"}`: only on the Unix socket of a Linux runner, which runs as a service with nobody to ask. The client asks for the account password itself, at an interactive terminal or in the app's own dialog, and the runner checks it with PAM's `unix_chkpwd`. Neither side logs or keeps it, and wrong passwords count toward the rate limit (§4), so an agent on the socket can't guess its way in.
 - `{"kind": "deviceKey", "challengeId": "…", "signature": "…"}`: from a paired device with a presence key, which it registered when it paired. The platform asks for Face ID, Touch ID, or the passcode before the key signs. The device gets a challenge with `auth/challenge` and the purpose `presence`, and signs the same lines as signing in, with the first line `trestle-presence-v1` and a last line `pairing/open`.
 
 A device without a presence key, such as the CLI on Linux, opens a pairing window only on the runner's own computer.
@@ -165,12 +166,14 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 The runner keeps its settings in its store. `settings/get` answers with `settings`, holding every one. `settings/update` with `settings`, holding only those to change, checks them all before changing any, refuses a value out of range or a setting it doesn't know with `-32602`, and answers with every setting. `settings/changed` then carries every setting to each signed-in connection.
 
 ```json
-{"settings": {"closeIdleSessionsAfter": 600}}
+{"settings": {"closeIdleSessionsAfter": 600, "listenAddresses": [], "listenPort": 4485}}
 ```
 
 | Setting | Meaning |
 | --- | --- |
 | `closeIdleSessionsAfter` | Seconds a session stays open in its line while it's `idle` and nobody follows it, before the runner closes it so a terminal can resume it safely (§6 of the plan). From 60 to 86400, and 600 by default. |
+| `listenAddresses` | The IP addresses the runner serves TLS on, beyond its Unix socket, such as its Tailscale address, or `["all"]` alone for every address the computer has. At most 16, and none by default. An address the computer doesn't have yet, such as Tailscale's before it logs in, is listened on within a few seconds of appearing. |
+| `listenPort` | The TCP port for `listenAddresses`. From 1024 to 65535, and 4485 by default. |
 
 ### Logging a line in
 
@@ -378,7 +381,7 @@ A device is `{"deviceId", "name", "kind", "platform", "pairedAt", "lastSeenAt", 
 
 ### Pairing
 
-1. **A paired client opens a window** with `pairing/open`, which needs a person and proof they're there (§5). It answers with a `pairingId`, the `code`, and `expiresAt`, five minutes later. The client shows the code as a QR code and as text to copy. With `"forRunner": true`, the window pairs another runner, and is refused with `-32602` unless runner pairing is turned on (C2). A device that pairs through it is a runner (§5), and one that pairs through any other window never is, whatever `device.kind` says.
+1. **A paired client opens a window** with `pairing/open`, which needs a person and proof they're there (§5). It answers with a `pairingId`, the `code`, and `expiresAt`, five minutes later. While the runner listens on no network address (§6), it refuses with `-32602`, since the code would carry nowhere to connect. The client shows the code as a QR code and as text to copy. With `"forRunner": true`, the window pairs another runner, and is refused with `-32602` unless runner pairing is turned on (C2). A device that pairs through it is a runner (§5), and one that pairs through any other window never is, whatever `device.kind` says.
 2. **The code** is `trestle-pair-1.` and then base64url without padding of a JSON object: the runner's `name`, its `addresses` (each `host:port`), its `keyHash`, the one-time `token`, and `expiresAt`. There's no short code to type, since that would mean trusting the network for the key.
 3. **The new device connects** to one of the addresses, checks the runner's key against `keyHash` before sending anything, sends `hello`, then `pairing/pair` with the `token`, its `device` (`name`, `kind`, and `platform`), its `publicKey`, and its `presenceKey` when it has one. It answers with the new `deviceId` and `runner`, `{"name"}`, and the device then signs in (§4).
 4. **The opener gets `pairing/completed`** with the `pairingId` and the new device. The window closes once used, when it expires, or with `pairing/close`.
@@ -393,7 +396,7 @@ A token that's wrong, used, or expired, or a `pairing/pair` with no window open,
 
 ## 14. Errors
 
-An error is a JSON-RPC error, with `code`, `message`, a short sentence for a person, and sometimes `data`. Clients act on `code`, never on `message`, and treat a code they don't know as a general failure. No message or `data` holds a token, a key, a pairing code, a prompt, or a login's input. The one exception is `data.acp` in `lineError`, which is the line's error passed through, so the runner never logs it.
+An error is a JSON-RPC error, with `code`, `message`, a short sentence for a person, and sometimes `data`. Clients act on `code`, never on `message`, and treat a code they don't know as a general failure. No message or `data` holds a token, a key, a pairing code, a password, a prompt, or a login's input. The one exception is `data.acp` in `lineError`, which is the line's error passed through, so the runner never logs it.
 
 | Code | Name | When |
 | --- | --- | --- |
@@ -521,8 +524,7 @@ They don't check each message's fields yet. A JSON Schema for each message would
 
 ## Left to later slices
 
-- **C1 and C2** add their own settings (§6): listen addresses and runner pairing.
-- **C1** settles the default port and how a person opens a pairing window from the CLI on Linux.
+- **C2** adds its setting (§6) for runner pairing.
 - **C2** adds queuing a prompt to a busy session, and a runner as a device.
 - **E5** adds listing a project's files for @-mentions, since `files/browse` lists only folders.
 - **F4** adds registering a device for push notifications, and the per-device settings for them.

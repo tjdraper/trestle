@@ -15,12 +15,15 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/attachments"
+	"github.com/tjdraper/trestle/Runner/internal/authentication"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
+	"github.com/tjdraper/trestle/Runner/internal/pairing"
 	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
 	"github.com/tjdraper/trestle/Runner/internal/socket"
 	"github.com/tjdraper/trestle/Runner/internal/store"
+	"github.com/tjdraper/trestle/Runner/internal/tlsidentity"
 )
 
 // Config is what Run needs.
@@ -28,6 +31,9 @@ type Config struct {
 	DataDir string
 	Version string
 	Log     *slog.Logger
+	// IdentityStore keeps the runner's identity key. Nil keeps it where §8 of the plan says: the
+	// Keychain on the Mac, and a file in the data directory on Linux.
+	IdentityStore tlsidentity.KeyStore
 }
 
 // Run runs the runner until ctx is cancelled. It refuses to start while another runner uses the
@@ -100,7 +106,24 @@ func Run(ctx context.Context, cfg Config) error {
 	// lines stop.
 	defer func() { <-indexed }()
 
+	if cfg.IdentityStore == nil {
+		cfg.IdentityStore = tlsidentity.DefaultStore(cfg.DataDir)
+	}
+	identity, err := tlsidentity.Load(cfg.IdentityStore)
+	if err != nil {
+		return err
+	}
+	keyHash := tlsidentity.EncodeKeyHash(identity.KeyHash)
+
 	server := socket.NewServer(describe(cfg.Version), cfg.Log)
+	server.Network = &socket.Network{
+		Identity:  identity,
+		Auth:      authentication.New(db, keyHash, authentication.NewLimiter(time.Now), time.Now),
+		Windows:   pairing.NewWindows(time.Now),
+		Store:     db,
+		AskPerson: pairing.AskPerson,
+		Now:       time.Now,
+	}
 	server.Lines = registry
 	server.Sessions = coordinator
 	server.Settings = keeper

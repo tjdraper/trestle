@@ -1,5 +1,5 @@
-// Package socket is the runner's Unix socket, which clients on its own computer connect to
-// (Protocol/spec.md §2 and §3).
+// Package socket serves the runner's clients: on its Unix socket, for clients on its own computer,
+// and over TLS on the addresses its settings choose, for paired devices (Protocol/spec.md §2–§4).
 package socket
 
 import (
@@ -17,11 +17,13 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/attachments"
+	"github.com/tjdraper/trestle/Runner/internal/authentication"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
 	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
+	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
 // protocolVersion is the one major version of the protocol this runner speaks.
@@ -48,19 +50,37 @@ type Server struct {
 	Search *search.Index
 	// Attachments keeps uploaded files. Set it before Serve.
 	Attachments *attachments.Keeper
+	// Network serves paired devices over TLS. Set it before Serve, or leave it nil to serve
+	// only the Unix socket.
+	Network *Network
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
+
+	// signInTimeout and idleTimeout are how long a TLS connection can go without signing in, and
+	// without sending anything once it has (spec §4 and §13).
+	signInTimeout time.Duration
+	idleTimeout   time.Duration
+	// networkChanged wakes the listeners when the settings that choose them change.
+	networkChanged chan struct{}
 
 	mu       sync.Mutex
 	conns    map[*conn]struct{}
 	logins   map[string]*relayedLogin
 	stopping bool
-	wg       sync.WaitGroup
+	// unauthenticated counts each host's TLS connections that haven't signed in.
+	unauthenticated map[string]int
+	// listening are the addresses the TLS listeners are bound to.
+	listening []string
+	wg        sync.WaitGroup
 }
 
 // NewServer makes a server that serves only connections from the runner's own user.
 func NewServer(runner Runner, log *slog.Logger) *Server {
-	return &Server{runner: runner, log: log, uid: os.Getuid(), conns: map[*conn]struct{}{}, logins: map[string]*relayedLogin{}}
+	return &Server{
+		runner: runner, log: log, uid: os.Getuid(),
+		signInTimeout: 30 * time.Second, idleTimeout: 90 * time.Second, networkChanged: make(chan struct{}, 1),
+		conns: map[*conn]struct{}{}, logins: map[string]*relayedLogin{}, unauthenticated: map[string]int{},
+	}
 }
 
 // followers returns every connection that has said hello.
@@ -116,6 +136,9 @@ func (s *Server) Serve(ctx context.Context, l *net.UnixListener) error {
 	if s.Sessions != nil {
 		s.Sessions.Everyone = s.followers
 	}
+	if s.Network != nil && s.Settings != nil {
+		s.wg.Go(func() { s.listen(ctx) })
+	}
 
 	for {
 		c, err := l.AcceptUnix()
@@ -127,7 +150,7 @@ func (s *Server) Serve(ctx context.Context, l *net.UnixListener) error {
 			}
 			return fmt.Errorf("socket: accepting a connection: %w", err)
 		}
-		s.wg.Go(func() { s.serve(c) })
+		s.wg.Go(func() { s.serveLocal(c) })
 	}
 }
 
@@ -138,28 +161,38 @@ func (s *Server) closeAll() {
 	for c := range s.conns {
 		// A client that stopped reading would otherwise hold up stopping the runner.
 		_ = c.raw.SetWriteDeadline(time.Now().Add(time.Second))
-		c.notify("connection/closing", map[string]string{"reason": "runnerStopping"})
+		if c.ready.Load() {
+			c.notify("connection/closing", map[string]string{"reason": "runnerStopping"})
+		}
 		_ = c.raw.Close()
 	}
 }
 
-func (s *Server) serve(raw *net.UnixConn) {
-	started := time.Now()
-	defer func() { _ = raw.Close() }()
-
+func (s *Server) serveLocal(raw *net.UnixConn) {
 	uid, err := peerUID(raw)
 	if err != nil {
 		s.log.Warn("refused a connection whose user couldn't be read")
+		_ = raw.Close()
 		return
 	}
 	if uid != s.uid {
 		s.log.Warn("refused a connection from another user", "uid", uid)
+		_ = raw.Close()
 		return
 	}
+	s.serve(raw, "", "")
+}
+
+// serve answers one connection until it ends. address is a TLS connection's remote address, and
+// empty on the Unix socket. unauthenticatedHost is the host it's counted against until it signs in.
+func (s *Server) serve(raw net.Conn, address, unauthenticatedHost string) {
+	started := time.Now()
+	defer func() { _ = raw.Close() }()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &conn{raw: raw, ctx: ctx}
+	c := &conn{raw: raw, ctx: ctx, address: address, opened: started, unauthenticatedHost: unauthenticatedHost}
+	defer s.signedInOrClosed(c)
 	s.mu.Lock()
 	if s.stopping {
 		s.mu.Unlock()
@@ -168,13 +201,14 @@ func (s *Server) serve(raw *net.UnixConn) {
 	s.conns[c] = struct{}{}
 	open := len(s.conns)
 	s.mu.Unlock()
-	s.log.Info("connection opened", "open", open)
+	s.log.Info("connection opened", "tls", address != "", "open", open)
 
 	ended := s.converse(c)
 
 	s.mu.Lock()
 	delete(s.conns, c)
 	s.mu.Unlock()
+	c.stopExpiry()
 	s.cancelLoginsOf(c)
 	// Requests still being answered can make c follow a session, so it stops following only
 	// once they're done.
@@ -189,10 +223,21 @@ func (s *Server) serve(raw *net.UnixConn) {
 // converse reads and answers messages until the connection ends, and returns why it ended.
 func (s *Server) converse(c *conn) string {
 	for {
-		body, err := protocol.ReadMessage(c.raw, protocol.MaxMessageSize)
+		limit := protocol.MaxMessageSize
+		if c.address != "" {
+			deadline := time.Now().Add(s.idleTimeout)
+			if !c.signedIn {
+				deadline = c.opened.Add(s.signInTimeout)
+				limit = protocol.MaxUnauthenticatedMessageSize
+			}
+			_ = c.raw.SetReadDeadline(deadline)
+		}
+		body, err := protocol.ReadMessage(c.raw, limit)
 		switch {
 		case errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed):
 			return "closed"
+		case errors.Is(err, os.ErrDeadlineExceeded):
+			return "timedOut"
 		case errors.Is(err, protocol.ErrEmptyMessage), errors.Is(err, protocol.ErrMessageTooLarge):
 			return "badLength"
 		case err != nil:
@@ -211,6 +256,14 @@ func (s *Server) converse(c *conn) string {
 			continue
 		}
 		c.requests++
+		if !c.signedIn && m.Method != "hello" {
+			// The gate: before signing in, only the methods spec §4 lists are routed, and the rest
+			// are refused with nothing read beyond the envelope.
+			if message, ok := protocol.LookUp(m.Method); !ok || !message.BeforeSignIn {
+				c.fail(m.ID, protocol.CodeUnauthenticated, "Sign in first.", nil)
+				continue
+			}
+		}
 		if !s.answer(c, m) {
 			return "unsupportedVersion"
 		}
@@ -243,7 +296,7 @@ func (s *Server) answer(c *conn, m request) bool {
 	case "line/login/cancel":
 		s.cancelLogin(c, m)
 	default:
-		if s.answerAttachments(c, m) || s.answerSessions(c, m) {
+		if s.answerNetwork(c, m) || s.answerAttachments(c, m) || s.answerSessions(c, m) {
 			return true
 		}
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)
@@ -273,13 +326,16 @@ func (s *Server) hello(c *conn, m request) bool {
 	c.saidHello = true
 	c.interactive = params.Interactive
 	c.name = strings.TrimSpace(params.Client.Name + " on " + params.Client.Platform)
-	defer c.ready.Store(true)
-	c.reply(m.ID, map[string]any{
-		"protocolVersion": protocolVersion,
-		"features":        []string{},
-		"signedIn":        true,
-		"runner":          map[string]string{"name": s.runner.Name, "version": s.runner.Version},
-	})
+	answer := map[string]any{"protocolVersion": protocolVersion, "features": []string{}, "signedIn": false}
+	// On the Unix socket, being the runner's own user is the check. Over TLS, a connection learns
+	// nothing about the runner and gets no notifications until it signs in.
+	if c.address == "" {
+		c.signedIn = true
+		answer["signedIn"] = true
+		answer["runner"] = s.describe()
+		defer c.ready.Store(true)
+	}
+	c.reply(m.ID, answer)
 	return true
 }
 
@@ -290,9 +346,12 @@ type request struct {
 }
 
 type conn struct {
-	raw *net.UnixConn
+	raw net.Conn
 	// ctx is cancelled once the connection has closed.
 	ctx context.Context
+	// address is a TLS connection's remote address, and empty on the Unix socket.
+	address string
+	opened  time.Time
 	// inFlight counts the requests being answered on goroutines of their own.
 	inFlight sync.WaitGroup
 
@@ -303,6 +362,16 @@ type conn struct {
 	// Only the connection's own goroutine reads these.
 	saidHello bool
 	requests  int
+	signedIn  bool
+	// unauthenticatedHost is the host a TLS connection counts against until it signs in.
+	unauthenticatedHost string
+	// challenges are the sign-in and presence challenges this connection asked for.
+	challenges authentication.Challenges
+
+	// authMu guards the device a TLS connection signed in as, which revoking reads.
+	authMu sync.Mutex
+	device store.Device
+	expiry *time.Timer
 
 	// ready is set once hello is answered, so notifications from other goroutines come after it.
 	ready atomic.Bool
@@ -328,8 +397,13 @@ func (c *conn) Notify(method string, params any) {
 	c.notify(method, params)
 }
 
-// Interactive is whether a person can answer at this connection, as its hello said.
-func (c *conn) Interactive() bool { return c.interactive }
+// Interactive is whether a person can answer at this connection, as its hello said. A runner
+// acting as a device never is, whatever it says (spec §5).
+func (c *conn) Interactive() bool {
+	c.authMu.Lock()
+	defer c.authMu.Unlock()
+	return c.interactive && c.device.Kind != "runner"
+}
 
 // Name names the connection's client to other devices.
 func (c *conn) Name() string { return c.name }
