@@ -24,7 +24,7 @@ Check off a slice here when its "done when" is true.
 - [x] [B4. The CLI](09-B4-TheCLI.md): Engine, 1 session
 - [x] [B5. Search](10-B5-Search.md): Engine, 1 session
 - [x] [B6. Attachments](11-B6-Attachments.md): Engine, 1 session
-- [ ] [B7. The runner on Linux](12-B7-TheRunnerOnLinux.md): Engine, 1 session
+- [x] [B7. The runner on Linux](12-B7-TheRunnerOnLinux.md): Engine, 1 session
 
 ### Phase C: Reaching runners over the network
 

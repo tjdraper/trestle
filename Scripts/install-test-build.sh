@@ -8,14 +8,15 @@
 # behave correctly in an installed, signed build, which this isn't: macOS attributes a permission
 # to whatever launched the app, so a build run from Terminal or Xcode borrows their access.
 #
-# With --runner, builds the trestle binary for the Mac, puts the Claude line and its adapter in
-# lines/claude next to it, and installs it as a LaunchAgent that runs the runner at login,
-# replacing the one installed last time. Privacy prompts for it name the Debug app, whose bundle
-# ID comes from Signing.local.xcconfig.
+# With --runner, builds the trestle binary, puts the Claude line and its adapter in lines/claude
+# next to it, and installs it to run the runner at login, replacing the one installed last time.
+# On the Mac that's a LaunchAgent, and privacy prompts for it name the Debug app, whose bundle ID
+# comes from Signing.local.xcconfig. On Linux it's a systemd user unit with lingering, running the
+# static binary Scripts/build-runner-linux.sh builds.
 #
 # Usage:
 #   Scripts/install-test-build.sh --mac       the Mac, as Xcode's Run builds it
-#   Scripts/install-test-build.sh --runner    the runner, at login on this Mac
+#   Scripts/install-test-build.sh --runner    the runner, at login on this computer
 
 set -euo pipefail
 
@@ -131,6 +132,30 @@ install_runner() {
     echo "  log show --info --last 5m --predicate 'subsystem == \"trestle.runner\"'"
 }
 
+# Installs the static build for this computer's architecture and runs it at login. Each file is
+# copied beside its old copy and renamed over it, since Linux refuses to write over a running binary.
+install_runner_linux() {
+    local dest="$HOME/.local/share/trestle-dev"
+    local built
+    built="$REPO_ROOT/build/runner-linux/$(uname -m)"
+
+    step "Building the runner"
+    "$REPO_ROOT/Scripts/build-runner-linux.sh"
+
+    step "Installing the runner"
+    mkdir -p "$dest/lines/claude"
+    local file
+    for file in trestle lines/claude/claude-agent-acp lines/claude/manifest.json; do
+        cp "$built/$file" "$dest/$file.new"
+        mv -f "$dest/$file.new" "$dest/$file"
+    done
+    "$dest/trestle" runner install
+
+    echo
+    echo "Installed the runner at login. Read its log with:"
+    echo "  journalctl --user -u trestle-runner --since -5m"
+}
+
 [[ $# -gt 0 ]] || usage 0
 
 mac=""
@@ -143,6 +168,12 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+if [[ "$(uname -s)" == Linux ]]; then
+    [[ -z "$mac" ]] || fail "--mac builds on a Mac only"
+    install_runner_linux
+    exit 0
+fi
 
 [[ -f "$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig" ]] \
     || fail "copy Apple/Configuration/Signing.template.xcconfig to Apple/Configuration/Signing.local.xcconfig and fill it in"

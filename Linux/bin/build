@@ -5,7 +5,7 @@
 set -eu
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
-IMAGE=trestle-ubuntu-22.04:qt-6.12.1
+IMAGE=trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5
 
 if [ "${1:-}" = "--ubuntu" ]; then
     shift

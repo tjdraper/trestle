@@ -199,7 +199,7 @@ Most of what the runner does happens while nobody is looking, so it records what
 - `log show` and `log stream` leave out info-level entries unless given `--info`, which looks exactly like an app that logged nothing.
 - The runner logs to standard error, and also to the unified log on the Mac, under the subsystem `trestle.runner`. Its lines are all marked public, so what it logs has to follow the rules above. Read them with `log show --info --last 1h --predicate 'subsystem == "trestle.runner"'`, or `log stream` with the same arguments.
 - On Linux, systemd passes the runner's standard error to the journal, each line with its level as a priority. Read it with `journalctl --user -u trestle-runner`.
-- `trestle runner install` runs the runner at login for development: a LaunchAgent labelled `trestle.runner` on the Mac, and a `systemd --user` unit with lingering on Linux. On the Mac, install it with `Scripts/install-test-build.sh --runner`, which passes the Debug app's bundle ID so privacy prompts name the app. `trestle runner uninstall` removes it. E1 replaces the Mac's with the agent `Trestle.app` registers.
+- `trestle runner install` runs the runner at login for development: a LaunchAgent labelled `trestle.runner` on the Mac, and a `systemd --user` unit with lingering on Linux. Install it with `Scripts/install-test-build.sh --runner`. On the Mac, that passes the Debug app's bundle ID so privacy prompts name the app. On Linux, it installs the static build from `Scripts/build-runner-linux.sh`, made in the Ubuntu 22.04 container, to `~/.local/share/trestle-dev`. `trestle runner uninstall` removes it. E1 replaces the Mac's with the agent `Trestle.app` registers.
 
 ## Swift 6 Concurrency
 

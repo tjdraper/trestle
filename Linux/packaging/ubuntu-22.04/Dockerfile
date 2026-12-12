@@ -21,3 +21,10 @@ RUN pip3 install --no-cache-dir "cmake==4.1.*" "aqtinstall==3.3.*"
 # Qt Qml's asset downloader plugin needs Task Tree, which Qt ships as an add-on.
 RUN aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir /opt/qt --modules qttasktree
 ENV CMAKE_PREFIX_PATH=/opt/qt/$QT_VERSION/gcc_64
+
+# Go for the trestle binary, at Runner/go.mod's version, after Qt so changing it keeps Qt's layer.
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ADD --checksum=sha256:$GO_SHA256 https://go.dev/dl/go$GO_VERSION.linux-amd64.tar.gz /tmp/go.tar.gz
+RUN tar -xzf /tmp/go.tar.gz -C /usr/local && rm /tmp/go.tar.gz
+ENV PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local

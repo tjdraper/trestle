@@ -36,7 +36,12 @@ if [[ ! -f "$cache/$archive" ]]; then
     mv "$cache/$archive.part" "$cache/$archive"
 fi
 
-actual="$(shasum -a 256 "$cache/$archive" | cut -d ' ' -f 1)"
+# macOS has only shasum, and Arch has only sha256sum.
+if command -v sha256sum > /dev/null; then
+    actual="$(sha256sum "$cache/$archive" | cut -d ' ' -f 1)"
+else
+    actual="$(shasum -a 256 "$cache/$archive" | cut -d ' ' -f 1)"
+fi
 if [[ "$actual" != "$expected" ]]; then
     rm -f "$cache/$archive"
     echo "error: $archive's SHA-256 is $actual, not the pinned $expected" >&2
