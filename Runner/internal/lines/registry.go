@@ -24,7 +24,8 @@ var ErrNotFound = errors.New("lines: no such line")
 type Options struct {
 	Version string
 	Log     *slog.Logger
-	// Environment is the environment lines and their logins run in. It's asked once.
+	// Environment is the environment lines and their logins run in. It's asked once, and again
+	// after a failure.
 	Environment func(context.Context) ([]string, error)
 	// RestartDelay is how long the runner waits before restarting a line after its first quick
 	// crash, doubling with each one after.
@@ -42,8 +43,10 @@ type Registry struct {
 	restartDelay time.Duration
 	lines        []*Line
 
-	envMu       sync.Mutex
-	env         []string
+	envMu sync.Mutex
+	env   []string
+	// envFailedAt is when the login shell last couldn't be read, so env is only the runner's own.
+	envFailedAt time.Time
 	environFunc func(context.Context) ([]string, error)
 
 	// notifyMu orders what subscribers are told, and keeps List's callback from interleaving with
@@ -164,14 +167,21 @@ func (r *Registry) Close() {
 	r.wg.Wait()
 }
 
-// environment is the environment lines run in, asked for once.
+// envRetryAfter is how long a failed read of the login shell's environment is kept before asking
+// again. On the Mac, the shell can fail while it waits on a privacy prompt nobody has answered yet,
+// and asking on every check would hold each one up for the shell's whole timeout.
+const envRetryAfter = time.Minute
+
+// environment is the environment lines run in, asked for once, and again after a failure.
 func (r *Registry) environment(ctx context.Context) []string {
 	r.envMu.Lock()
 	defer r.envMu.Unlock()
-	if r.env == nil {
+	if r.env == nil || !r.envFailedAt.IsZero() && time.Since(r.envFailedAt) >= envRetryAfter {
 		env, err := r.environFunc(ctx)
+		r.envFailedAt = time.Time{}
 		if err != nil {
 			r.log.Warn("using the runner's own environment for lines, since the login shell's couldn't be read", "error", err)
+			r.envFailedAt = time.Now()
 		}
 		r.env = env
 	}

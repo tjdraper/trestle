@@ -141,15 +141,26 @@ func Run(ctx context.Context, cfg Config) error {
 	return err
 }
 
-// lineDirs are where the runner finds lines: those it ships with, in lines next to its binary,
-// then those the user adds, in lines in its data directory. A shipped line wins over an added
-// one with the same ID.
+// lineDirs are where the runner finds lines: those it ships with, in lines next to its binary or
+// in Trestle.app's resources, then those the user adds, in lines in its data directory. A shipped
+// line wins over an added one with the same ID.
 func lineDirs(dataDir string) []string {
 	dirs := []string{}
 	if exe, err := executable(); err == nil {
-		dirs = append(dirs, filepath.Join(filepath.Dir(exe), "lines"))
+		dirs = append(dirs, shippedLineDir(exe))
 	}
 	return append(dirs, filepath.Join(dataDir, "lines"))
+}
+
+// shippedLineDir is where the lines shipped with the binary at exe are. Inside Trestle.app, the
+// binary is in Contents/Helpers, which code signing keeps for code alone, so they're in
+// Contents/Resources.
+func shippedLineDir(exe string) string {
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) == "Helpers" && filepath.Base(filepath.Dir(dir)) == "Contents" {
+		return filepath.Join(filepath.Dir(dir), "Resources", "lines")
+	}
+	return filepath.Join(dir, "lines")
 }
 
 func describe(version string) socket.Runner {

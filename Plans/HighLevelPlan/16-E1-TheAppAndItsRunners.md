@@ -18,3 +18,16 @@ References like §4 point to [00-Info.md](00-Info.md).
 - **Settings:** each runner's listen addresses, lines, whether it may pair with other runners (C2), and attachments' space (B6).
 
 **Done when:** an installed build on Ivy registers the runner, connects to it, pairs with Clu's runner, and shows both with their lines' login state; and a session it starts on Ivy reads a project on `/Volumes/ivy-ext-02` and reaches a host on the LAN.
+
+**What E1 found:**
+
+- The Claude adapter needs `com.apple.security.cs.allow-jit` under the hardened runtime, and nothing else. Without it, it fails at startup with `SharedArrayBuffer is not defined`.
+- Signed inside `Trestle.app` and registered with `SMAppService.agent`, the runner's Login Items entry and every privacy prompt it causes, for folders, Removable Volumes, and iCloud Drive, name Trestle. Registering it needed no approval in Login Items on Ivy, only a notice.
+- `trestle` lives in `Contents/Helpers`, since in `Contents/MacOS` it would be the same file as the app's own `Trestle` on a volume that ignores case. Its lines live in `Contents/Resources/lines`.
+- The runner's Keychain identity key, made by B1's development binary, asked once for the login password from the new binary, and kept Ivy's key so paired devices stayed paired.
+- The login shell's PATH can fail to read while an iCloud Drive prompt waits, so the runner now reads it again a minute after a failure.
+
+**Follow-ups:**
+
+- The app reads a pairing code pasted or from a picture of a QR code. Scanning with the camera comes with the iPad and iPhone apps (F2, F3).
+- Sessions are started from the CLI for now. The app starts them from E2 on.

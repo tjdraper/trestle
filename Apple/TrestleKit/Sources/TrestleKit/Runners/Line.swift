@@ -1,0 +1,107 @@
+import Foundation
+
+/// One of a runner's lines, from `lines/list` and `line/changed` (spec §6).
+public struct Line: Codable, Sendable, Equatable, Identifiable {
+    public struct Icon: Codable, Sendable, Equatable {
+        public let mimeType: String
+        /// The image's bytes, in base64.
+        public let data: String
+    }
+
+    public struct Harness: Codable, Sendable, Equatable {
+        public let version: String?
+        public let minimum: String?
+    }
+
+    public struct Login: Codable, Sendable, Equatable {
+        /// ACP's own value, read through `status`, since a line may send one this client doesn't know.
+        public let state: String
+        /// For display only, and never logged.
+        public let accounts: [LoginAccount]?
+
+        public var status: LoginStatus {
+            switch state {
+            case "authenticated": .authenticated
+            case "unauthenticated": .unauthenticated
+            case "not_required": .notRequired
+            default: .unknown
+            }
+        }
+    }
+
+    public enum State: Sendable, Equatable {
+        case starting, running, restarting, crashed, harnessMissing, harnessTooOld, unknown
+    }
+
+    public let lineId: String
+    public let name: String
+    public let icon: Icon?
+    /// The runner's own value, read through `status`.
+    public let state: String
+    public let harness: Harness?
+    public let capabilities: JSONValue?
+    public let login: Login?
+
+    public var id: String { lineId }
+
+    public var status: State {
+        switch state {
+        case "starting": .starting
+        case "running": .running
+        case "restarting": .restarting
+        case "crashed": .crashed
+        case "harnessMissing": .harnessMissing
+        case "harnessTooOld": .harnessTooOld
+        default: .unknown
+        }
+    }
+}
+
+public struct LoginAccount: Codable, Sendable, Equatable {
+    public let label: String
+    public let active: Bool?
+}
+
+public enum LoginStatus: Sendable, Equatable {
+    case authenticated, unauthenticated, notRequired, unknown
+}
+
+/// What a line's login command asks, from `line/login/prompt` (spec §6).
+public struct LoginPrompt: Codable, Sendable, Equatable {
+    public let loginId: String
+    public let text: String
+    /// A link to offer to open in the browser, when the command printed one.
+    public let url: String?
+    public let expectsInput: Bool?
+}
+
+/// How a line's login ended, from `line/login/finished`.
+public struct LoginFinished: Codable, Sendable, Equatable {
+    public let loginId: String
+    /// `succeeded`, `failed`, or `cancelled`.
+    public let outcome: String
+    public let error: ProtocolError?
+}
+
+extension RunnerConnection {
+    public func lines() async throws -> [Line] {
+        struct Answer: Decodable { let lines: [Line] }
+        return try await call("lines/list", as: Answer.self).lines
+    }
+
+    /// Starts the line's login command on the runner. Its prompts and how it ends come as
+    /// notifications to this connection.
+    public func startLogin(lineId: String) async throws -> String {
+        struct Answer: Decodable { let loginId: String }
+        return try await call("line/login/start", ["lineId": lineId], as: Answer.self).loginId
+    }
+
+    /// Passes one line a person typed, such as a code, to the login command.
+    public func sendLoginInput(loginId: String, text: String) async throws {
+        try await call("line/login/input", ["loginId": loginId, "text": text])
+    }
+
+    public func cancelLogin(loginId: String) async throws {
+        try await call("line/login/cancel", ["loginId": loginId])
+    }
+}

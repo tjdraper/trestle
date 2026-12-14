@@ -15,15 +15,9 @@ import (
 
 const systemdUnit = "trestle-runner.service"
 
-// InstallOptions are what installing the runner needs beyond the binary itself.
-type InstallOptions struct {
-	// AssociatedBundleID is used only on the Mac.
-	AssociatedBundleID string
-}
-
 // Install writes a systemd user unit for the running binary, enables and starts it, and turns on
 // lingering so it starts at boot without anyone logging in.
-func Install(ctx context.Context, _ InstallOptions) error {
+func Install(ctx context.Context) error {
 	program, err := executable()
 	if err != nil {
 		return err

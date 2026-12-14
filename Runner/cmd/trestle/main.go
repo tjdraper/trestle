@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -26,9 +25,8 @@ const usage = `usage:
   trestle                     print the version
   trestle <command>           use the runner (trestle help lists the commands)
   trestle runner              run the runner in the foreground
-  trestle runner install [--associated-bundle-id <id>]
-                              run the runner at login, for development
-  trestle runner uninstall    stop running the runner at login
+  trestle runner install      run the runner at login, on Linux
+  trestle runner uninstall    stop running the runner at login, on Linux
 `
 
 func main() {
@@ -66,15 +64,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 		return service.Run(ctx, service.Config{DataDir: dataDir, Version: version, Log: service.NewLogger()})
-	case args[1] == "install":
-		flags := flag.NewFlagSet("trestle runner install", flag.ContinueOnError)
-		flags.SetOutput(io.Discard)
-		var opts service.InstallOptions
-		flags.StringVar(&opts.AssociatedBundleID, "associated-bundle-id", "", "")
-		if err := flags.Parse(args[2:]); err != nil || flags.NArg() > 0 {
-			return errUsage
-		}
-		return service.Install(ctx, opts)
+	case args[1] == "install" && len(args) == 2:
+		return service.Install(ctx)
 	case args[1] == "uninstall" && len(args) == 2:
 		return service.Uninstall(ctx)
 	default:

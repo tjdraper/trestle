@@ -1,0 +1,146 @@
+import Foundation
+import Network
+import Synchronization
+
+/// Carries whole messages to and from a runner. `NetworkTransport` is the real one, and tests play
+/// fixtures through their own.
+public protocol MessageTransport: Sendable {
+    /// Each message the runner sends, in order, ending when the connection closes.
+    var messages: AsyncThrowingStream<Data, any Error> { get }
+    func send(_ message: Data) async throws
+    func close()
+}
+
+/// A connection to a runner's Unix socket, or over TLS to one of its addresses.
+public final class NetworkTransport: MessageTransport {
+    public let messages: AsyncThrowingStream<Data, any Error>
+    private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+    private let connection: NWConnection
+    private let reader = Mutex(Frame.Reader())
+
+    private init(connection: NWConnection) {
+        self.connection = connection
+        (messages, continuation) = AsyncThrowingStream.makeStream()
+    }
+
+    /// Connects to the runner on this computer, through the socket in its data directory.
+    public static func local(socketPath: String) async throws -> NetworkTransport {
+        try await connect(to: .unix(path: socketPath), using: .tcp)
+    }
+
+    /// Connects over TLS 1.3 to whichever of a runner's addresses answers first with the pinned key.
+    /// Every address is tried at once, since a LAN address answers only on its LAN and a Tailscale
+    /// address only while Tailscale is up.
+    public static func network(addresses: [String], pin: Data) async throws -> NetworkTransport {
+        let endpoints = addresses.compactMap(Self.endpoint)
+        guard !endpoints.isEmpty else { throw ConnectionError.unreachable }
+        let wrongKey = Mutex(false)
+        let parameters = NWParameters(tls: PinnedKey.tlsOptions(pin: pin) { wrongKey.withLock { $0 = true } })
+
+        let winner = await withTaskGroup(of: NetworkTransport?.self) { group in
+            for endpoint in endpoints {
+                group.addTask { try? await connect(to: endpoint, using: parameters) }
+            }
+            var winner: NetworkTransport?
+            for await transport in group {
+                guard let transport else { continue }
+                if winner == nil {
+                    winner = transport
+                    group.cancelAll()
+                } else {
+                    transport.close()
+                }
+            }
+            return winner
+        }
+        if let winner { return winner }
+        throw wrongKey.withLock { $0 } ? ConnectionError.wrongKey : ConnectionError.unreachable
+    }
+
+    private static func connect(to endpoint: NWEndpoint, using parameters: NWParameters) async throws -> NetworkTransport {
+        let transport = NetworkTransport(connection: NWConnection(to: endpoint, using: parameters))
+        let waiting = Mutex<CheckedContinuation<Void, any Error>?>(nil)
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { ready in
+                waiting.withLock { $0 = ready }
+                transport.connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        waiting.withLock { $0.take() }?.resume()
+                    // A connection waits, retrying, while its path is down, as when a Tailscale
+                    // address is offline. Racing the other addresses decides it instead.
+                    case .waiting, .failed:
+                        transport.connection.cancel()
+                    case .cancelled:
+                        waiting.withLock { $0.take() }?.resume(throwing: ConnectionError.unreachable)
+                        transport.finish()
+                    default:
+                        break
+                    }
+                }
+                transport.connection.start(queue: DispatchQueue(label: "trestle.connection"))
+            }
+        } onCancel: {
+            transport.connection.cancel()
+        }
+        transport.receive()
+        return transport
+    }
+
+    public func send(_ message: Data) async throws {
+        let framed = try Frame.encode(message)
+        try await withCheckedThrowingContinuation { (sent: CheckedContinuation<Void, any Error>) in
+            connection.send(content: framed, completion: .contentProcessed { error in
+                sent.resume(with: error == nil ? .success(()) : .failure(ConnectionError.closed))
+            })
+        }
+    }
+
+    public func close() {
+        connection.cancel()
+        finish()
+    }
+
+    private func finish(throwing error: (any Error)? = nil) {
+        continuation.finish(throwing: error)
+    }
+
+    private func receive() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [self] data, _, isComplete, error in
+            if let data, !data.isEmpty {
+                do {
+                    let bodies = try reader.withLock { try $0.append(data) }
+                    for body in bodies { continuation.yield(body) }
+                } catch {
+                    // A message too large or empty means the other side isn't speaking the protocol.
+                    connection.cancel()
+                    finish(throwing: ConnectionError.malformed)
+                    return
+                }
+            }
+            if isComplete || error != nil {
+                connection.cancel()
+                finish()
+                return
+            }
+            receive()
+        }
+    }
+
+    /// An address as a runner gives it, `host:port`, with an IPv6 host in brackets.
+    static func endpoint(_ address: String) -> NWEndpoint? {
+        let host: Substring
+        let port: Substring
+        if address.hasPrefix("["), let close = address.firstIndex(of: "]") {
+            host = address[address.index(after: address.startIndex)..<close]
+            guard address[close...].hasPrefix("]:") else { return nil }
+            port = address[address.index(close, offsetBy: 2)...]
+        } else {
+            guard let colon = address.lastIndex(of: ":") else { return nil }
+            host = address[..<colon]
+            port = address[address.index(after: colon)...]
+        }
+        guard !host.isEmpty, let number = UInt16(port), let port = NWEndpoint.Port(rawValue: number) else { return nil }
+        return .hostPort(host: NWEndpoint.Host(String(host)), port: port)
+    }
+}

@@ -41,7 +41,7 @@ func bashCompletion() string {
 	}
 	b.WriteString("\t\tCOMPREPLY=($(compgen -W \"" + strings.Join(names, " ") + "\" -- \"$cur\"))\n\t\treturn\n\tfi\n")
 	b.WriteString("\tcase ${COMP_WORDS[1]} in\n")
-	b.WriteString("\t\trunner) COMPREPLY=($(compgen -W \"install uninstall --associated-bundle-id\" -- \"$cur\")) ;;\n")
+	b.WriteString("\t\trunner) COMPREPLY=($(compgen -W \"install uninstall\" -- \"$cur\")) ;;\n")
 	for _, cmd := range commandList() {
 		if words := completionWords(cmd); len(words) > 0 {
 			b.WriteString("\t\t" + cmd.name + ") COMPREPLY=($(compgen -W \"" + strings.Join(words, " ") + "\" -- \"$cur\")) ;;\n")

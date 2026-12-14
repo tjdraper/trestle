@@ -211,3 +211,37 @@ func TestAuthRequiredMarksTheLineLoggedOut(t *testing.T) {
 		t.Errorf("login %q, want unauthenticated", got)
 	}
 }
+
+func TestLoginShellEnvironmentIsAskedAgainAfterAFailure(t *testing.T) {
+	// Arrange
+	calls := 0
+	r := NewRegistry(context.Background(), nil, Options{
+		Log: slog.New(slog.DiscardHandler),
+		Environment: func(context.Context) ([]string, error) {
+			calls++
+			if calls == 1 {
+				return []string{"PATH=/usr/bin"}, errors.New("the login shell failed")
+			}
+			return []string{"PATH=/opt/homebrew/bin"}, nil
+		},
+	})
+	t.Cleanup(r.Close)
+
+	// Act
+	failed := r.environment(context.Background())
+	soon := r.environment(context.Background())
+	r.envFailedAt = time.Now().Add(-envRetryAfter)
+	later := r.environment(context.Background())
+	kept := r.environment(context.Background())
+
+	// Assert
+	if failed[0] != "PATH=/usr/bin" || soon[0] != "PATH=/usr/bin" {
+		t.Errorf("before the retry, got %q and %q, want the runner's own PATH", failed, soon)
+	}
+	if later[0] != "PATH=/opt/homebrew/bin" || kept[0] != "PATH=/opt/homebrew/bin" {
+		t.Errorf("after the retry, got %q and %q, want the login shell's PATH", later, kept)
+	}
+	if calls != 2 {
+		t.Errorf("the login shell was asked %d times, want 2: once, and once after the failure aged", calls)
+	}
+}

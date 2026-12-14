@@ -2,10 +2,13 @@ import SwiftUI
 
 @main
 struct TrestleApp: App {
+    @State private var runners = RunnersStore()
+
     var body: some Scene {
         WindowGroup {
-            Color.clear
-                .frame(minWidth: 480, minHeight: 320)
+            RunnersWindow()
+                .environment(runners)
+                .task { runners.start() }
         }
     }
 }

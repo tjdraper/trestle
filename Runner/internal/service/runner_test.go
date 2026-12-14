@@ -120,3 +120,19 @@ func TestRunnerStartsAfterOneThatStoppedAndLeftItsSocket(t *testing.T) {
 		t.Errorf("the socket is still there after stopping: %v", err)
 	}
 }
+
+func TestShippedLinesAreInTheAppsResourcesInsideAnAppBundle(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/Applications/Trestle.app/Contents/Helpers/trestle": "/Applications/Trestle.app/Contents/Resources/lines",
+		"/home/example/.local/share/trestle-dev/trestle":     "/home/example/.local/share/trestle-dev/lines",
+		"/opt/MacOS/trestle": "/opt/MacOS/lines",
+	} {
+		// Act
+		got := shippedLineDir(exe)
+
+		// Assert
+		if got != want {
+			t.Errorf("shippedLineDir(%q) = %q, want %q", exe, got, want)
+		}
+	}
+}

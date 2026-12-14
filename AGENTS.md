@@ -175,13 +175,13 @@ A clean build is not evidence that anything works. Launching the app and looking
 
 ## Using Ivy
 
-Ivy (`scutil --get LocalHostName` prints `Ivy`) is a Mac that runs agents unattended, so nobody is working at it. There, build, launch, quit, and drive the Debug app with `Scripts/install-test-build.sh --mac` without asking. Several sessions share Ivy's screen, so take the screen lease described in `~/.claude/rules/host/screen-lease.md` before launching or driving an app or taking a screenshot. Ivy has no monitor and its display sleeps, so wake it with `caffeinate -u -t 2` just before a screenshot.
+Ivy (`scutil --get LocalHostName` prints `Ivy`) is a Mac that runs agents unattended, so nobody is working at it. There, build, launch, quit, and drive the Debug app with `Scripts/install-test-build.sh --mac`, and the installed build with `--mac-installed`, without asking. Several sessions share Ivy's screen, so take the screen lease described in `~/.claude/rules/host/screen-lease.md` before launching or driving an app or taking a screenshot. Ivy has no monitor and its display sleeps, so wake it with `caffeinate -u -t 2` just before a screenshot.
 
 On any other Mac, the user is usually working at it while you work. Don't drive it without asking first: no scripted keystrokes or clicks, no bringing apps to the front or quitting them, and no installing a test build over a running copy. Do everything else first, then ask. When the user has said they've left the computer to you, go ahead without asking.
 
 On every Mac, Ivy included, never stop, replace, register, or unregister an installed Trestle runner without asking. It may be running real sessions.
 
-The runner on Ivy needs Full Disk Access. Without it, the login shell it reads its PATH from hangs on a privacy prompt nobody can see, since the user's shell config lives in iCloud Drive. The runner then can't find `claude` and reports the harness missing. `Scripts/install-test-build.sh --runner` signs `trestle` with the Apple Development identity and a stable identifier, so the grant survives reinstalls. If `trestle status` reports the Claude line's harness missing on Ivy, check that `~/Library/Developer/Trestle/trestle` still has Full Disk Access before anything else, and ask the user to grant it in System Settings if it doesn't.
+On the Mac, the runner is the `trestle` inside `/Applications/Trestle.app`, which the app registers with `SMAppService`, and its privacy prompts name Trestle.app. The login shell it reads its PATH from waits on a prompt for iCloud Drive, since the user's shell config lives there. Until someone approves it, the read times out and the runner reports the harness missing, then tries again a minute later. If `trestle status` reports the Claude line's harness missing on Ivy, check System Settings for Trestle's access to iCloud Drive and Files and Folders before anything else, and ask the user to grant it.
 
 ## Tests
 
@@ -201,7 +201,8 @@ Most of what the runner does happens while nobody is looking, so it records what
 - `log show` and `log stream` leave out info-level entries unless given `--info`, which looks exactly like an app that logged nothing.
 - The runner logs to standard error, and also to the unified log on the Mac, under the subsystem `trestle.runner`. Its lines are all marked public, so what it logs has to follow the rules above. Read them with `log show --info --last 1h --predicate 'subsystem == "trestle.runner"'`, or `log stream` with the same arguments.
 - On Linux, systemd passes the runner's standard error to the journal, each line with its level as a priority. Read it with `journalctl --user -u trestle-runner`.
-- `trestle runner install` runs the runner at login for development: a LaunchAgent labelled `trestle.runner` on the Mac, and a `systemd --user` unit with lingering on Linux. Install it with `Scripts/install-test-build.sh --runner`. On the Mac, that passes the Debug app's bundle ID so privacy prompts name the app. On Linux, it installs the static build from `Scripts/build-runner-linux.sh`, made in the Ubuntu 22.04 container, to `~/.local/share/trestle-dev`. `trestle runner uninstall` removes it. E1 replaces the Mac's with the agent `Trestle.app` registers.
+- On the Mac, `Trestle.app` carries the runner and registers it as a LaunchAgent with `SMAppService`, labelled `<bundle ID>.runner`. `Scripts/bundle-runner.sh`, a build phase, builds and signs it into the app. `Scripts/install-test-build.sh --mac-installed` installs a Developer ID build and restarts the runner it carries.
+- On Linux, `trestle runner install` runs the runner at login as a `systemd --user` unit with lingering. Install it with `Scripts/install-test-build.sh --runner`, which installs the static build from `Scripts/build-runner-linux.sh`, made in the Ubuntu 22.04 container, to `~/.local/share/trestle-dev`. `trestle runner uninstall` removes it.
 
 ## Swift 6 Concurrency
 

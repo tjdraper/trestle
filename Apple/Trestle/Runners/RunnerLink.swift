@@ -1,0 +1,192 @@
+import Foundation
+import Observation
+import os
+import TrestleKit
+
+/// The app's connection to one runner: it keeps the connection open, reconnecting when the runner
+/// comes back, and holds what the runner last said about itself.
+@MainActor
+@Observable
+final class RunnerLink: Identifiable {
+    enum Kind {
+        /// The runner on this Mac, through its Unix socket, with no pairing.
+        case local
+        case paired(DeviceCredential)
+    }
+
+    enum Status: Equatable {
+        case connecting
+        case connected
+        /// Not answering, and tried again after a while.
+        case unreachable
+        /// The runner won't take this device back, such as after revoking it. Not tried again.
+        case refused(String)
+    }
+
+    let kind: Kind
+    private(set) var name: String
+    private(set) var status = Status.connecting
+    private(set) var version: String?
+    private(set) var lines: [Line] = []
+    private(set) var settings: RunnerSettings?
+    private(set) var devices: [Device] = []
+    private(set) var connection: RunnerConnection?
+    /// The login this device started for one of the runner's lines, while it runs.
+    private(set) var login: LineLogin?
+    /// The device that paired through a window this device opened, most recent first.
+    private(set) var pairedDevice: (pairingId: String, device: Device)?
+
+    nonisolated let id: String
+    private var task: Task<Void, Never>?
+    private static let logger = Logger(subsystem: AppLog.subsystem, category: "Runners")
+
+    init(local name: String) {
+        kind = .local
+        self.name = name
+        id = "local"
+    }
+
+    init(paired credential: DeviceCredential) {
+        kind = .paired(credential)
+        name = credential.runner.name
+        id = credential.id.base64EncodedString()
+    }
+
+    var isLocal: Bool { if case .local = kind { true } else { false } }
+
+    /// Starts connecting, and keeps reconnecting until `stop`.
+    func start(adopting connection: RunnerConnection? = nil) {
+        task?.cancel()
+        task = Task { await keepConnected(adopting: connection) }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        Task { await connection?.close() }
+    }
+
+    /// Connects again now, such as after the runner was registered or a person asked.
+    func reconnect() {
+        stop()
+        status = .connecting
+        start()
+    }
+
+    private func keepConnected(adopting adopted: RunnerConnection?) async {
+        var delay = Duration.seconds(1)
+        var next = adopted
+        while !Task.isCancelled {
+            status = .connecting
+            do {
+                let connection = if let next { next } else { try await connect() }
+                next = nil
+                delay = .seconds(1)
+                try await follow(connection)
+                if let reason = await connection.closingReason, !reason.allowsReconnecting {
+                    status = .refused(
+                        reason == .revoked ? "This runner revoked this device." : "This runner no longer lets runners connect."
+                    )
+                    Self.logger.info("Runner refused this device: \(String(describing: reason), privacy: .public)")
+                    return
+                }
+            } catch let error as ProtocolError where error.code == ProtocolError.signInFailed {
+                status = .refused("This runner doesn't know this device anymore. Pair with it again.")
+                return
+            } catch ConnectionError.wrongKey {
+                status = .refused("This runner's key changed, so it isn't the runner you paired with. Pair with it again.")
+                Self.logger.error("Refused a runner whose key changed")
+                return
+            } catch {
+                Self.logger.info("Couldn't reach a runner: \(String(describing: type(of: error)), privacy: .public)")
+            }
+            connection = nil
+            guard !Task.isCancelled else { return }
+            status = .unreachable
+            try? await Task.sleep(for: delay)
+            delay = min(delay * 2, .seconds(30))
+        }
+    }
+
+    private func connect() async throws -> RunnerConnection {
+        switch kind {
+        case .local:
+            #if os(macOS)
+            let transport = try await NetworkTransport.local(socketPath: LocalRunnerPaths.socket)
+            return try await RunnerConnection.open(transport, hello: ThisDevice.hello)
+            #else
+            throw ConnectionError.unreachable
+            #endif
+        case .paired(let credential):
+            return try await RunnerConnection.connect(to: credential.runner, key: try credential.signingKey, hello: ThisDevice.hello)
+        }
+    }
+
+    /// Loads what the app shows, then applies the runner's notifications until the connection ends.
+    private func follow(_ connection: RunnerConnection) async throws {
+        self.connection = connection
+        if let runner = await connection.runner {
+            name = runner.name
+            version = runner.version
+        }
+        lines = try await connection.lines()
+        settings = try await connection.settings()
+        devices = try await connection.devices()
+        status = .connected
+        Self.logger.info("Connected to a runner")
+
+        for await notification in connection.notifications {
+            switch notification {
+            case .lineChanged(let line):
+                if let index = lines.firstIndex(where: { $0.lineId == line.lineId }) { lines[index] = line } else { lines.append(line) }
+            case .settingsChanged(let changed):
+                settings = changed
+            case .loginPrompt(let prompt):
+                login?.receive(prompt)
+            case .loginFinished(let finished):
+                login?.finish(finished)
+            case let .pairingCompleted(pairingId, device):
+                pairedDevice = (pairingId, device)
+                devices = (try? await connection.devices()) ?? devices
+            case .closing, .other:
+                break
+            }
+        }
+        self.connection = nil
+    }
+
+    func refreshDevices() async throws {
+        guard let connection else { throw ConnectionError.closed }
+        devices = try await connection.devices()
+    }
+
+    func revoke(_ device: Device) async throws {
+        guard let connection else { throw ConnectionError.closed }
+        try await connection.revokeDevice(device.deviceId)
+        devices.removeAll { $0.deviceId == device.deviceId }
+    }
+
+    func update(_ changed: RunnerSettings) async throws {
+        guard let connection, let settings else { throw ConnectionError.closed }
+        self.settings = try await connection.updateSettings(changed, from: settings)
+    }
+
+    func startLogin(_ line: Line) async throws {
+        guard let connection else { throw ConnectionError.closed }
+        let login = LineLogin(lineName: line.name, runnerName: name)
+        self.login = login
+        login.loginId = try await connection.startLogin(lineId: line.lineId)
+    }
+
+    func sendLoginInput(_ text: String) async throws {
+        guard let connection, let loginId = login?.loginId else { throw ConnectionError.closed }
+        try await connection.sendLoginInput(loginId: loginId, text: text)
+    }
+
+    func endLogin() {
+        if let connection, let loginId = login?.loginId, login?.outcome == nil {
+            Task { try? await connection.cancelLogin(loginId: loginId) }
+        }
+        login = nil
+    }
+}

@@ -37,7 +37,7 @@ Check off a slice here when its "done when" is true.
 
 ### Phase E: The Mac app
 
-- [ ] [E1. The app and its runners](16-E1-TheAppAndItsRunners.md): Mixed, 1–2 sessions, installed build
+- [x] [E1. The app and its runners](16-E1-TheAppAndItsRunners.md): Mixed, 1–2 sessions, installed build
 - [ ] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
 - [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [ ] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
@@ -146,7 +146,7 @@ Phase G can start once E5 is done, in parallel with Phase F.
 - **ACP's content is the fixed set of elements the apps draw:** user, agent, and thinking messages, tool calls with their diffs and terminal output, plans, modes and other session options, slash commands, usage, permission requests, and forms. A line can add its own data in ACP's `_meta` fields. The apps draw what they know and show anything else with a plain fallback, rendered as Markdown, so a new line never breaks an older app. Lines shipping renderers for their own elements are later work (§16).
 - **A line's manifest** gives its name, its icon, the command that starts it with arguments and environment, the minimum version of the harness it needs, and its login command. Manifests for the shipped lines live in `Lines/`. Others are added in the runner's settings.
 - **One process per line per runner,** carrying all of that line's sessions, since ACP agents carry several sessions. A line that crashes is restarted, its sessions are loaded again, and the apps say what happened. A crash never takes the runner down.
-- **The Claude line** runs the standalone build of `@agentclientprotocol/claude-agent-acp`, which the ACP project maintains, at a version Trestle pins. Trestle ships only `claude-agent-acp` from that build, never the `claude` binary it also contains. It's bundled and signed at build time, never downloaded at runtime. It's a Bun binary, so the Mac build may need the JIT entitlements, which E1 checks in an installed build.
+- **The Claude line** runs the standalone build of `@agentclientprotocol/claude-agent-acp`, which the ACP project maintains, at a version Trestle pins. Trestle ships only `claude-agent-acp` from that build, never the `claude` binary it also contains. It's bundled and signed at build time, never downloaded at runtime. It's a Bun binary, signed with `com.apple.security.cs.allow-jit`, since under the hardened runtime without it JavaScriptCore leaves out `SharedArrayBuffer` and the adapter fails at startup (E1).
 - **The Claude line uses your installed `claude`** through `CLAUDE_CODE_EXECUTABLE`, which needs Claude Code 2.1.328 or later. The runner checks the version and says so when it's older. It loads your user, project, and local Claude settings: CLAUDE.md, skills, hooks, permissions, and MCP servers.
 - **Login belongs to the harness.** When a harness's login expires or is missing, the line answers with ACP's `auth_required` error or a login status update, and the apps say which runner and which harness need attention.
 - **Logging in from any device.** The runner runs the manifest's login command, `claude auth login` for Claude, in a pseudo-terminal. It passes the link and the code prompt to the app, and passes the code you paste back to the command. So you can log in to Claude on Ivy from your phone.

@@ -8,15 +8,19 @@
 # behave correctly in an installed, signed build, which this isn't: macOS attributes a permission
 # to whatever launched the app, so a build run from Terminal or Xcode borrows their access.
 #
-# With --runner, builds the trestle binary, puts the Claude line and its adapter in lines/claude
-# next to it, and installs it to run the runner at login, replacing the one installed last time.
-# On the Mac that's a LaunchAgent, and privacy prompts for it name the Debug app, whose bundle ID
-# comes from Signing.local.xcconfig. On Linux it's a systemd user unit with lingering, running the
-# static binary Scripts/build-runner-linux.sh builds.
+# With --mac-installed, builds a Developer ID copy, swaps it in for the copy in /Applications, restarts
+# the runner it carries if it's registered, and opens it. Permissions, entitlements, code signing,
+# and registering the runner only behave correctly in an installed, signed build. Not notarized: a
+# build made on this Mac carries no quarantine flag, so Gatekeeper never checks it.
+#
+# With --runner, on Linux, installs the static binary Scripts/build-runner-linux.sh builds, with the
+# Claude line and its adapter in lines/claude next to it, as a systemd user unit with lingering,
+# replacing the one installed last time. On the Mac, the app carries the runner and registers it.
 #
 # Usage:
 #   Scripts/install-test-build.sh --mac       the Mac, as Xcode's Run builds it
-#   Scripts/install-test-build.sh --runner    the runner, at login on this computer
+#   Scripts/install-test-build.sh --mac-installed   the Mac, signed and in /Applications
+#   Scripts/install-test-build.sh --runner    the runner, at login on this Linux computer
 
 set -euo pipefail
 
@@ -88,48 +92,76 @@ run_on_mac() {
     echo "Built and opened a Debug build of the working tree."
 }
 
-# Prints the value of $1 in Signing.local.xcconfig.
-signing_setting() {
-    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\\([^[:space:]]*\\).*/\\1/p" \
-        "$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig" | tail -n 1
-}
+install_on_mac() {
+    local work_dir="$REPO_ROOT/build/test-build"
+    local archive="$work_dir/$APP.xcarchive"
+    local export_dir="$work_dir/export"
+    local installed_app="/Applications/$APP.app"
+    local team prefix
+    team="$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' \
+        "$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig" | tail -n 1)"
+    prefix="$(sed -n 's/^[[:space:]]*BUNDLE_ID_PREFIX[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' \
+        "$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig" | tail -n 1)"
+    [[ -n "$team" && -n "$prefix" ]] || fail "set DEVELOPMENT_TEAM and BUNDLE_ID_PREFIX in Apple/Configuration/Signing.local.xcconfig"
 
-# Builds the runner and installs it as a LaunchAgent. The binary goes in the home folder, since
-# a process launchd starts can't open a file on a removable volume, its own binary included,
-# until someone approves a prompt for it, and the repository may be on one.
-install_runner() {
-    local binary="$HOME/Library/Developer/Trestle/trestle"
-    local prefix team
-    prefix="$(signing_setting BUNDLE_ID_PREFIX)"
-    team="$(signing_setting DEVELOPMENT_TEAM)"
-    [[ -n "$prefix" && -n "$team" ]] ||
-        fail "set DEVELOPMENT_TEAM and BUNDLE_ID_PREFIX in Apple/Configuration/Signing.local.xcconfig"
+    security find-identity -v -p codesigning | grep -q "Developer ID Application" \
+        || fail "no Developer ID Application certificate in the keychain"
+    command -v trash >/dev/null || fail "the 'trash' command is missing; it ships with macOS 14 and later"
 
-    step "Building the runner"
-    (cd "$REPO_ROOT/Runner" && go build -o "$binary" ./cmd/trestle)
-    # A privacy grant such as Full Disk Access matches an ad hoc signature by its exact hash, so it
-    # would be lost on every rebuild. Signed with a stable identity and identifier, it's kept.
-    # codesign refuses a name that matches more than one identity.
-    codesign --force --sign "Apple Development" --identifier "$prefix.trestle" "$binary"
-    local signed
-    signed="$(codesign -dv "$binary" 2>&1)"
-    grep -qx "TeamIdentifier=$team" <<<"$signed" ||
-        fail "the Apple Development identity in the keychain isn't for the team in Signing.local.xcconfig"
+    rm -rf "$work_dir"
+    mkdir -p "$work_dir"
 
-    step "Fetching the Claude adapter"
-    local arch
-    case "$(uname -m)" in
-        arm64) arch=arm64 ;;
-        *) arch=x64 ;;
-    esac
-    "$REPO_ROOT/Scripts/fetch-claude-adapter.sh" "darwin-$arch" "$(dirname "$binary")/lines/claude"
+    step "Archiving"
+    xcodebuild archive \
+        -project "$PROJECT" \
+        -scheme "$APP" \
+        -configuration Release \
+        -destination "generic/platform=macOS" \
+        -archivePath "$archive" \
+        -allowProvisioningUpdates \
+        -quiet
 
-    step "Installing the runner"
-    "$binary" runner install --associated-bundle-id "$prefix.Trestle.Debug"
+    step "Exporting a Developer ID build"
+    # Written here, since the team ID stays out of the repository.
+    cat > "$work_dir/ExportOptions.plist" <<EOF2
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>destination</key><string>export</string>
+    <key>method</key><string>developer-id</string>
+    <key>signingStyle</key><string>automatic</string>
+    <key>teamID</key><string>$team</string>
+</dict>
+</plist>
+EOF2
+    xcodebuild -exportArchive \
+        -archivePath "$archive" \
+        -exportOptionsPlist "$work_dir/ExportOptions.plist" \
+        -exportPath "$export_dir" \
+        -allowProvisioningUpdates \
+        -quiet
+    codesign --verify --deep --strict "$export_dir/$APP.app"
+
+    step "Quitting the installed copy"
+    quit_process "the installed copy" "$installed_app/Contents/MacOS/$APP"
+
+    step "Replacing $installed_app"
+    [[ -e "$installed_app" ]] && trash "$installed_app"
+    ditto "$export_dir/$APP.app" "$installed_app"
+
+    # launchd keeps running the runner it started from the old copy until it's restarted.
+    local runner="gui/$(id -u)/$prefix.Trestle.runner"
+    if launchctl print "$runner" >/dev/null 2>&1; then
+        step "Restarting the runner"
+        launchctl kickstart -k "$runner"
+    fi
+
+    step "Opening"
+    open "$installed_app"
 
     echo
-    echo "Installed the runner at login. Read its log with:"
-    echo "  log show --info --last 5m --predicate 'subsystem == \"trestle.runner\"'"
+    echo "Installed and opened a Developer ID build of the working tree."
 }
 
 # Installs the static build for this computer's architecture and runs it at login. Each file is
@@ -163,6 +195,7 @@ runner=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --mac) mac=debug ;;
+        --mac-installed) mac=installed ;;
         --runner) runner=yes ;;
         *) usage 2 ;;
     esac
@@ -180,7 +213,7 @@ fi
 
 case "$mac" in
     debug) run_on_mac ;;
+    installed) install_on_mac ;;
 esac
-if [[ -n "$runner" ]]; then
-    install_runner
-fi
+# On the Mac, Trestle.app registers the runner it carries with SMAppService.
+[[ -z "$runner" ]] || fail "on the Mac, the app runs the runner; build it with --mac"
