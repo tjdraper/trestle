@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src blob:">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Transcript (dev)</title>
+        <link rel="stylesheet" href="transcript.css">
+        <link rel="stylesheet" href="dev.css">
+        <script src="dev.js"></script>
+        <script src="transcript.js" defer></script>
+    </head>
+    <body>
+        <div id="dev-bar">
+            <select id="dev-sample"></select>
+            <select id="dev-scheme">
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+            </select>
+            <span id="dev-log"></span>
+        </div>
+        <main id="transcript"></main>
+    </body>
+</html>

@@ -20,7 +20,7 @@ A Trestle runner starts coding agents that run commands on its computer as you. 
 
 **The local socket.** Clients on the runner's own computer reach it through a Unix socket only your account can open. Every program running as you can use it, including every agent session, which is how agents use `trestle`. It's no more than they could already do as you.
 
-**The transcript.** Agent output can carry text from anywhere, such as a web page an agent read. The apps draw it with no raw HTML, under a content security policy that runs no inline script and loads nothing from the network. Links open in your browser, and nothing in the transcript can answer a permission request.
+**The transcript.** Agent output can carry text from anywhere, such as a web page an agent read. The apps draw it with no raw HTML, under a content security policy that runs no inline script and loads nothing from the network. An image in a reply that points at a URL loads only after you choose to load it or trust its host, and the app fetches it over HTTPS, never the web view. Links open in your browser, and nothing in the transcript can answer a permission request.
 
 **Keys.** Device keys and runners' identity keys live in the Keychain or the Secure Enclave on Apple devices, the Secret Service in the Linux app, and files only your account can read for the runner and the CLI on Linux. Logs never hold a key, a token, a pairing code, a prompt, or a path.
 

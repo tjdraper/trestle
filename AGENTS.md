@@ -128,7 +128,8 @@ Clients:
 The transcript's web view, since agent output can carry text from anywhere:
 
 - Markdown renders with no raw HTML, and every element is built as text, never as markup from content.
-- The page runs under a content security policy of `default-src 'self'`, with no inline script, and loads nothing from the network.
+- The page runs under a content security policy of `default-src 'self'; img-src blob:`, with no inline script, and loads nothing from the network. Images are drawn only from bytes the transcript already holds, as `blob:` URLs.
+- A Markdown image's URL is never loaded on its own, since a request for a URL from agent output could send data out. It shows its full URL until a person chooses "Load image" or trusts its host. The app fetches it, never the web view, over HTTPS only, following no redirect to another host, and passes the bytes in. Trusted hosts are kept on the device and listed in the app's settings to remove.
 - The bridge between the web view and the app never carries an answer to a permission request or form.
 - Links open in the user's browser through the app, never in the web view.
 

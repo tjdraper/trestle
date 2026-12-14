@@ -1,8 +1,619 @@
+/* The app sets these from the platform's fonts and colors (§10 of the plan). The values here are
+   what a browser shows before it does, and follow the system's light or dark mode. */
 :root {
     color-scheme: light dark;
-    font-family: system-ui, sans-serif;
+    --font-body: system-ui, -apple-system, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+    --font-size: 13px;
+    --text: light-dark(#1d1d1f, #f2f2f7);
+    --text-secondary: light-dark(#6e6e73, #a1a1a6);
+    --background: light-dark(#ffffff, #1e1e1e);
+    --surface: light-dark(#f5f5f7, #2a2a2c);
+    --surface-strong: light-dark(#ebebef, #333336);
+    --separator: light-dark(#d9d9de, #3d3d40);
+    --accent: light-dark(#0a64d6, #4ca2ff);
+    --selection: light-dark(#b3d3fd, #3f638b);
+    --user-bubble: light-dark(#e8f0fd, #23344d);
+    --added: light-dark(#e3f6e6, #1f3a26);
+    --added-text: light-dark(#1a6b2c, #7fd88f);
+    --removed: light-dark(#fde8e8, #47201f);
+    --removed-text: light-dark(#a2241e, #ff8f87);
+    --warning: light-dark(#9a5b00, #ffc35a);
+    --error: light-dark(#b3261e, #ff8f87);
+    --hl-keyword: light-dark(#ad3da4, #fc5fa3);
+    --hl-string: light-dark(#c41a16, #fc6a5d);
+    --hl-number: light-dark(#1c00cf, #d0bf69);
+    --hl-comment: light-dark(#5d6c79, #7f8c98);
+    --hl-type: light-dark(#0b4f79, #5dd8ff);
+    --hl-function: light-dark(#326d74, #67b7a4);
+    --hl-meta: light-dark(#643820, #fd8f3f);
 }
 
+:root[data-scheme="light"] {
+    color-scheme: light;
+}
+
+:root[data-scheme="dark"] {
+    color-scheme: dark;
+}
+
+html,
 body {
+    height: 100%;
     margin: 0;
+    background: var(--background);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: var(--font-size);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+    background: var(--selection);
+}
+
+#transcript {
+    height: 100%;
+    overflow-y: auto;
+    overflow-anchor: none;
+}
+
+.items {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+.spacer {
+    flex: none;
+}
+
+/* Margins inside an item, never between them, so each item's measured height is all of it. */
+.item {
+    padding: 6px 0;
+}
+
+.item-header,
+.code-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 0.92em;
+}
+
+.item-title {
+    font-weight: 600;
+}
+
+.copy-button,
+.image-button {
+    font: inherit;
+    font-size: 0.85em;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 1px solid var(--separator);
+    border-radius: 5px;
+    padding: 1px 7px;
+    cursor: default;
+}
+
+/* Headers lay out in a row, so the button sits at the end of each. */
+.copy-button {
+    margin-left: auto;
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+
+.copy-button:hover,
+.image-button:hover {
+    color: var(--text);
+    background: var(--surface);
+}
+
+.copy-button:focus-visible {
+    opacity: 1;
+}
+
+.item:hover .copy-button,
+.code-block:hover .copy-button,
+.diff:hover .copy-button {
+    opacity: 1;
+}
+
+.message-user .message-body {
+    background: var(--user-bubble);
+    border-radius: 10px;
+    padding: 6px 12px;
+}
+
+.subagent-item {
+    margin-left: 18px;
+    padding-left: 10px;
+    border-left: 2px solid var(--separator);
+}
+
+details > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: default;
+    color: var(--text-secondary);
+}
+
+details > summary::-webkit-details-marker {
+    display: none;
+}
+
+details > summary::before {
+    content: "›";
+    display: inline-block;
+    width: 0.8em;
+    transition: transform 0.12s;
+}
+
+details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.thought .message-body {
+    color: var(--text-secondary);
+    border-left: 2px solid var(--separator);
+    padding-left: 10px;
+    margin: 4px 0 0 4px;
+}
+
+/* Markdown */
+
+.markdown > :first-child {
+    margin-top: 0;
+}
+
+.markdown > :last-child {
+    margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote {
+    margin: 0.5em 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+    margin: 0.9em 0 0.4em;
+    line-height: 1.25;
+}
+
+.markdown h1 {
+    font-size: 1.4em;
+}
+
+.markdown h2 {
+    font-size: 1.25em;
+}
+
+.markdown h3 {
+    font-size: 1.1em;
+}
+
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+    font-size: 1em;
+}
+
+.markdown ul,
+.markdown ol {
+    padding-left: 1.6em;
+}
+
+.markdown blockquote {
+    border-left: 3px solid var(--separator);
+    padding-left: 10px;
+    color: var(--text-secondary);
+}
+
+.markdown hr {
+    border: none;
+    border-top: 1px solid var(--separator);
+}
+
+.markdown p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.table-scroll {
+    overflow-x: auto;
+}
+
+.markdown table {
+    border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+    border: 1px solid var(--separator);
+    padding: 3px 9px;
+}
+
+.markdown th {
+    background: var(--surface);
+}
+
+.align-center {
+    text-align: center;
+}
+
+.align-right {
+    text-align: right;
+}
+
+.link {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.link:hover {
+    text-decoration: underline;
+}
+
+.inline-code,
+pre,
+.diff-rows,
+.resource-uri,
+.remote-image-url,
+.tool-locations {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+}
+
+.inline-code {
+    background: var(--surface);
+    border-radius: 4px;
+    padding: 0.05em 0.3em;
+}
+
+/* Code, output, and diffs */
+
+.code-block,
+.diff {
+    background: var(--surface);
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.code-header {
+    padding: 3px 6px 3px 10px;
+    border-bottom: 1px solid var(--separator);
+    min-height: 22px;
+}
+
+.code-label {
+    font-family: var(--font-mono);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+pre.code {
+    tab-size: 4;
+    margin: 0;
+    padding: 8px 10px;
+    overflow-x: auto;
+    max-height: 480px;
+    overflow-y: auto;
+}
+
+.tool-output pre.code {
+    max-height: 280px;
+}
+
+.hl-keyword,
+.hl-built_in,
+.hl-literal,
+.hl-selector-tag {
+    color: var(--hl-keyword);
+}
+
+.hl-string,
+.hl-regexp,
+.hl-char,
+.hl-addition {
+    color: var(--hl-string);
+}
+
+.hl-number,
+.hl-symbol {
+    color: var(--hl-number);
+}
+
+.hl-comment,
+.hl-quote,
+.hl-deletion {
+    color: var(--hl-comment);
+}
+
+.hl-type,
+.hl-class,
+.hl-title,
+.hl-attr,
+.hl-attribute,
+.hl-name,
+.hl-tag {
+    color: var(--hl-type);
+}
+
+.hl-title.function_,
+.hl-variable,
+.hl-params {
+    color: var(--hl-function);
+}
+
+.hl-meta,
+.hl-section {
+    color: var(--hl-meta);
+}
+
+.diff-rows {
+    tab-size: 4;
+    overflow-x: auto;
+    padding: 4px 0;
+}
+
+.diff-line {
+    display: grid;
+    grid-template-columns: 3.2em 3.2em 1fr;
+    white-space: pre;
+}
+
+.diff-number {
+    color: var(--text-secondary);
+    text-align: right;
+    padding-right: 8px;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.diff-added {
+    background: var(--added);
+}
+
+.diff-added .diff-text {
+    color: var(--added-text);
+}
+
+.diff-removed {
+    background: var(--removed);
+}
+
+.diff-removed .diff-text {
+    color: var(--removed-text);
+}
+
+.diff-hunk {
+    color: var(--text-secondary);
+    padding: 2px 10px;
+}
+
+.markdown .table-scroll,
+.markdown .code-block {
+    margin: 0.5em 0;
+}
+
+/* Tool calls */
+
+.tool-summary {
+    padding: 2px 0;
+}
+
+.tool-kind {
+    font-weight: 600;
+}
+
+.tool-title {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.tool-status {
+    flex: none;
+    font-size: 0.85em;
+    border-radius: 4px;
+    padding: 0 6px;
+    background: var(--surface-strong);
+}
+
+.status-failed {
+    color: var(--error);
+}
+
+.status-in_progress,
+.status-pending {
+    color: var(--accent);
+}
+
+.tool-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0 0 1.2em;
+}
+
+.tool-locations {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--text-secondary);
+}
+
+/* Plans, usage, notes, and records */
+
+.plan-entries {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+}
+
+.plan-entry {
+    display: flex;
+    gap: 8px;
+}
+
+.plan-mark {
+    width: 1em;
+    color: var(--text-secondary);
+}
+
+.plan-completed {
+    color: var(--text-secondary);
+    text-decoration: line-through;
+}
+
+.plan-in_progress .plan-mark {
+    color: var(--accent);
+}
+
+.usage {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-secondary);
+    font-size: 0.88em;
+}
+
+.usage-meter {
+    width: 80px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--surface-strong);
+    overflow: hidden;
+}
+
+.usage-fill {
+    height: 100%;
+    background: var(--accent);
+}
+
+.note {
+    color: var(--text-secondary);
+    font-size: 0.88em;
+}
+
+.note-warning {
+    color: var(--warning);
+}
+
+.note-error {
+    color: var(--error);
+}
+
+.record,
+.unknown,
+.resource,
+.remote-image,
+.image-unavailable {
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+.record {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.record-waiting {
+    border-color: var(--accent);
+}
+
+.record-subject {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+}
+
+.record-answer {
+    color: var(--text-secondary);
+}
+
+.unknown {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-style: dashed;
+}
+
+.resource {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    align-items: baseline;
+}
+
+.resource-name {
+    font-weight: 600;
+}
+
+.resource-details,
+.resource-uri {
+    color: var(--text-secondary);
+}
+
+.resource-uri,
+.remote-image-url {
+    width: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* Images */
+
+.content-image {
+    display: block;
+    max-width: 100%;
+    max-height: 520px;
+    border-radius: 6px;
+}
+
+.remote-image {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0.5em 0;
+}
+
+.remote-image:has(img) {
+    border: none;
+    padding: 0;
+}
+
+.remote-image-title {
+    font-weight: 600;
+}
+
+.remote-image-url,
+.remote-image-note,
+.image-unavailable {
+    color: var(--text-secondary);
+}
+
+.remote-image-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
 }

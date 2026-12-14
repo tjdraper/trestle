@@ -1,0 +1,49 @@
+# The transcript
+
+The page both apps embed to draw a session (§10 of the plan): `WKWebView` on Apple devices and Qt WebEngine on Linux. `npm run build` bundles it into `build/bundle/`, which the apps load from their own files, under the content security policy `default-src 'self'; img-src blob:`.
+
+## Libraries
+
+- **markdown-it** parses Markdown with raw HTML off. The transcript builds its tokens into elements one by one and never uses its HTML renderer.
+- **highlight.js** highlights code, with only the languages registered in `src/highlight.ts`. Its output is built as elements through a custom emitter, never as its HTML string. A block with no language, or over 100,000 characters, stays plain.
+- **diff** turns a tool call's old and new text into hunks.
+
+Shiki was measured against highlight.js and lost: about 5× slower to highlight, and 1.4 MB against 51 KB for the same six languages.
+
+## The bridge
+
+Both apps use the same messages. Nothing that answers a permission request or a form crosses the bridge: the transcript draws only the record of them, and the app answers them in its own interface.
+
+### In, from the app
+
+The app calls `window.trestle.receive(message)` with one object at a time, through `evaluateJavaScript` or `runJavaScript`.
+
+| `type` | Fields | What it does |
+| --- | --- | --- |
+| `events` | `messages: [{method, params}]` | Draws the protocol's session notifications as the runner sent them: `session/event`, `session/reset`, `permission/requested`, `permission/resolved`, `form/requested`, and `form/resolved`. Others are ignored. |
+| `clear` | | Throws away the session, for another session or a full replay after reconnecting. |
+| `appearance` | `colorScheme`, `properties` | `light` or `dark`, and CSS custom properties for the platform's fonts and colors, such as `--font-body`, `--font-size`, `--text`, `--background`, and `--accent`. `src/transcript.css` lists them all. Only names starting with `--` are applied. |
+| `scrollTo` | `messageId` | Shows the message with that ACP `messageId`, as a search result opens it (`Protocol/spec.md` §8). |
+| `scroll` | `to` | `end`, `top`, `pageUp`, or `pageDown`, for the app's keyboard commands. |
+| `trustedImageHosts` | `hosts` | The hosts the person trusts on this device, whose Markdown images load without asking. |
+| `imageLoaded` | `requestId`, `data`, `mimeType` | The bytes of an image the transcript asked for, in base64. PNG, JPEG, GIF, and WebP are drawn. |
+| `imageFailed` | `requestId`, `message` | The image couldn't be fetched, with a message to show. |
+
+### Out, to the app
+
+The transcript posts objects to WebKit's `trestle` message handler, or as JSON strings to `window.trestleHost.post`, which the Linux app injects over Qt WebChannel.
+
+| `type` | Fields | What the app does |
+| --- | --- | --- |
+| `ready` | | Starts sending messages. |
+| `copy` | `text` | Writes the text to the clipboard. |
+| `openLink` | `url` | Opens an `http`, `https`, or `mailto` link in the person's browser. |
+| `loadImage` | `requestId`, `url` | Fetches the image over HTTPS only, following no redirect to another host, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image", or the host is trusted. |
+| `trustImageHost` | `host` | Adds the host to the device's trusted image hosts, listed in settings to remove. |
+| `scrolled` | `atEnd` | Whether the end of the session is in view, such as to show a button that jumps to it. |
+
+## Working on it
+
+`npm run dev` builds the page and a dev page that plays the app's part, and serves it at http://127.0.0.1:8417/. Its menu switches between a session showing every element, one holding hostile content, one of 5,000 messages, and each fixture in `Protocol/fixtures/`, and between light and dark. `?sample=<name>` and `?scheme=light|dark` pick them from the URL, and `?bench=1` runs the benchmark against §10's targets and shows the results in the bar. `window.dev` has the same measurements for a script driving the page.
+
+Safari can be driven with `safaridriver` once it's enabled with `sudo safaridriver --enable`. It refuses a session with a Safari that was already running, so quit Safari first.

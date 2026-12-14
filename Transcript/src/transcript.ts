@@ -1,1 +1,116 @@
-// The renderer comes with D1, drawing into #transcript.
+import { post } from "./bridge.ts";
+import { compileGrammars } from "./highlight.ts";
+import { imageFailed, imageLoaded, releaseImages, setTrustedImageHosts } from "./images.ts";
+import { asArray, asRecord, asString } from "./json.ts";
+import { VirtualList } from "./list.ts";
+import { Session } from "./session.ts";
+
+// What the app sends in, one message per `trestle.receive` call:
+//
+// - `{type: "events", messages: [{method, params}]}`: the protocol's session notifications, as the
+//   runner sent them (`session/event`, `session/reset`, `permission/requested`, and so on).
+// - `{type: "clear"}`: a new session, or a full replay after reconnecting.
+// - `{type: "appearance", colorScheme, properties}`: `light` or `dark`, and CSS custom properties
+//   for the platform's fonts and colors, such as `--text` or `--font-body`.
+// - `{type: "scrollTo", messageId}`, `{type: "scroll", to: "end" | "top" | "pageUp" | "pageDown"}`.
+// - `{type: "trustedImageHosts", hosts}`, `{type: "imageLoaded", requestId, data, mimeType}`, and
+//   `{type: "imageFailed", requestId, message}`, for Markdown images a person chose to load.
+
+const session = new Session();
+const root = document.getElementById("transcript");
+const list = root ? new VirtualList(root) : undefined;
+
+function apply(method: string, params: unknown): void {
+    if (method === "session/reset") {
+        session.reset();
+        list?.clear();
+        return;
+    }
+    session.apply(method, params);
+}
+
+function commit(): void {
+    list?.setItems(session.items, session.changed, session.added);
+    session.changed.clear();
+    session.added = false;
+}
+
+function setAppearance(message: Record<string, unknown>): void {
+    const scheme = asString(message.colorScheme);
+    const style = document.documentElement.style;
+    if (scheme === "light" || scheme === "dark") {
+        style.colorScheme = scheme;
+        document.documentElement.dataset.scheme = scheme;
+    }
+    const properties = asRecord(message.properties) ?? {};
+    for (const [name, value] of Object.entries(properties)) {
+        if (name.startsWith("--") && typeof value === "string") {
+            style.setProperty(name, value);
+        }
+    }
+}
+
+function receive(raw: unknown): void {
+    const message = asRecord(raw);
+    switch (asString(message?.type)) {
+        case "events":
+            for (const event of asArray(message?.messages)) {
+                const record = asRecord(event);
+                apply(asString(record?.method) ?? "", record?.params);
+            }
+            commit();
+            break;
+        case "clear":
+            session.reset();
+            releaseImages();
+            list?.clear();
+            commit();
+            break;
+        case "appearance":
+            if (message) {
+                setAppearance(message);
+            }
+            break;
+        case "scrollTo": {
+            const index = session.indexOfMessage(asString(message?.messageId) ?? "");
+            if (index >= 0) {
+                list?.scrollToItem(index);
+            }
+            break;
+        }
+        case "scroll":
+            switch (asString(message?.to)) {
+                case "end":
+                    list?.scrollToEnd();
+                    break;
+                case "top":
+                    list?.scrollToTop();
+                    break;
+                case "pageUp":
+                    list?.scrollBy(-1);
+                    break;
+                case "pageDown":
+                    list?.scrollBy(1);
+                    break;
+            }
+            break;
+        case "trustedImageHosts":
+            setTrustedImageHosts(asArray(message?.hosts).filter((host): host is string => typeof host === "string"));
+            break;
+        case "imageLoaded":
+            imageLoaded(asString(message?.requestId) ?? "", asString(message?.data) ?? "", asString(message?.mimeType) ?? "");
+            break;
+        case "imageFailed":
+            imageFailed(asString(message?.requestId) ?? "", asString(message?.message) ?? "The image couldn't be loaded.");
+            break;
+    }
+}
+
+window.trestle = {
+    receive,
+    // For the benchmark and the tests: draws now instead of at the next frame.
+    flush: () => list?.flush(),
+};
+
+post({ type: "ready" });
+compileGrammars();

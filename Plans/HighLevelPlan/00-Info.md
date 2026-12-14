@@ -209,7 +209,8 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 - **It draws:** Markdown, code with highlighting and a copy button, a copy action on every message and element, tool calls, diffs, plans, usage, a record of each permission request and form and how it was answered, and the fallback for unknown elements (§5).
 - **It can't act for you.** Agent output can carry text from anywhere, such as a web page the agent fetched, so:
   - Markdown is rendered with no raw HTML, and every element is built as text, never as markup from content.
-  - The page runs under a content security policy of `default-src 'self'`, with no inline script.
+  - The page runs under a content security policy of `default-src 'self'; img-src blob:`, with no inline script. Images, such as a screenshot a tool read, are drawn from the bytes the session already holds.
+  - A Markdown image in a reply isn't loaded until you choose to, since a request for a URL from agent output could send data out. It shows its full URL with "Load image" and "Always load images from <host>". The app fetches it over HTTPS, never the web view, and remembers the hosts you trust on that device, listed in its settings to remove.
   - Permission requests and forms are answered in the app's native interface, never in the web view, so the bridge carries no answers (§8).
   - Links open in your browser through the app, never in the web view.
 - **Fast at any length.** Only what's on screen is drawn, streaming text is appended without redrawing what's already there, and a long session opens at its end. The targets, for a session of 5,000 messages:
@@ -276,7 +277,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 
 - [x] How the Linux app and CLI ask for your account password before opening a pairing window: they ask for it themselves, at the terminal or in the app's dialog, and send it over the Unix socket. The runner checks it with PAM's `unix_chkpwd`, which keeps the binary static and needs no polkit policy or agent, so it works on a headless server too (C1)
 - [x] How a session learns its own runner and ID, so a session it starts on another runner can report back to it: from the harness. Claude Code sets `CLAUDE_CODE_SESSION_ID` in its tools' environment, a line's manifest names that variable in `sessionEnv`, and the runner starts the line with `TRESTLE_LINE` and `TRESTLE_SESSION_ENV`, so `trestle self` prints the runner and the session. The Claude adapter runs every session in one process and picks each session's ID itself, so the runner can't set a variable per session (C2, `Lines/README.md`)
-- [ ] The transcript renderer's Markdown and highlighting libraries (D1)
+- [x] The transcript renderer's Markdown and highlighting libraries: markdown-it for Markdown, highlight.js for code, and diff for diffs. Shiki was 5× slower to highlight and 1.4 MB against highlight.js's 51 KB. highlight.js's output is built as elements, never as its HTML string (D1, `Transcript/README.md`)
 - [ ] Where OpenClaw keeps its full transcripts (I1)
 - [x] Whether Claude's transcript keeps an image sent in a prompt: yes, as base64 in the user message, and the Claude adapter replays it as an image in `user_message_chunk`, so a reloaded session still shows it (B6)
 - [x] Whether `claude --resume`'s picker shows sessions Trestle starts: no, it lists only sessions an interactive `claude` started, hiding every one an SDK started. `claude --resume <id>` continues them (B3)
