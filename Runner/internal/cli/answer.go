@@ -17,8 +17,16 @@ import (
 // (Protocol/spec.md §5).
 var errNoTerminal = &client.Error{Code: codeNeedsPerson, Message: "A person has to answer this, at an interactive terminal. Without one, or with --json, trestle refuses."}
 
-// readLine reads one line a person typed, and gives up when the command is interrupted.
+// readLine reads one line a person typed, without the spaces around it, and gives up when the
+// command is interrupted.
 func (inv *invocation) readLine() (string, error) {
+	line, err := inv.readRawLine()
+	return strings.TrimSpace(line), err
+}
+
+// readRawLine reads one line as it was typed. Every read of standard input goes through it, since
+// the goroutine it starts keeps reading, and any other reader would miss the lines it takes.
+func (inv *invocation) readRawLine() (string, error) {
 	if inv.input == nil {
 		lines := make(chan string, 16)
 		inv.input = lines
@@ -35,7 +43,7 @@ func (inv *invocation) readLine() (string, error) {
 		if !ok {
 			return "", io.EOF
 		}
-		return strings.TrimSpace(line), nil
+		return strings.TrimSuffix(line, "\r"), nil
 	case <-inv.ctx.Done():
 		return "", inv.ctx.Err()
 	}

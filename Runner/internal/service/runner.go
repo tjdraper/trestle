@@ -117,12 +117,13 @@ func Run(ctx context.Context, cfg Config) error {
 
 	server := socket.NewServer(describe(cfg.Version), cfg.Log)
 	server.Network = &socket.Network{
-		Identity:  identity,
-		Auth:      authentication.New(db, keyHash, authentication.NewLimiter(time.Now), time.Now),
-		Windows:   pairing.NewWindows(time.Now),
-		Store:     db,
-		AskPerson: pairing.AskPerson,
-		Now:       time.Now,
+		Identity:      identity,
+		Auth:          authentication.New(db, keyHash, authentication.NewLimiter(time.Now), time.Now),
+		Windows:       pairing.NewWindows(time.Now),
+		Store:         db,
+		AskPerson:     pairing.AskPerson,
+		CheckPassword: pairing.CheckPassword,
+		Now:           time.Now,
 	}
 	server.Lines = registry
 	server.Sessions = coordinator

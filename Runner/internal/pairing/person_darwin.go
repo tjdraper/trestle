@@ -31,8 +31,15 @@ import "C"
 
 import (
 	"context"
+	"errors"
 	"unsafe"
 )
+
+// CheckPassword refuses on the Mac, where the runner asks the person itself through
+// LocalAuthentication (Protocol/spec.md §5).
+func CheckPassword(_ context.Context, _ string) error {
+	return errors.New("pairing: on the Mac, the runner asks the person itself")
+}
 
 // askTimeout is how long the person has to answer, in seconds (spec §5).
 const askTimeout = 60

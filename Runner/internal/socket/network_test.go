@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,6 +54,9 @@ type networkFixture struct {
 	server  *Server
 	// askPerson is what the person at the runner's computer answers.
 	askPerson func() error
+	// passwordsChecked counts the passwords given to the account's check, whose one right
+	// password is "right".
+	passwordsChecked atomic.Int32
 }
 
 // startNetwork serves a runner with its network on a free loopback port. With listen false, it
@@ -92,7 +96,14 @@ func startNetwork(t *testing.T, listen bool) *networkFixture {
 		Windows:   pairing.NewWindows(f.windows.now),
 		Store:     db,
 		AskPerson: func(context.Context, string) error { return f.askPerson() },
-		Now:       time.Now,
+		CheckPassword: func(_ context.Context, password string) error {
+			f.passwordsChecked.Add(1)
+			if password != "right" {
+				return pairing.ErrWrongPassword
+			}
+			return nil
+		},
+		Now: time.Now,
 	}
 	f.path, _ = start(t, func(s *Server) {
 		s.Settings = keeper
@@ -412,6 +423,47 @@ func TestPairingWindowNeedsAPersonThere(t *testing.T) {
 	}
 	if askedBefore != 0 || asked != 1 {
 		t.Errorf("asked the person %d times before and %d after, want 0 and 1", askedBefore, asked)
+	}
+}
+
+func TestPairingWindowWithTheAccountPassword(t *testing.T) {
+	// Arrange
+	f := startNetwork(t, true)
+	_, code := f.openWindow(t)
+	laptop, _ := f.pairWith(t, code.Token)
+	overTLS, _ := f.signIn(t, laptop)
+	local := dial(t, f.path)
+	send(t, local, helloInteractive)
+	receive(t, local)
+	open := func(c net.Conn, id int, password string) map[string]any {
+		return call(t, c, id, "pairing/open", map[string]any{"byPerson": true, "presence": map[string]string{"kind": "password", "password": password}})
+	}
+
+	// Act
+	fromTLS := open(overTLS, 10, "right")
+	checkedFromTLS := f.passwordsChecked.Load()
+	right := open(local, 20, "right")
+	var wrong []map[string]any
+	for i := range 5 {
+		wrong = append(wrong, open(local, 30+i, "wrong"))
+	}
+	checkedBeforeLockout := f.passwordsChecked.Load()
+	lockedOut := open(local, 40, "right")
+
+	// Assert
+	if errorCode(fromTLS) != 1004 || checkedFromTLS != 0 {
+		t.Errorf("a password over TLS got %v after %d checks, want needsPerson without checking", fromTLS, checkedFromTLS)
+	}
+	if right["result"] == nil {
+		t.Errorf("the right password got %v, want a window", right)
+	}
+	for i, w := range wrong {
+		if errorCode(w) != 1002 {
+			t.Errorf("wrong password %d got %v, want signInFailed", i+1, w)
+		}
+	}
+	if errorCode(lockedOut) != 1003 || f.passwordsChecked.Load() != checkedBeforeLockout {
+		t.Errorf("the right password after 5 wrong ones got %v, want rateLimited without checking it", lockedOut)
 	}
 }
 

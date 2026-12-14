@@ -28,7 +28,7 @@ Check off a slice here when its "done when" is true.
 
 ### Phase C: Reaching runners over the network
 
-- [ ] [C1. TLS and pairing](13-C1-TLSAndPairing.md): Engine, 2 sessions, needs you
+- [x] [C1. TLS and pairing](13-C1-TLSAndPairing.md): Engine, 2 sessions, needs you
 - [ ] [C2. Runners driving each other](14-C2-RunnersDrivingEachOther.md): Engine, 1 session
 
 ### Phase D: The transcript

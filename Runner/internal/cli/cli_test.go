@@ -28,7 +28,8 @@ func TestMain(m *testing.M) {
 
 // startRunner serves a runner whose one line, claude, plays the recording in the sessions
 // package's testdata, and returns its socket's path. Its data directory is the socket's folder.
-func startRunner(t *testing.T, recording string) string {
+// configure can set the server up further before it serves.
+func startRunner(t *testing.T, recording string, configure ...func(*socket.Server, *store.Store)) string {
 	t.Helper()
 	agent := acptest.New(t, filepath.Join("..", "sessions", "testdata", recording))
 	lineDir := t.TempDir()
@@ -77,6 +78,9 @@ func startRunner(t *testing.T, recording string) string {
 	}
 	coordinator.Attachments = kept
 	server.Lines, server.Sessions, server.Settings, server.Attachments = registry, coordinator, keeper, kept
+	for _, f := range configure {
+		f(server, db)
+	}
 	served := make(chan struct{})
 	go func() {
 		_ = server.Serve(ctx, l)
@@ -106,13 +110,16 @@ func trestle(t *testing.T, socketPath string, terminal bool, stdin string, args 
 
 // trestleTo runs a command whose standard output a test can read while it runs.
 func trestleTo(stdout *lockedBuffer, socketPath string, terminal bool, stdin string, args ...string) result {
+	return runWith(stdout, Env{Terminal: terminal, SocketPath: socketPath, Version: "test", Platform: "macOS"}, stdin, args...)
+}
+
+// runWith runs one CLI command in env, with its standard streams set here.
+func runWith(stdout *lockedBuffer, env Env, stdin string, args ...string) result {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stderr bytes.Buffer
-	code := Run(ctx, args, Env{
-		Stdin: strings.NewReader(stdin), Stdout: stdout, Stderr: &stderr,
-		Terminal: terminal, SocketPath: socketPath, Version: "test", Platform: "macOS",
-	})
+	env.Stdin, env.Stdout, env.Stderr = strings.NewReader(stdin), stdout, &stderr
+	code := Run(ctx, args, env)
 	return result{code, stdout.String(), stderr.String()}
 }
 

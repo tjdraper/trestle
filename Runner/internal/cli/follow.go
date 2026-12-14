@@ -86,6 +86,12 @@ func (w *watcher) untilTurnEnds() error {
 
 func (w *watcher) closed(err error) error {
 	if errors.Is(err, client.ErrClosed) {
+		switch w.c.ClosingReason() {
+		case "revoked":
+			return failure("The runner revoked this device. Pair with it again to use it.")
+		case "runnerStopping":
+			return failure("The runner stopped.")
+		}
 		return failure("The runner closed the connection.")
 	}
 	return err

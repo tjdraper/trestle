@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/tjdraper/trestle/Runner/internal/cli"
@@ -86,13 +87,21 @@ func runCLI(ctx context.Context, args []string) int {
 		fmt.Fprintln(os.Stderr, "trestle:", err)
 		return 1
 	}
+	// A Mac's host name is often Ivy.local, and a device is named for its computer, Ivy.
+	host, _ := os.Hostname()
+	host, _, _ = strings.Cut(host, ".")
+	stdin := int(os.Stdin.Fd()) //nolint:gosec // G115: a file descriptor fits in an int.
 	return cli.Run(ctx, args, cli.Env{
 		Stdin:      os.Stdin,
 		Stdout:     os.Stdout,
 		Stderr:     os.Stderr,
-		Terminal:   cli.IsTerminal(int(os.Stdin.Fd())) && cli.IsTerminal(int(os.Stdout.Fd())), //nolint:gosec // G115: a file descriptor fits in an int.
+		Terminal:   cli.IsTerminal(stdin) && cli.IsTerminal(int(os.Stdout.Fd())), //nolint:gosec // G115: a file descriptor fits in an int.
 		SocketPath: filepath.Join(dataDir, "runner.sock"),
 		Version:    version,
 		Platform:   map[string]string{"darwin": "macOS", "linux": "Linux"}[runtime.GOOS],
+		DataDir:    dataDir,
+		DeviceKeys: cli.DefaultDeviceKeys(dataDir),
+		DeviceName: host,
+		HideInput:  func() (func(), error) { return cli.HideInput(stdin) },
 	})
 }

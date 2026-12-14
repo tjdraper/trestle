@@ -28,6 +28,9 @@ type Network struct {
 	Store    *store.Store
 	// AskPerson asks the person at the runner's computer to confirm, and returns nil once they do.
 	AskPerson func(ctx context.Context, reason string) error
+	// CheckPassword checks the account password of the runner's user, and returns
+	// pairing.ErrWrongPassword for a wrong one.
+	CheckPassword func(ctx context.Context, password string) error
 	// Now tells time, for the times devices are paired and seen.
 	Now func() time.Time
 }
@@ -245,6 +248,7 @@ func (s *Server) openPairing(c *conn, m request) {
 			Kind        string `json:"kind"`
 			ChallengeID string `json:"challengeId"`
 			Signature   string `json:"signature"`
+			Password    string `json:"password"`
 		} `json:"presence"`
 	}
 	if json.Unmarshal(m.Params, &p) != nil {
@@ -277,6 +281,10 @@ func (s *Server) openPairing(c *conn, m request) {
 			c.fail(m.ID, codeNeedsPerson, "Nobody confirmed at the runner's computer.", nil)
 			return
 		}
+	case "password":
+		if !s.checkPassword(c, m, p.Presence.Password) {
+			return
+		}
 	case "deviceKey":
 		if c.address == "" || p.Presence.ChallengeID == "" {
 			c.fail(m.ID, -32602, "A presence key proves a person is there only over TLS, with a challenge.", nil)
@@ -288,7 +296,7 @@ func (s *Server) openPairing(c *conn, m request) {
 			return
 		}
 	default:
-		c.fail(m.ID, -32602, "pairing/open needs presence, of kind runner or deviceKey.", nil)
+		c.fail(m.ID, -32602, "pairing/open needs presence, of kind runner, password, or deviceKey.", nil)
 		return
 	}
 
@@ -302,6 +310,35 @@ func (s *Server) openPairing(c *conn, m request) {
 	}
 	s.log.Info("pairing window opened", "presence", p.Presence.Kind, "addresses", len(addresses))
 	c.reply(m.ID, map[string]string{"pairingId": window.ID, "code": code.String(), "expiresAt": timestamp(window.Expires)})
+}
+
+// localAddress is what the rate limiter counts the Unix socket's failed passwords against, so an
+// agent on the socket can't guess its way in (spec §5).
+const localAddress = "unix"
+
+// checkPassword checks the account password a client on the runner's own computer gave to open a
+// pairing window, and returns true when it's right. Neither the password nor its length is logged.
+func (s *Server) checkPassword(c *conn, m request, password string) bool {
+	if c.address != "" {
+		c.fail(m.ID, codeNeedsPerson, "Only a client on the runner's own computer can give the account password.", nil)
+		return false
+	}
+	limiter := s.Network.Auth.Limiter()
+	if wait := limiter.AddressBlocked(localAddress); wait > 0 {
+		return s.refuseAuthentication(c, m, &authentication.RateLimitedError{RetryAfter: wait})
+	}
+	err := s.Network.CheckPassword(c.ctx, password)
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, pairing.ErrWrongPassword):
+		limiter.Failed(localAddress, "")
+		return s.refuseAuthentication(c, m, authentication.ErrFailed)
+	default:
+		s.log.Error("couldn't check the account password", "error", err)
+		c.fail(m.ID, codeNeedsPerson, "The runner couldn't check the account password.", nil)
+		return false
+	}
 }
 
 func (s *Server) pair(c *conn, m request) {

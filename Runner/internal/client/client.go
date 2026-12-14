@@ -4,14 +4,22 @@ package client
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"strconv"
 	"sync"
+	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/authentication"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
+	"github.com/tjdraper/trestle/Runner/internal/tlsidentity"
 )
 
 // Hello is what the client says about itself when it connects (spec §3).
@@ -50,17 +58,23 @@ var ErrClosed = errors.New("client: the connection closed")
 
 // Client is one connection to a runner.
 type Client struct {
-	conn   net.Conn
-	runner Runner
+	conn net.Conn
+	// pin is the runner's key hash over TLS, which a device signs into.
+	pin [32]byte
+	// done is closed once the connection has closed.
+	done chan struct{}
 
 	writeMu sync.Mutex
 
 	mu      sync.Mutex
+	runner  Runner
 	nextID  int
 	calls   map[string]chan response
 	queue   []Notification
 	queued  chan struct{}
 	readErr error
+	// closingReason is why the runner said it closed the connection, in connection/closing.
+	closingReason string
 }
 
 type response struct {
@@ -74,7 +88,74 @@ func Dial(ctx context.Context, socketPath string, hello Hello) (*Client, error) 
 	if err != nil {
 		return nil, fmt.Errorf("client: connecting to the runner: %w", err)
 	}
-	c := &Client{conn: conn, calls: map[string]chan response{}, queued: make(chan struct{}, 1)}
+	return start(ctx, conn, hello)
+}
+
+// dialTimeout is how long reaching a runner over the network can take before giving up.
+const dialTimeout = 10 * time.Second
+
+// ErrUnreachable is returned when none of a runner's addresses answered.
+var ErrUnreachable = errors.New("client: the runner didn't answer at any of its addresses")
+
+// DialTLS connects over TLS 1.3 to whichever of the runner's addresses answers first with the
+// pinned key, and says hello. The connection hasn't signed in yet. A runner that shows another key
+// is refused before anything is sent, with tlsidentity.ErrWrongKey.
+func DialTLS(ctx context.Context, addresses []string, pin [32]byte, hello Hello) (*Client, error) {
+	conn, err := dialFirst(ctx, addresses, pin)
+	if err != nil {
+		return nil, err
+	}
+	c, err := start(ctx, conn, hello)
+	if err != nil {
+		return nil, err
+	}
+	c.pin = pin
+	return c, nil
+}
+
+// dialFirst tries every address at once, since a runner's LAN address answers only on its LAN and
+// its Tailscale address only while Tailscale is up, and keeps the first that answers.
+func dialFirst(ctx context.Context, addresses []string, pin [32]byte) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	type attempt struct {
+		conn net.Conn
+		err  error
+	}
+	attempts := make(chan attempt, len(addresses))
+	for _, address := range addresses {
+		go func() {
+			d := &tls.Dialer{Config: tlsidentity.ClientConfig(pin)}
+			conn, err := d.DialContext(ctx, "tcp", address)
+			attempts <- attempt{conn, err}
+		}()
+	}
+	var won net.Conn
+	wrongKey := false
+	for range addresses {
+		a := <-attempts
+		switch {
+		case a.err != nil:
+			wrongKey = wrongKey || errors.Is(a.err, tlsidentity.ErrWrongKey)
+		case won == nil:
+			won = a.conn
+			cancel()
+		default:
+			_ = a.conn.Close()
+		}
+	}
+	switch {
+	case won != nil:
+		return won, nil
+	case wrongKey:
+		return nil, tlsidentity.ErrWrongKey
+	default:
+		return nil, ErrUnreachable
+	}
+}
+
+func start(ctx context.Context, conn net.Conn, hello Hello) (*Client, error) {
+	c := &Client{conn: conn, done: make(chan struct{}), calls: map[string]chan response{}, queued: make(chan struct{}, 1)}
 	go c.read()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -83,7 +164,7 @@ func Dial(ctx context.Context, socketPath string, hello Hello) (*Client, error) 
 		ProtocolVersion int    `json:"protocolVersion"`
 		Runner          Runner `json:"runner"`
 	}
-	err = c.Call(ctx, "hello", map[string]any{
+	err := c.Call(ctx, "hello", map[string]any{
 		"protocolVersion": 1,
 		"features":        []string{},
 		"client":          map[string]string{"name": hello.Name, "version": hello.Version, "platform": hello.Platform},
@@ -100,8 +181,92 @@ func Dial(ctx context.Context, socketPath string, hello Hello) (*Client, error) 
 	return c, nil
 }
 
-// Runner names the runner, from its answer to hello.
-func (c *Client) Runner() Runner { return c.runner }
+// How often a signed-in connection pings the runner, which closes one it hasn't heard from in 90
+// seconds, and how long before its token expires it signs in again (spec §4 and §13).
+const (
+	pingEvery   = 30 * time.Second
+	renewBefore = 5 * time.Minute
+)
+
+// SignIn signs a TLS connection in as a paired device, then keeps it alive and signed in for as
+// long as it's open.
+func (c *Client) SignIn(ctx context.Context, deviceID string, key *ecdsa.PrivateKey) error {
+	expires, err := c.signIn(ctx, deviceID, key)
+	if err != nil {
+		return err
+	}
+	go c.keepAlive(deviceID, key, expires) //nolint:gosec // G118: it lasts as long as the connection, not the call that signed in.
+	return nil
+}
+
+func (c *Client) signIn(ctx context.Context, deviceID string, key *ecdsa.PrivateKey) (time.Time, error) {
+	var challenge struct {
+		ChallengeID string `json:"challengeId"`
+		Nonce       string `json:"nonce"`
+	}
+	if err := c.Call(ctx, "auth/challenge", map[string]string{"deviceId": deviceID, "purpose": "signIn"}, &challenge); err != nil {
+		return time.Time{}, err
+	}
+	digest := sha256.Sum256(authentication.SignedMessage("trestle-sign-in-v1", tlsidentity.EncodeKeyHash(c.pin), deviceID, challenge.Nonce))
+	signature, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	if err != nil {
+		return time.Time{}, fmt.Errorf("client: signing in: %w", err)
+	}
+	var answer struct {
+		ExpiresAt time.Time `json:"expiresAt"`
+		Runner    Runner    `json:"runner"`
+	}
+	err = c.Call(ctx, "auth/signIn", map[string]string{
+		"deviceId": deviceID, "challengeId": challenge.ChallengeID, "signature": base64.StdEncoding.EncodeToString(signature),
+	}, &answer)
+	if err != nil {
+		return time.Time{}, err
+	}
+	c.mu.Lock()
+	c.runner = answer.Runner
+	c.mu.Unlock()
+	return answer.ExpiresAt, nil
+}
+
+func (c *Client) keepAlive(deviceID string, key *ecdsa.PrivateKey, expires time.Time) {
+	ping := time.NewTicker(pingEvery)
+	defer ping.Stop()
+	renew := time.NewTimer(time.Until(expires) - renewBefore)
+	defer renew.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-ping.C:
+			ctx, cancel := context.WithTimeout(context.Background(), pingEvery)
+			_ = c.Call(ctx, "ping", nil, nil)
+			cancel()
+		case <-renew.C:
+			// When this fails, the runner closes the connection once the token expires, with
+			// connection/closing saying so.
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			if next, err := c.signIn(ctx, deviceID, key); err == nil {
+				renew.Reset(time.Until(next) - renewBefore)
+			}
+			cancel()
+		}
+	}
+}
+
+// Runner names the runner, from its answer to hello or to signing in.
+func (c *Client) Runner() Runner {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.runner
+}
+
+// ClosingReason is why the runner closed the connection, from connection/closing, such as
+// revoked, or "" when it didn't say.
+func (c *Client) ClosingReason() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.closingReason
+}
 
 // Close closes the connection.
 func (c *Client) Close() error { return c.conn.Close() }
@@ -202,6 +367,13 @@ func (c *Client) read() {
 				answered <- m.response
 			}
 		} else if m.Method != "" {
+			if m.Method == "connection/closing" {
+				var p struct {
+					Reason string `json:"reason"`
+				}
+				_ = json.Unmarshal(m.Params, &p)
+				c.closingReason = p.Reason
+			}
 			c.queue = append(c.queue, Notification{Method: m.Method, Params: m.Params})
 		}
 		c.mu.Unlock()
@@ -216,6 +388,7 @@ func (c *Client) read() {
 	}
 	c.mu.Unlock()
 	c.signal()
+	close(c.done)
 	_ = c.conn.Close()
 }
 
