@@ -33,7 +33,7 @@ Check off a slice here when its "done when" is true.
 
 ### Phase D: The transcript
 
-- [ ] [D1. The transcript renderer](15-D1-TheTranscriptRenderer.md): UI, 2 sessions
+- [x] [D1. The transcript renderer](15-D1-TheTranscriptRenderer.md): UI, 2 sessions
 
 ### Phase E: The Mac app
 

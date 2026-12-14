@@ -4,13 +4,14 @@
     "license": "MIT",
     "type": "module",
     "engines": {
-        "node": ">=22"
+        "node": ">=22.18"
     },
     "scripts": {
         "build": "node build.js",
         "check": "biome check --error-on-warnings && tsc --noEmit",
         "format": "biome check --write",
-        "dev": "node build.js --dev"
+        "dev": "node build.js --dev",
+        "test": "node build.js && node --test \"test/*.test.ts\""
     },
     "devDependencies": {
         "@biomejs/biome": "2.6.10",

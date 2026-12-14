@@ -1,0 +1,367 @@
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { afterEach, describe, test } from "node:test";
+import { Window as HappyWindow } from "happy-dom";
+import { hostile, type Notification, samplePNG, showcase } from "../dev/samples.ts";
+
+// Loads the built bundle into a page and drives it only through the bridge, as the apps do. Run with
+// `npm test`, which builds the bundle first.
+
+interface Bridge {
+    receive(message: unknown): void;
+    flush(): void;
+}
+
+interface Outbound {
+    type: string;
+    [field: string]: unknown;
+}
+
+const html = await readFile("src/index.html", "utf8");
+const bundle = await readFile("build/bundle/transcript.js", "utf8");
+const pages: HappyWindow[] = [];
+
+function openTranscript() {
+    const happy = new HappyWindow({
+        settings: {
+            // Only the transcript's own bundle is evaluated. Session content is data the tests pass in.
+            enableJavaScriptEvaluation: true,
+            suppressInsecureJavaScriptEnvironmentWarning: true,
+            disableJavaScriptFileLoading: true,
+            disableCSSFileLoading: true,
+        },
+    });
+    pages.push(happy);
+    // The page is typed as a browser's, so the tests read like code running in one.
+    const window = happy as unknown as typeof globalThis & { trestle: Bridge; trestleHost: { post(message: string): void } };
+    const posted: Outbound[] = [];
+    window.trestleHost = { post: (message) => posted.push(JSON.parse(message)) };
+    // happy-dom does no layout, so every element measures 0 px, which the virtual list never sees in a
+    // real engine. A tall viewport and a nonzero height per item draw the whole session.
+    Object.defineProperty(window.HTMLElement.prototype, "clientHeight", { get: () => 1_000_000 });
+    window.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        return new window.DOMRect(0, 0, 600, this.tagName === "ARTICLE" ? 40 : 0);
+    } as never;
+    window.document.write(html.replace(/<script[^>]*><\/script>/, ""));
+    happy.eval(bundle);
+    const document = window.document;
+    const root = document.getElementById("transcript");
+    assert.ok(root);
+    return {
+        window,
+        document,
+        root,
+        posted,
+        receive(message: unknown) {
+            window.trestle.receive(message);
+            window.trestle.flush();
+        },
+        events(messages: Notification[]) {
+            this.receive({ type: "events", messages });
+        },
+        text() {
+            return (root.textContent ?? "").replace(/\s+/g, " ");
+        },
+        // Returns false when the transcript prevented the default action, such as following a link.
+        click(element: Element | null | undefined): boolean {
+            assert.ok(element, "nothing to click");
+            return element.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+        },
+        sent(type: string) {
+            return posted.filter((message) => message.type === type);
+        },
+    };
+}
+
+afterEach(async () => {
+    for (const page of pages.splice(0)) {
+        await page.happyDOM.close();
+    }
+});
+
+function update(update: Record<string, unknown>): Notification {
+    return { method: "session/event", params: { sessionId: "claude:test", update } };
+}
+
+function agentText(messageId: string, text: string): Notification {
+    return update({ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } });
+}
+
+function buttonNamed(root: Element, label: string): Element | undefined {
+    return [...root.querySelectorAll("button")].find((button) => button.textContent === label);
+}
+
+describe("fixtures", async () => {
+    const drawn = new Set([
+        "session/event",
+        "session/reset",
+        "permission/requested",
+        "permission/resolved",
+        "form/requested",
+        "form/resolved",
+    ]);
+    const directory = "../Protocol/fixtures";
+    for (const name of (await readdir(directory)).filter((file) => file.endsWith(".json")).sort()) {
+        const fixture = JSON.parse(await readFile(`${directory}/${name}`, "utf8")) as {
+            exchange: { connection: string; from: string; message: { method?: string; params?: Record<string, unknown> } }[];
+        };
+        const byConnection = new Map<string, Notification[]>();
+        for (const step of fixture.exchange) {
+            if (step.from === "runner" && step.message.method && drawn.has(step.message.method)) {
+                const list = byConnection.get(step.connection) ?? [];
+                list.push({ method: step.message.method, params: step.message.params });
+                byConnection.set(step.connection, list);
+            }
+        }
+        for (const [connection, messages] of byConnection) {
+            test(`${name} as ${connection}`, () => {
+                const page = openTranscript();
+                page.events(messages);
+                const text = page.text();
+
+                const lastReset = messages.findLastIndex((message) => message.method === "session/reset");
+                for (const [index, message] of messages.entries()) {
+                    const params = message.params as { update?: Record<string, unknown> };
+                    const content = params.update?.content as { text?: string } | undefined;
+                    const chunk = content?.text?.replaceAll("`", "");
+                    if (chunk && index > lastReset) {
+                        assert.ok(text.includes(chunk.trim()), `missing “${chunk}”`);
+                    }
+                    const title = params.update?.sessionUpdate === "tool_call" ? String(params.update.title) : undefined;
+                    if (title && index > lastReset) {
+                        assert.ok(text.includes(title), `missing tool call “${title}”`);
+                    }
+                }
+                // Text only from before a reset is gone, as after a full replay.
+                for (const message of messages.slice(0, Math.max(0, lastReset))) {
+                    const content = (message.params as { update?: { content?: { text?: string } } }).update?.content;
+                    const chunk = content?.text?.replaceAll("`", "").trim();
+                    const replayed = messages
+                        .slice(lastReset)
+                        .some((later) => JSON.stringify(later.params).includes(JSON.stringify(content?.text ?? "")));
+                    if (chunk && !replayed) {
+                        assert.ok(!text.includes(chunk), `“${chunk}” survived the reset`);
+                    }
+                }
+
+                const unknown = [...page.root.querySelectorAll(".unknown .item-title code")].map((code) => code.textContent);
+                assert.deepEqual(unknown, name.startsWith("07-") ? ["_example_goal_update", "_example_chart"] : []);
+            });
+        }
+    }
+});
+
+test("the showcase draws every kind of item", () => {
+    const page = openTranscript();
+    page.events(showcase());
+    for (const kind of ["message", "tool", "plan", "usage", "note", "subagent", "permission", "form", "unknown"]) {
+        assert.ok(page.root.querySelector(`.item-${kind}`), `no ${kind} drawn`);
+    }
+    assert.ok(page.root.querySelector(".diff-added"), "no diff drawn");
+    assert.ok(page.root.querySelector(".code-block .hl-keyword"), "no highlighted code");
+});
+
+describe("hostile content", () => {
+    test("shows markup as text and runs nothing", () => {
+        const page = openTranscript();
+        page.events(hostile());
+
+        assert.equal(page.document.body.dataset.pwned, undefined);
+        for (const tag of ["script", "iframe", "style", "link", "b", "object", "embed", "img"]) {
+            assert.equal(page.root.querySelectorAll(tag).length, 0, `a <${tag}> was built from content`);
+        }
+        for (const element of page.root.querySelectorAll("*")) {
+            for (const attribute of element.getAttributeNames()) {
+                assert.ok(!attribute.startsWith("on"), `<${element.tagName}> has ${attribute}`);
+            }
+        }
+        const text = page.text();
+        assert.ok(text.includes("<script>document.body.dataset.pwned = 'script'</script>"));
+        assert.ok(text.includes('<b onclick="alert(1)">bold</b>'));
+        assert.ok(text.includes("<img src=x onerror=\"document.body.dataset.pwned='title'\">"), "tool title isn't text");
+    });
+
+    test("turns no javascript: or data: link into a link", () => {
+        const page = openTranscript();
+        page.events(hostile());
+        const hrefs = [...page.root.querySelectorAll("a")].map((link) => link.getAttribute("href"));
+        assert.ok(
+            hrefs.every((href) => /^(https?|mailto):/.test(href ?? "")),
+            `unsafe hrefs: ${hrefs.join(", ")}`,
+        );
+        assert.ok(page.text().includes("a javascript link"));
+    });
+
+    test("draws no SVG, which could carry script", () => {
+        const page = openTranscript();
+        page.events(hostile());
+        assert.ok(page.root.querySelector(".image-unavailable")?.textContent?.includes("image/svg+xml"));
+    });
+
+    test("names an unknown update kind as text", () => {
+        const page = openTranscript();
+        page.events(hostile());
+        const kinds = [...page.root.querySelectorAll(".unknown .item-title code")].map((code) => code.textContent);
+        assert.deepEqual(kinds, ["<img src=x onerror=alert(1)>"]);
+    });
+});
+
+describe("links", () => {
+    test("open through the app, never in the web view", () => {
+        const page = openTranscript();
+        page.events([agentText("m", "See [the docs](https://example.com/docs?a=1).")]);
+        const link = page.root.querySelector("a");
+        assert.equal(page.click(link), false, "the web view would follow the link");
+        assert.deepEqual(page.sent("openLink"), [{ type: "openLink", url: "https://example.com/docs?a=1" }]);
+    });
+});
+
+describe("images", () => {
+    const remote = "https://images.example/chart.png";
+
+    test("an ACP image draws inline from its own bytes", () => {
+        const page = openTranscript();
+        page.events([
+            update({
+                sessionUpdate: "agent_message_chunk",
+                messageId: "m",
+                content: { type: "image", data: samplePNG(), mimeType: "image/png" },
+            }),
+        ]);
+        const sources = [...page.root.querySelectorAll("img")].map((image) => image.getAttribute("src"));
+        assert.equal(sources.length, 1);
+        assert.match(sources[0] ?? "", /^blob:/);
+        assert.equal(page.sent("loadImage").length, 0);
+    });
+
+    test("a Markdown image asks for nothing until a person loads it", () => {
+        const page = openTranscript();
+        page.events([agentText("m", `![A chart](${remote})`)]);
+        assert.equal(page.root.querySelectorAll("img").length, 0);
+        assert.equal(page.sent("loadImage").length, 0);
+        assert.ok(page.text().includes(remote), "the full URL isn't shown");
+
+        page.click(buttonNamed(page.root, "Load image"));
+        const [request] = page.sent("loadImage");
+        assert.deepEqual(request && { ...request, requestId: undefined }, { type: "loadImage", url: remote, requestId: undefined });
+        assert.equal(page.sent("trustImageHost").length, 0);
+
+        page.receive({ type: "imageLoaded", requestId: request?.requestId, data: samplePNG(), mimeType: "image/png" });
+        const image = page.root.querySelector("img");
+        assert.match(image?.getAttribute("src") ?? "", /^blob:/);
+        assert.equal(image?.getAttribute("alt"), "A chart");
+    });
+
+    test("trusting a host trusts that exact host and loads the image", () => {
+        const page = openTranscript();
+        page.events([agentText("m", `![A chart](${remote})`)]);
+        page.click(buttonNamed(page.root, "Always load images from images.example"));
+        assert.deepEqual(page.sent("trustImageHost"), [{ type: "trustImageHost", host: "images.example" }]);
+        assert.equal(page.sent("loadImage").length, 1);
+    });
+
+    test("a trusted host's images load without asking, and only that host's", () => {
+        const page = openTranscript();
+        page.receive({ type: "trustedImageHosts", hosts: ["images.example"] });
+        page.events([agentText("m", `![one](${remote})\n\n![two](https://sub.images.example/b.png)`)]);
+        assert.deepEqual(
+            page.sent("loadImage").map((request) => request.url),
+            [remote],
+        );
+    });
+
+    test("an image that isn't HTTPS can't be loaded", () => {
+        const page = openTranscript();
+        page.receive({ type: "trustedImageHosts", hosts: ["images.example"] });
+        page.events([agentText("m", "![plain](http://images.example/a.png)")]);
+        assert.equal(page.sent("loadImage").length, 0);
+        assert.equal(buttonNamed(page.root, "Load image"), undefined);
+        assert.ok(page.text().includes("Only HTTPS images can be loaded."));
+    });
+
+    test("a fetched image that isn't a drawable type is refused", () => {
+        const page = openTranscript();
+        page.events([agentText("m", `![A chart](${remote})`)]);
+        page.click(buttonNamed(page.root, "Load image"));
+        const requestId = page.sent("loadImage")[0]?.requestId;
+        page.receive({ type: "imageLoaded", requestId, data: "PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+", mimeType: "image/svg+xml" });
+        assert.equal(page.root.querySelectorAll("img").length, 0);
+        assert.ok(buttonNamed(page.root, "Try again"));
+    });
+});
+
+test("permission requests and forms are drawn as records, with nothing to answer them", () => {
+    const page = openTranscript();
+    page.events([
+        {
+            method: "permission/requested",
+            params: {
+                permissionId: "p",
+                request: {
+                    toolCall: { title: "rm -rf build" },
+                    options: [
+                        { optionId: "allow", name: "Allow", kind: "allow_once" },
+                        { optionId: "reject", name: "Reject", kind: "reject_once" },
+                    ],
+                },
+            },
+        },
+        { method: "form/requested", params: { formId: "f", request: { message: "Which branch?" } } },
+    ]);
+    const buttons = [...page.root.querySelectorAll(".item-permission button, .item-form button")].map((button) => button.textContent);
+    assert.deepEqual(buttons, ["Copy", "Copy"]);
+    assert.equal(page.root.querySelectorAll("input, select, textarea, form").length, 0);
+
+    page.events([
+        {
+            method: "permission/resolved",
+            params: { permissionId: "p", outcome: { outcome: "selected", optionId: "allow" }, answeredBy: { name: "TJ's iPhone" } },
+        },
+    ]);
+    assert.ok(page.text().includes("Answered “Allow” on TJ's iPhone"));
+});
+
+test("a streaming reply keeps the blocks it already drew", () => {
+    const page = openTranscript();
+    page.events([agentText("m", "First paragraph.\n\n")]);
+    const first = page.root.querySelector(".message-body p");
+    page.events([agentText("m", "Second ")]);
+    page.events([agentText("m", "paragraph.")]);
+    const paragraphs = [...page.root.querySelectorAll(".message-body p")];
+    assert.equal(paragraphs.length, 2);
+    assert.equal(paragraphs[0], first, "the first paragraph was redrawn");
+    assert.equal(paragraphs[1]?.textContent, "Second paragraph.");
+});
+
+test("copying a message sends its text to the app", () => {
+    const page = openTranscript();
+    page.events([agentText("m", "I added `--version`, "), agentText("m", "and the tests pass.")]);
+    page.click(page.root.querySelector(".item-message .copy-button"));
+    assert.deepEqual(page.sent("copy"), [{ type: "copy", text: "I added `--version`, and the tests pass." }]);
+});
+
+test("appearance sets only custom properties and a known color scheme", () => {
+    const page = openTranscript();
+    const style = page.document.documentElement.style;
+    page.receive({
+        type: "appearance",
+        colorScheme: "dark",
+        properties: { "--text": "rgb(1, 2, 3)", "background-image": "url(https://attacker.example/x.png)" },
+    });
+    assert.equal(style.getPropertyValue("--text"), "rgb(1, 2, 3)");
+    assert.equal(style.getPropertyValue("background-image"), "");
+    assert.equal(page.document.documentElement.dataset.scheme, "dark");
+
+    page.receive({ type: "appearance", colorScheme: "sepia" });
+    assert.equal(page.document.documentElement.dataset.scheme, "dark");
+});
+
+test("the page loads only its own files, with no inline script", () => {
+    const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)?.[1];
+    assert.equal(policy, "default-src 'self'; img-src blob:");
+    const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+    assert.deepEqual(
+        scripts.map((script) => [script[1]?.includes('src="transcript.js"'), script[2]]),
+        [[true, ""]],
+    );
+});

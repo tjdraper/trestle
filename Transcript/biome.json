@@ -2,7 +2,7 @@
     "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
     "files": {
         "ignoreUnknown": false,
-        "includes": ["**", "!build"]
+        "includes": ["**", "!build", "!**/*.md"]
     },
     "formatter": {
         "enabled": true,

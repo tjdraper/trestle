@@ -4,7 +4,7 @@
 # single warning, SwiftLint's and golangci-lint's included.
 #
 # Everywhere: tests and lints the Go module, builds the trestle binary for Linux on x86_64 and
-# arm64 without cgo, and checks and bundles the transcript.
+# arm64 without cgo, and checks, bundles, and tests the transcript.
 # On a Mac: also lints the Go module for macOS and builds the binary for it, builds the app for
 # macOS and the iOS Simulator and TrestleKit for the iOS Simulator, and runs TrestleKit's tests.
 # On Linux: also builds and tests the Linux app, and builds it in the Ubuntu 22.04 container.
@@ -120,6 +120,7 @@ run_step go-build-linux-arm Runner env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go 
 run_step transcript-install Transcript npm ci --no-audit --no-fund
 run_step transcript-check Transcript npm run check
 run_step transcript-build Transcript npm run build
+run_step transcript-test Transcript npm test
 
 if [[ $platform == mac ]]; then
     run_step go-lint-macos Runner golangci-lint run ./...

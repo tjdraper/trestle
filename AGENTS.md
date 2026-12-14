@@ -159,6 +159,7 @@ A clean build is not evidence that anything works. Launching the app and looking
 
 - `Transcript/` is TypeScript, bundled by esbuild (`build.js`) into `Transcript/build/bundle/`, the folder both apps embed. Types are worth the build step for a renderer this intricate.
 - `npm run check` runs Biome, which lints and formats, and `tsc` with strict settings. `npm run format` applies Biome's formatting.
+- `npm test` builds the bundle and drives it through the bridge in happy-dom, as the apps do, with Node's test runner. happy-dom does no layout, so the benchmark and anything about scrolling are checked in real engines with `npm run dev`.
 - Dependencies are pinned exactly in `package.json`, and each one ships inside both apps, so it has to earn its place and have a license compatible with MIT, as for Go. npm runs no dependency's install script unless `allowScripts` approves it.
 - The bundle loads nothing from the network and runs under the content security policy in the security rules above.
 

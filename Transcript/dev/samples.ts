@@ -19,17 +19,7 @@ function text(kind: string, messageId: string, value: string): Notification {
 
 // A 64 by 40 PNG of two colored bands, so the page draws an ACP image without loading anything.
 export function samplePNG(): string {
-    const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 40;
-    const context = canvas.getContext("2d");
-    if (context) {
-        context.fillStyle = "#4ca2ff";
-        context.fillRect(0, 0, 64, 20);
-        context.fillStyle = "#fd8f3f";
-        context.fillRect(0, 20, 64, 20);
-    }
-    return canvas.toDataURL("image/png").split(",")[1] ?? "";
+    return "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAARElEQVR42u3PQQkAMAgAQJutwLrZwZ5jdvAnHFyBi1t/tRAQEBAQEBAQEBAQEBAQGAZentUEBAQEBAQEBAQEBAQEBIYakpqZD3LSGEUAAAAASUVORK5CYII=";
 }
 
 const reply = `Here's the change, in three parts:

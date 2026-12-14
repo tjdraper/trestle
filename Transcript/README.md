@@ -46,4 +46,6 @@ The transcript posts objects to WebKit's `trestle` message handler, or as JSON s
 
 `npm run dev` builds the page and a dev page that plays the app's part, and serves it at http://127.0.0.1:8417/. Its menu switches between a session showing every element, one holding hostile content, one of 5,000 messages, and each fixture in `Protocol/fixtures/`, and between light and dark. `?sample=<name>` and `?scheme=light|dark` pick them from the URL, and `?bench=1` runs the benchmark against §10's targets and shows the results in the bar. `window.dev` has the same measurements for a script driving the page.
 
+`npm test` builds the bundle and drives it through the bridge in happy-dom, with every fixture, hostile content, images, links, copying, and streaming. happy-dom does no layout, so scrolling and the benchmark are checked in real engines.
+
 Safari can be driven with `safaridriver` once it's enabled with `sudo safaridriver --enable`. It refuses a session with a Safari that was already running, so quit Safari first.
