@@ -30,12 +30,17 @@ struct NewSessionSheet: View {
                         .disabled(link.status != .connected)
                 }
             }
-            Picker("Line", selection: $lineId) {
-                ForEach(link?.lines ?? []) { line in
-                    Text(line.status == .running && !line.needsLogin ? line.name : "\(line.name) (\(line.summary))")
-                        .tag(Optional(line.lineId))
-                        .disabled(line.status != .running || line.needsLogin)
+            // With one agent there's nothing to choose, but a problem with it still shows.
+            if let lines = link?.lines, lines.count > 1 {
+                Picker("Agent", selection: $lineId) {
+                    ForEach(lines) { line in
+                        Text(line.status == .running && !line.needsLogin ? line.name : "\(line.name) (\(line.summary))")
+                            .tag(Optional(line.lineId))
+                            .disabled(line.status != .running || line.needsLogin)
+                    }
                 }
+            } else if let line = link?.lines.first, line.status != .running || line.needsLogin {
+                LabeledContent(line.name, value: line.summary)
             }
             LabeledContent("Folder") {
                 HStack {

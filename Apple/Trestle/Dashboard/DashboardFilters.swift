@@ -10,10 +10,13 @@ struct DashboardFilters: View {
 
     var body: some View {
         Menu {
-            Picker("Line", selection: $model.lineId) {
-                Text("Any Line").tag(String?.none)
-                ForEach(lines, id: \.lineId) { line in
-                    Text(line.name).tag(Optional(line.lineId))
+            // Agents are a choice only once some runner has more than one.
+            if lines.count > 1 {
+                Picker("Agent", selection: $model.lineId) {
+                    Text("Any Agent").tag(String?.none)
+                    ForEach(lines, id: \.lineId) { line in
+                        Text(line.name).tag(Optional(line.lineId))
+                    }
                 }
             }
             Picker("Status", selection: $model.status) {
@@ -33,7 +36,7 @@ struct DashboardFilters: View {
         } label: {
             Label("Filter", systemImage: model.isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
-        .help(model.isFiltered ? summary : "Filter by line, status, and day")
+        .help(model.isFiltered ? summary : lines.count > 1 ? "Filter by agent, status, and day" : "Filter by status and day")
         .sheet(isPresented: $isChoosingDays) {
             DayRangeSheet(range: $model.days)
         }

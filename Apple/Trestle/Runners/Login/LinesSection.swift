@@ -1,15 +1,15 @@
 import SwiftUI
 import TrestleKit
 
-/// The runner's lines, whether each one's harness is there, and whether it's logged in.
+/// The runner's lines, shown as agents, whether each one's harness is there, and whether it's logged in.
 struct LinesSection: View {
     let link: RunnerLink
     @State private var failure: String?
 
     var body: some View {
-        Section("Lines") {
+        Section("Agents") {
             if link.lines.isEmpty {
-                Text("This runner has no lines.").foregroundStyle(.secondary)
+                Text("This runner has no agents.").foregroundStyle(.secondary)
             }
             ForEach(link.lines) { line in
                 LabeledContent {

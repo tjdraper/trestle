@@ -18,6 +18,7 @@ References like §11 point to [00-Info.md](00-Info.md).
 - The dashboard is a sidebar of Needs You, Pinned, folders, and each runner with its projects, beside a list grouped by day. It's the app's main window, and E1's runners moved to Settings.
 - Folders belong to each runner, so the dashboard matches them by name: a folder shows once, and is made on a runner the first time one of its sessions moves there.
 - Which finished sessions you've seen is kept on each device, since the runner keeps only folders and pins. A session's `updatedAt` can move a fraction of a second after its turn ends, so the record allows 10 seconds.
+- The apps call a line an agent, and show a choice of agent only once a runner has more than one. "Line" stays the word in the code, the protocol, and the CLI.
 - Search runs on every runner at once, and runners' ranks don't compare, so results interleave each runner's best, then each one's second best.
 - After a new signed build, the CLI's first `--runner` call waits on a keychain prompt for the runner's device key, and hangs with nobody at the screen until someone answers it.
 
