@@ -201,9 +201,16 @@ func (s *Server) answerSettings(c *conn, m request) {
 	}
 	var params struct {
 		Settings map[string]json.RawMessage `json:"settings"`
+		ByPerson bool                       `json:"byPerson"`
 	}
 	if json.Unmarshal(m.Params, &params) != nil || params.Settings == nil {
 		c.fail(m.ID, -32602, "settings/update needs settings.", nil)
+		return
+	}
+	var allow bool
+	if raw, ok := params.Settings["allowRunners"]; ok && json.Unmarshal(raw, &allow) == nil && allow && (!params.ByPerson || !c.Interactive()) {
+		s.log.Warn("refused letting runners drive this one without a person")
+		c.fail(m.ID, codeNeedsPerson, "Letting runners drive this one needs a person at this device.", nil)
 		return
 	}
 	updated, err := s.Settings.Update(c.ctx, params.Settings)
@@ -215,6 +222,9 @@ func (s *Server) answerSettings(c *conn, m request) {
 		s.log.Error("couldn't store the settings", "error", err)
 		c.fail(m.ID, -32603, "The runner couldn't store the settings.", nil)
 	default:
+		if !updated.AllowRunners {
+			s.closeRunners()
+		}
 		c.reply(m.ID, map[string]any{"settings": updated})
 		s.broadcast("settings/changed", map[string]any{"settings": updated})
 		s.listenersChanged()

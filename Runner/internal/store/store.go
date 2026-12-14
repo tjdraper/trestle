@@ -91,6 +91,15 @@ var migrations = []string{
 		paired_at INTEGER NOT NULL,
 		last_seen_at INTEGER NOT NULL
 	);`,
+	// The runners this runner paired with as a device, so programs on its computer can drive them.
+	// Their device keys are kept apart, in the Keychain or private files.
+	`CREATE TABLE paired_runners (
+		key_hash TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		addresses TEXT NOT NULL,
+		device_id TEXT NOT NULL,
+		paired_at INTEGER NOT NULL
+	);`,
 }
 
 // Store is the open database.

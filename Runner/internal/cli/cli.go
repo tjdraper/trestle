@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/tjdraper/trestle/Runner/internal/client"
+	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
 )
 
 // Env is where a command runs.
@@ -31,11 +32,13 @@ type Env struct {
 	// DataDir holds the runners this CLI paired with.
 	DataDir string
 	// DeviceKeys keeps the keys this CLI signs in to paired runners with.
-	DeviceKeys DeviceKeys
+	DeviceKeys devicekeys.Keys
 	// DeviceName names this computer to the runners it pairs with.
 	DeviceName string
 	// HideInput stops the terminal showing what's typed, until the returned function restores it.
 	HideInput func() (func(), error)
+	// Getenv reads the environment, where a session's runner names its line and session.
+	Getenv func(string) string
 }
 
 // The exit codes a script can act on, which the usage lists.
@@ -58,6 +61,7 @@ const (
 	codeAlreadyAnswered = 1013
 	codeLoginRequired   = 1023
 	codeLoginFailed     = 1024
+	codeUnreachable     = 1050
 )
 
 type command struct {
@@ -74,7 +78,7 @@ func commandList() []command {
 		{name: "status", usage: "[--json]", summary: "Show the runner and its lines", run: runStatus},
 		{name: "projects", usage: "[--json]", summary: "List the runner's projects", run: runProjects},
 		{name: "sessions", usage: "[--state <state>] [--line <line>] [--json]", summary: "List sessions, and how to continue each in a terminal", run: runSessions},
-		{name: "search", usage: "[--project <folder>] [--folder <name>] [--line <line>] [--state <state>] [--since <day>] [--until <day>] [--json] <words>...", summary: "Find sessions by what was said in them", run: runSearch},
+		{name: "search", usage: "[--all | --project <folder>] [--folder <name>] [--line <line>] [--state <state>] [--since <day>] [--until <day>] [--json] <words>...", summary: "Find sessions by what was said in them, on this runner or, with --all, every runner", run: runSearch},
 		{name: "show", usage: "[--json] <session>", summary: "Print a session, without starting its harness", run: runShow},
 		{name: "new", usage: "[--line <line>] [--cwd <folder>] [--attach <file>]... [--follow] [--json] [<prompt>...]", summary: "Start a session, and send it a prompt", run: runNew},
 		{name: "send", usage: "[--attach <file>]... [--follow] [--json] <session> [<prompt>...]", summary: "Send a prompt, from the arguments or standard input", run: runSend},
@@ -84,10 +88,11 @@ func commandList() []command {
 		{name: "cancel", usage: "[--json] <session>", summary: "Cancel a session's turn", run: runCancel},
 		{name: "delete", usage: "[--yes] [--json] <session>", summary: "Delete a session in its harness", run: runDelete},
 		{name: "login", usage: "[<line>]", summary: "Log a line in to its harness", run: runLogin},
-		{name: "pair", usage: "[--json] [<code>]", summary: "Pair with a runner by its code, or open a pairing window here", run: runPair},
-		{name: "runners", usage: "[--json] [forget <runner>]", summary: "List the runners this computer paired with, or forget one", run: runRunners, choices: []string{"forget"}},
+		{name: "pair", usage: "[--for-runner | --as-runner] [--json] [<code>]", summary: "Pair with a runner by its code, or open a pairing window here", run: runPair},
+		{name: "runners", usage: "[--json] [forget <runner> | allow | disallow]", summary: "List the runners this computer paired with, forget one, or let runners drive this one", run: runRunners, choices: []string{"forget", "allow", "disallow"}},
 		{name: "devices", usage: "[--yes] [--json] [revoke <device>]", summary: "List the devices paired with the runner, or revoke one", run: runDevices, choices: []string{"revoke"}},
 		{name: "listen", usage: "[--port <port>] [--json] [<address>... | all | none]", summary: "Show or set the addresses the runner serves paired devices on", run: runListen},
+		{name: "self", usage: "[--json]", summary: "Name the session this runs in and its runner, so another runner's session can report back", run: runSelf},
 		{name: "completion", usage: "bash|zsh|fish", summary: "Print a shell completion script", run: runCompletion, choices: []string{"bash", "zsh", "fish"}},
 	}
 }
@@ -212,19 +217,16 @@ func (inv *invocation) hello() client.Hello {
 }
 
 // connect reaches the runner the command acts on: this computer's, through its Unix socket, or a
-// paired one named by --runner, over TLS.
+// paired one named by --runner.
 func (inv *invocation) connect() (*client.Client, error) {
 	if inv.runner != "" {
-		list, err := inv.pairedRunners()
-		if err != nil {
-			return nil, err
-		}
-		r, ok := findRunner(list, inv.runner)
-		if !ok {
-			return nil, failure("This computer hasn't paired with " + inv.runner + ". List the runners it has with: trestle runners")
-		}
-		return inv.connectTo(r)
+		return inv.connectToRunner(inv.runner)
 	}
+	return inv.connectLocal()
+}
+
+// connectLocal reaches this computer's runner, through its Unix socket.
+func (inv *invocation) connectLocal() (*client.Client, error) {
 	c, err := client.Dial(inv.ctx, inv.env.SocketPath, inv.hello())
 	if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) {
 		return nil, errNoRunner
@@ -265,6 +267,8 @@ func (inv *invocation) exit(err error) int {
 		code = exitNoRunner
 	case errors.As(err, &protocolErr):
 		switch protocolErr.Code {
+		case codeUnreachable:
+			code = exitNoRunner
 		case codeNeedsPerson:
 			code = exitNeedsPerson
 		case codeLoginRequired, codeLoginFailed:

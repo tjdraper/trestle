@@ -21,5 +21,6 @@
       "mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
     }
   },
-  "settingsCommands": ["plugin", "plugins", "marketplace", "mcp", "permissions", "hooks", "config", "add-dir"]
+  "settingsCommands": ["plugin", "plugins", "marketplace", "mcp", "permissions", "hooks", "config", "add-dir"],
+  "sessionEnv": "CLAUDE_CODE_SESSION_ID"
 }

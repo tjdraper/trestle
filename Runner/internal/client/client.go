@@ -75,6 +75,9 @@ type Client struct {
 	readErr error
 	// closingReason is why the runner said it closed the connection, in connection/closing.
 	closingReason string
+	// forward takes every message that isn't an answer to one of this client's calls, once the
+	// connection is relayed for another client (spec §12).
+	forward func(body []byte)
 }
 
 type response struct {
@@ -281,6 +284,9 @@ func (c *Client) Call(ctx context.Context, method string, params, result any) er
 	}
 	c.nextID++
 	id := strconv.Itoa(c.nextID)
+	if c.forward != nil {
+		id = strconv.Quote(relayIDPrefix + id)
+	}
 	answered := make(chan response, 1)
 	c.calls[id] = answered
 	c.mu.Unlock()
@@ -361,18 +367,20 @@ func (c *Client) read() {
 			break
 		}
 		c.mu.Lock()
-		if len(m.ID) > 0 && m.Method == "" {
-			if answered := c.calls[string(m.ID)]; answered != nil {
-				delete(c.calls, string(m.ID))
-				answered <- m.response
-			}
-		} else if m.Method != "" {
+		answered := c.calls[string(m.ID)]
+		switch {
+		case len(m.ID) > 0 && m.Method == "" && answered != nil:
+			delete(c.calls, string(m.ID))
+			answered <- m.response
+		case c.forward != nil:
 			if m.Method == "connection/closing" {
-				var p struct {
-					Reason string `json:"reason"`
-				}
-				_ = json.Unmarshal(m.Params, &p)
-				c.closingReason = p.Reason
+				c.closingReason = closingReason(m.Params)
+			}
+			// Delivered with c.mu held, so the relayed client gets messages in the order they came.
+			c.forward(body)
+		case m.Method != "":
+			if m.Method == "connection/closing" {
+				c.closingReason = closingReason(m.Params)
 			}
 			c.queue = append(c.queue, Notification{Method: m.Method, Params: m.Params})
 		}
@@ -391,6 +399,63 @@ func (c *Client) read() {
 	close(c.done)
 	_ = c.conn.Close()
 }
+
+func closingReason(params json.RawMessage) string {
+	var p struct {
+		Reason string `json:"reason"`
+	}
+	_ = json.Unmarshal(params, &p)
+	return p.Reason
+}
+
+// Relay asks the runner on this computer to relay the connection to a runner it paired with
+// (spec §12). From then on, every call goes to that runner, which Runner names.
+func (c *Client) Relay(ctx context.Context, name string) error {
+	var answer struct {
+		Runner Runner `json:"runner"`
+	}
+	if err := c.Call(ctx, "runners/relay", map[string]string{"name": name}, &answer); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.runner = answer.Runner
+	c.mu.Unlock()
+	return nil
+}
+
+// relayIDPrefix starts the IDs of a relaying client's own requests, which the client it relays
+// for never uses (spec §12).
+const relayIDPrefix = "relay-"
+
+// Forward relays the connection for another client: from now on, every message the runner sends
+// that isn't an answer to this client's own calls goes to deliver, as it came, starting with any
+// notifications not yet taken with Next. The client keeps the connection alive and signed in with
+// calls of its own, whose IDs start with relay-.
+func (c *Client) Forward(deliver func(body []byte)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, n := range c.queue {
+		body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": n.Method, "params": n.Params})
+		if err == nil {
+			deliver(body)
+		}
+	}
+	c.queue = nil
+	c.forward = deliver
+}
+
+// Send sends a message the client is relaying, as it came.
+func (c *Client) Send(body []byte) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	if err := protocol.WriteMessage(c.conn, body); err != nil {
+		return ErrClosed
+	}
+	return nil
+}
+
+// Done is closed once the connection has closed.
+func (c *Client) Done() <-chan struct{} { return c.done }
 
 func (c *Client) signal() {
 	select {

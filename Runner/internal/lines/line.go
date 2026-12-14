@@ -298,6 +298,11 @@ func (l *Line) run(ctx context.Context) error {
 	}
 
 	path, args, extra := l.manifest.expand(l.manifest.Agent, harness.path)
+	// Every command a session runs inherits these, so `trestle self` can name the session.
+	extra = append(extra, "TRESTLE_LINE="+l.manifest.ID)
+	if l.manifest.SessionEnv != "" {
+		extra = append(extra, "TRESTLE_SESSION_ENV="+l.manifest.SessionEnv)
+	}
 	home, _ := os.UserHomeDir()
 	p, err := startProcess(path, args, append(env, extra...), home)
 	if err != nil {

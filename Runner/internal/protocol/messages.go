@@ -19,6 +19,7 @@ const (
 	NeedsPerson
 	NeedsPersonToLowerOversight
 	NeedsPersonForSettingsCommand
+	NeedsPersonToAllowRunners
 )
 
 // Message describes one message of the protocol, as the spec's message index lists it.
@@ -28,6 +29,11 @@ type Message struct {
 	// BeforeSignIn is true for the requests a TLS connection can send before signing in.
 	BeforeSignIn bool
 	Person       PersonRule
+	// LocalOnly is true for the requests only a client on the runner's own computer can send.
+	LocalOnly bool
+	// NotForRunners is true for the requests a runner acting as a device is refused, besides
+	// those that need a person, since nobody is at it (spec §5).
+	NotForRunners bool
 }
 
 // Messages is every message of the protocol, in the order of the spec's message index.
@@ -40,11 +46,11 @@ var Messages = []Message{
 	{Method: "auth/token", Sender: SentByClient, BeforeSignIn: true},
 	{Method: "runner/status", Sender: SentByClient},
 	{Method: "lines/list", Sender: SentByClient},
-	{Method: "line/login/start", Sender: SentByClient},
-	{Method: "line/login/input", Sender: SentByClient},
+	{Method: "line/login/start", Sender: SentByClient, NotForRunners: true},
+	{Method: "line/login/input", Sender: SentByClient, NotForRunners: true},
 	{Method: "line/login/cancel", Sender: SentByClient},
 	{Method: "settings/get", Sender: SentByClient},
-	{Method: "settings/update", Sender: SentByClient},
+	{Method: "settings/update", Sender: SentByClient, Person: NeedsPersonToAllowRunners, NotForRunners: true},
 	{Method: "projects/list", Sender: SentByClient},
 	{Method: "projects/add", Sender: SentByClient},
 	{Method: "projects/remove", Sender: SentByClient},
@@ -64,19 +70,23 @@ var Messages = []Message{
 	{Method: "session/setOption", Sender: SentByClient, Person: NeedsPersonToLowerOversight},
 	{Method: "session/setTitle", Sender: SentByClient},
 	{Method: "session/takeOver", Sender: SentByClient},
-	{Method: "session/delete", Sender: SentByClient},
+	{Method: "session/delete", Sender: SentByClient, NotForRunners: true},
 	{Method: "permission/answer", Sender: SentByClient, Person: NeedsPerson},
 	{Method: "form/answer", Sender: SentByClient, Person: NeedsPerson},
 	{Method: "attachment/start", Sender: SentByClient},
 	{Method: "attachment/append", Sender: SentByClient},
 	{Method: "attachment/finish", Sender: SentByClient},
 	{Method: "attachments/usage", Sender: SentByClient},
-	{Method: "attachments/clear", Sender: SentByClient},
+	{Method: "attachments/clear", Sender: SentByClient, NotForRunners: true},
 	{Method: "devices/list", Sender: SentByClient},
-	{Method: "devices/revoke", Sender: SentByClient},
+	{Method: "devices/revoke", Sender: SentByClient, NotForRunners: true},
 	{Method: "pairing/open", Sender: SentByClient, Person: NeedsPerson},
 	{Method: "pairing/close", Sender: SentByClient},
 	{Method: "pairing/pair", Sender: SentByClient, BeforeSignIn: true},
+	{Method: "runners/pair", Sender: SentByClient, LocalOnly: true},
+	{Method: "runners/list", Sender: SentByClient, LocalOnly: true},
+	{Method: "runners/forget", Sender: SentByClient, LocalOnly: true},
+	{Method: "runners/relay", Sender: SentByClient, LocalOnly: true},
 	{Method: "connection/closing", Sender: SentByRunner},
 	{Method: "line/changed", Sender: SentByRunner},
 	{Method: "line/login/prompt", Sender: SentByRunner},
@@ -108,4 +118,5 @@ func LookUp(method string) (Message, bool) {
 const (
 	CodeUnauthenticated = 1001
 	CodeNeedsPerson     = 1004
+	CodeInvalidRequest  = -32600
 )

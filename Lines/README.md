@@ -23,7 +23,8 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
     "modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"],
     "configOptions": {"mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]}
   },
-  "settingsCommands": ["plugin", "mcp", "permissions"]
+  "settingsCommands": ["plugin", "mcp", "permissions"],
+  "sessionEnv": "CLAUDE_CODE_SESSION_ID"
 }
 ```
 
@@ -35,11 +36,14 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
 - **`${lineDir}`** is the line's folder, and **`${harness}`** is the harness's path. They work in `command`, `args`, and `env`.
 - **`oversight`** lists the line's modes, and the values of each config option that changes how much the harness asks before acting, from most oversight to least. Lowering oversight needs a person, and a mode or value it doesn't list counts as the least (`Protocol/spec.md` §5). Name every option that changes permissions.
 - **`settingsCommands`** are slash commands, without the `/`, that change settings, plugins, MCP servers, or permissions. A prompt starting with one needs a person.
+- **`sessionEnv`** names the environment variable the harness sets, in every command its agent runs, to the session's own ID. The runner starts the agent with `TRESTLE_LINE` set to the line's ID and `TRESTLE_SESSION_ENV` set to this name, so `trestle self` can name the session it runs in, and a session can tell one it starts on another runner where to send its result. Leave it out for a harness that doesn't set one.
 
 ## The Claude line
 
 `claude/adapter.env` pins the standalone build of `claude-agent-acp`, with each archive's SHA-256. To move to a new release, change `VERSION` and the checksums, which GitHub lists for each asset on the release page. The archive also holds a `claude` binary, which Trestle never ships: the line runs your installed `claude` through `CLAUDE_CODE_EXECUTABLE`.
 
 `BROWSER=/usr/bin/false` stops `claude auth login` opening a browser on the runner's computer, which may be on the other side of the room from you. The link goes to the client that started the login instead.
+
+Claude Code sets `CLAUDE_CODE_SESSION_ID` in its Bash tool's environment, so the Claude line names it in `sessionEnv`. The adapter runs every session in one process and chooses a new session's ID itself, so the runner can't set a per-session variable of its own.
 
 The settings commands cover Claude Code's `/plugin`, its aliases `/plugins` and `/marketplace`, and `/mcp`, which the adapter runs without a permission request, as well as `/permissions`, `/hooks`, `/config`, and `/add-dir`.

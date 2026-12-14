@@ -19,6 +19,8 @@ const maxListenAddresses = 16
 
 // Settings are every setting the runner has.
 type Settings struct {
+	// AllowRunners is whether other runners can pair with this one and drive its sessions.
+	AllowRunners bool `json:"allowRunners"`
 	// CloseIdleSessionsAfter is how many seconds a session stays open in its line while it's
 	// idle and nobody follows it.
 	CloseIdleSessionsAfter int `json:"closeIdleSessionsAfter"`
@@ -57,7 +59,7 @@ type Keeper struct {
 // default, so a hand-edited database never keeps the runner from starting.
 func Load(ctx context.Context, store Store) (*Keeper, error) {
 	k := &Keeper{store: store, current: Defaults}
-	for _, key := range []string{"closeIdleSessionsAfter", "listenAddresses", "listenPort"} {
+	for _, key := range []string{"allowRunners", "closeIdleSessionsAfter", "listenAddresses", "listenPort"} {
 		value, ok, err := store.Setting(ctx, key)
 		if err != nil {
 			return nil, err
@@ -72,6 +74,13 @@ func Load(ctx context.Context, store Store) (*Keeper, error) {
 // set checks and changes one setting, and returns its value as the store keeps it.
 func (s *Settings) set(key string, raw json.RawMessage) (string, error) {
 	switch key {
+	case "allowRunners":
+		var allow bool
+		if json.Unmarshal(raw, &allow) != nil {
+			return "", &InvalidError{"allowRunners must be true or false."}
+		}
+		s.AllowRunners = allow
+		return strconv.FormatBool(allow), nil
 	case "closeIdleSessionsAfter":
 		var n int
 		if json.Unmarshal(raw, &n) != nil || n < 60 || n > 86400 {

@@ -26,6 +26,9 @@ type Manifest struct {
 	// Settings are the slash commands that change settings, plugins, MCP servers, or
 	// permissions, which a prompt starts with only when a person sent it.
 	Settings []string `json:"settingsCommands,omitempty"`
+	// SessionEnv names the environment variable the harness sets, in the commands its agent runs,
+	// to the session's own ID, so a session can tell another where to report back.
+	SessionEnv string `json:"sessionEnv,omitempty"`
 
 	icon *Icon
 	dir  string
@@ -141,6 +144,9 @@ func (m Manifest) check() error {
 	}
 	if len(m.Oversight.Modes) == 0 {
 		return errors.New("it lists no modes in oversight")
+	}
+	if m.SessionEnv != "" && !envName.MatchString(m.SessionEnv) {
+		return errors.New("its sessionEnv isn't an environment variable's name")
 	}
 	if m.Harness != nil && (m.Harness.Command == "" || m.Harness.Minimum != "" && parseVersion(m.Harness.Minimum) == nil) {
 		return errors.New("its harness needs a command, and a minimum that's a version such as 2.1.328")

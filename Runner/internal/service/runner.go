@@ -16,8 +16,10 @@ import (
 
 	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/authentication"
+	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/pairing"
+	"github.com/tjdraper/trestle/Runner/internal/remote"
 	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
@@ -115,7 +117,8 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	keyHash := tlsidentity.EncodeKeyHash(identity.KeyHash)
 
-	server := socket.NewServer(describe(cfg.Version), cfg.Log)
+	self := describe(cfg.Version)
+	server := socket.NewServer(self, cfg.Log)
 	server.Network = &socket.Network{
 		Identity:      identity,
 		Auth:          authentication.New(db, keyHash, authentication.NewLimiter(time.Now), time.Now),
@@ -125,6 +128,8 @@ func Run(ctx context.Context, cfg Config) error {
 		CheckPassword: pairing.CheckPassword,
 		Now:           time.Now,
 	}
+	server.Remote = remote.New(db, devicekeys.Default("Trestle runner device key", cfg.DataDir, "runners"),
+		remote.Self{Name: self.Name, Version: self.Version, Platform: self.OS}, cfg.Log)
 	server.Lines = registry
 	server.Sessions = coordinator
 	server.Settings = keeper

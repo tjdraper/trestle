@@ -104,6 +104,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 | `form/answer` | always |
 | `session/setMode`, `session/setOption` | when the change lowers the session's oversight |
 | `session/prompt` | when the prompt starts with a slash command the line's manifest lists as changing settings, plugins, MCP servers, or permissions, such as Claude's `/plugin`, `/mcp`, and `/permissions`, which the Claude adapter runs without asking permission |
+| `settings/update` | when it turns `allowRunners` on (§6), which lets other runners drive this one's sessions |
 | `pairing/open` | always, and the runner checks that someone is there (below) |
 
 **What a client checks before sending one,** and sends `"byPerson": true` in its parameters only when it holds:
@@ -115,7 +116,9 @@ A paired device or a program on the runner's computer can do what a person can, 
 
 - a request without `"byPerson": true`
 - any of these from a connection that said `"interactive": false` in `hello`
-- any of these from a runner acting as a device (C2), whatever it says. A device is a runner when it paired through a window opened for a runner (§12), never because it says so.
+- any of these from a runner acting as a device, whatever it says. A device is a runner when it paired through a window opened for a runner (§12), never because it says so.
+
+**A runner acting as a device** acts for agents, with nobody at it. Besides the messages above, the runner refuses it these with `needsPerson`, whatever its parameters: `settings/update`, `devices/revoke`, `line/login/start`, `line/login/input`, `session/delete`, and `attachments/clear`. Everything else works, so it can start, prompt, follow, and cancel sessions (§12).
 
 **Oversight** comes from the line's manifest, never from how the line labels an option. The manifest lists the line's modes from most oversight to least, such as `plan`, `default`, `acceptEdits`, `auto`, then `bypassPermissions` for Claude, and names each config option that changes oversight, with its values in the same order. A mode or value the manifest doesn't list counts as the least oversight of all, so a new mode in the harness needs a person until the manifest says otherwise. A config option the manifest doesn't name needs no person, so a manifest has to name every option that changes permissions.
 
@@ -132,7 +135,7 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 - Every program running as you can reach the Unix socket (§4 of the plan), and a paired device holds its key. Either could claim `"interactive": true` and `"byPerson": true`. So for everything but pairing, the person rule holds because Trestle's own clients keep it, and the runner's checks catch a client that says it can't ask a person, such as the CLI run plainly by an agent.
 - The CLI's terminal check stops an agent that runs `trestle` as a command, but not one that drives it through a pseudo-terminal or tmux and types the confirmation itself.
 - The runner can't tell that a presence key needs Face ID or Touch ID: a device registers its own presence key when it pairs, and a modified client could register an ordinary key. So `pairing/open` is checked by the runner itself only with `{"kind": "runner"}`. With `deviceKey`, it holds because Trestle's own apps keep the key in the Secure Enclave behind user presence.
-- A runner acting as a device is refused all of these, since its kind comes from how it paired.
+- A runner acting as a device is refused all of these, since its kind comes from how it paired. But any program on its computer can drive this runner through it (§12), so turning `allowRunners` on trusts every program running as you on each runner that pairs.
 
 ## 6. The runner and its lines
 
@@ -166,11 +169,12 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 The runner keeps its settings in its store. `settings/get` answers with `settings`, holding every one. `settings/update` with `settings`, holding only those to change, checks them all before changing any, refuses a value out of range or a setting it doesn't know with `-32602`, and answers with every setting. `settings/changed` then carries every setting to each signed-in connection.
 
 ```json
-{"settings": {"closeIdleSessionsAfter": 600, "listenAddresses": [], "listenPort": 4485}}
+{"settings": {"allowRunners": false, "closeIdleSessionsAfter": 600, "listenAddresses": [], "listenPort": 4485}}
 ```
 
 | Setting | Meaning |
 | --- | --- |
+| `allowRunners` | Whether other runners can pair with this one and drive its sessions (§12). `false` by default. Turning it on needs a person (§5). Turning it off closes every connection from a runner, and refuses runners signing in until it's on again, without forgetting them. |
 | `closeIdleSessionsAfter` | Seconds a session stays open in its line while it's `idle` and nobody follows it, before the runner closes it so a terminal can resume it safely (§6 of the plan). From 60 to 86400, and 600 by default. |
 | `listenAddresses` | The IP addresses the runner serves TLS on, beyond its Unix socket, such as its Tailscale address, or `["all"]` alone for every address the computer has. At most 16, and none by default. An address the computer doesn't have yet, such as Tailscale's before it logs in, is listened on within a few seconds of appearing. |
 | `listenPort` | The TCP port for `listenAddresses`. From 1024 to 65535, and 4485 by default. |
@@ -264,6 +268,7 @@ A session can be followed while `closed` or `heldByTerminal`. The runner then re
 - `stopReason`, ACP's reason, when a turn has just ended, such as `end_turn` or `cancelled`
 - `error`, `{"code", "message"}`, when the turn failed instead
 - `canTakeOver`, while `heldByTerminal`, once the terminal's turn has ended
+- `queued`, how many prompts wait for the turn to end (Sending, below), whenever any do. A `session/state` with the same state comes each time one is queued.
 
 **How the runner tells that a terminal has a session.** The Claude adapter guards against two writers: it refuses to load, resume, or prompt a session that another live Claude Code process holds, with ACP's `-32600` and `data.reason` `thread_active_writer`. When the runner's own `session/load` gets that refusal, the session is `heldByTerminal`. In the session list, a session the runner doesn't have open is `heldByTerminal` when the adapter's session index reports it `running` or `requires_action`, and `closed` otherwise, since the index reports a session a terminal holds between turns as `idle`, the same as one nobody holds.
 
@@ -316,9 +321,9 @@ Every event carries a `position`, and `session/caughtUp` carries the last one, o
 ### Sending
 
 - **`session/prompt`** with `sessionId`, `prompt` (ACP content blocks), and an `idempotencyKey` answers `{}` once the line has the prompt. The turn's progress comes as events and `session/state`. The key is the runner's own, since ACP v1 has none: it's unique to the session, the runner keeps it in its store for 24 hours, across restarts, and checks it before anything else. A prompt sent again with a key it has seen, such as after a dropped connection, answers `{}` again and isn't sent to the line, even while its own turn is running. The prompt can hold only the content the line's ACP prompt capabilities allow, and attachments as §11 says.
-- **A session that's `running` or `waitingOnPerson`** refuses a prompt with `sessionBusy` (1011). C2 adds queuing.
+- **A session that's `running` or `waitingOnPerson` queues a prompt,** answering `{"queued": true}` at once, and sends it to the line once the turn ends, however it ends, after any queued before it. Its echo comes when it's sent. At most 16 wait at once, and past that the runner refuses with `sessionBusy` (1011). Queued prompts are kept only in memory, and are dropped, and logged, when the session leaves its line before they're sent, such as when the line crashes or the session is deleted.
 - **A session that's `heldByTerminal`** refuses `session/prompt`, `cancel`, `setMode`, `setOption`, `setTitle`, and `delete` with `heldByTerminal` (1012). It still takes `session/open`, `unfollow`, `organize`, and `takeOver`. `session/takeOver` takes it once `canTakeOver` is true: the runner opens it in its line, sends `session/reset`, and it's `idle`.
-- **`session/cancel`** ends the current turn. Any waiting permission request is answered with ACP's `cancelled` outcome, and resolved for every follower.
+- **`session/cancel`** ends the current turn. Any waiting permission request is answered with ACP's `cancelled` outcome, and resolved for every follower. Prompts queued behind the turn stay queued, since each is a request someone made, such as another session's report.
 - **`session/setMode`** with `modeId`, and **`session/setOption`** with `configId` and `value`, change the session's options through ACP's `session/set_mode` and `session/set_config_option`. Lowering oversight needs a person (§5).
 - **`session/setTitle`** with `title` sets the harness's title through ACP's `session/set_title` when the line offers it, so it shows in `claude --resume` too, and Trestle's own title when it doesn't.
 - **`session/delete`** deletes it in the harness through ACP's `session/delete`, with its attachments. The client asks for confirmation first. Followers get `session/state` with `closed` and `"deleted": true`, and stop following it, and subscribers get it in `removed`.
@@ -381,17 +386,30 @@ A device is `{"deviceId", "name", "kind", "platform", "pairedAt", "lastSeenAt", 
 
 ### Pairing
 
-1. **A paired client opens a window** with `pairing/open`, which needs a person and proof they're there (§5). It answers with a `pairingId`, the `code`, and `expiresAt`, five minutes later. While the runner listens on no network address (§6), it refuses with `-32602`, since the code would carry nowhere to connect. The client shows the code as a QR code and as text to copy. With `"forRunner": true`, the window pairs another runner, and is refused with `-32602` unless runner pairing is turned on (C2). A device that pairs through it is a runner (§5), and one that pairs through any other window never is, whatever `device.kind` says.
+1. **A paired client opens a window** with `pairing/open`, which needs a person and proof they're there (§5). It answers with a `pairingId`, the `code`, and `expiresAt`, five minutes later. While the runner listens on no network address (§6), it refuses with `-32602`, since the code would carry nowhere to connect. The client shows the code as a QR code and as text to copy. With `"forRunner": true`, the window pairs another runner (below), and is refused with `-32602` unless `allowRunners` is on (§6). A device that pairs through it is a runner (§5), whatever `device.kind` says, and one that pairs through any other window never is: its `device.kind` has to be `app` or `cli`, and anything else is refused with `-32602`.
 2. **The code** is `trestle-pair-1.` and then base64url without padding of a JSON object: the runner's `name`, its `addresses` (each `host:port`), its `keyHash`, the one-time `token`, and `expiresAt`. There's no short code to type, since that would mean trusting the network for the key.
 3. **The new device connects** to one of the addresses, checks the runner's key against `keyHash` before sending anything, sends `hello`, then `pairing/pair` with the `token`, its `device` (`name`, `kind`, and `platform`), its `publicKey`, and its `presenceKey` when it has one. It answers with the new `deviceId` and `runner`, `{"name"}`, and the device then signs in (§4).
 4. **The opener gets `pairing/completed`** with the `pairingId` and the new device. The window closes once used, when it expires, or with `pairing/close`.
 
 A token that's wrong, used, or expired, or a `pairing/pair` with no window open, gets `pairingRefused` (1005), and counts toward the rate limit (§4).
 
+### Runners driving each other
+
+A runner can pair with another runner as a device, so programs on its computer, such as a session's agent, drive the other runner's sessions through it without a device key of their own (§13 of the plan). Each direction is its own pairing, turned on by `allowRunners` on the runner being driven.
+
+1. **On the runner to be driven,** a person turns `allowRunners` on (§6) and opens a window with `"forRunner": true` (Pairing, above).
+2. **On the runner that drives it,** a client sends `runners/pair` with the `code`. The runner pairs as above, with its own name, `kind` `runner`, and no presence key, keeps its device key where §8 of the plan keeps keys, and signs in once to check it. It answers with `runner`, as `runners/list` gives it. Pairing again with a runner, or with another of the same name, replaces it. The other runner's refusals come back as they are, such as `pairingRefused` for a used code, and `-32602` for a code from a window that isn't for a runner.
+3. **`runners/list`** answers with `runners`, each `{"name", "addresses", "pairedAt"}`. **`runners/forget`** with `name` forgets one and its key. The other runner lists this one as a device until it's revoked there.
+4. **`runners/relay`** with `name` connects to that runner over TLS, signs in as this runner's device, and answers with `runner`, `{"name", "version"}`, as the other runner names itself. From then on, every message the client sends on this connection goes to the other runner unchanged, and every message the other runner sends comes back unchanged, so the client speaks to the other runner as if it had connected there, without a second `hello`. The relaying runner keeps that connection alive and signed in with requests of its own, whose IDs are strings starting with `relay-` and whose answers it keeps, so a client never uses such IDs on a relayed connection. When either side closes, the relay closes the other.
+
+- **These four answer only on the Unix socket,** and are refused over TLS with `-32600`, so a paired device can't reach through this runner to the runners it paired with.
+- **Names match ignoring case.** An unknown name gets `notFound` with `data.kind` `runner`.
+- **`runnerUnreachable` (1050)** answers `runners/pair` or `runners/relay` when the other runner doesn't answer at any of its addresses, answers with a key other than the one in the code or the pairing, or refuses to sign this runner in, such as after revoking it or turning `allowRunners` off, with `data.reason` `unreachable`, `wrongKey`, or `refused`.
+
 ## 13. The connection
 
 - **`ping`** answers `{}`. A client on TLS sends one every 30 seconds, and the runner closes a TLS connection it hasn't heard from in 90.
-- **`connection/closing`** comes just before the runner closes a connection itself, with `reason`: `revoked`, `tokenExpired`, `runnerStopping`, or `tooSlow`, when a client fell so far behind that the runner stopped holding what it hadn't sent. The client reconnects, except after `revoked`, and opens its sessions again with `after` (§9).
+- **`connection/closing`** comes just before the runner closes a connection itself, with `reason`: `revoked`, `tokenExpired`, `runnerStopping`, `tooSlow`, when a client fell so far behind that the runner stopped holding what it hadn't sent, or `runnersNotAllowed`, to a runner acting as a device when `allowRunners` was turned off (§6). The client reconnects, except after `revoked` and `runnersNotAllowed`, and opens its sessions again with `after` (§9).
 - **A dropped connection** stops following every session it followed. Nothing else changes: sessions keep running, and a waiting permission request waits for another device or the reconnect.
 
 ## 14. Errors
@@ -422,6 +440,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1024 | loginFailed | Logging a line in failed. Only in `line/login/finished`. |
 | 1030 | attachmentRejected | `data.reason` is `tooLarge` or `mismatch`. |
 | 1040 | lineError | The line returned an ACP error. `data.acp` holds it. |
+| 1050 | runnerUnreachable | The runner couldn't reach a runner it paired with, or was refused there (§12). `data.reason` is `unreachable`, `wrongKey`, or `refused`. |
 
 ## 15. Message index
 
@@ -441,7 +460,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `line/login/input` | client | | | §6 |
 | `line/login/cancel` | client | | | §6 |
 | `settings/get` | client | | | §6 |
-| `settings/update` | client | | | §6 |
+| `settings/update` | client | | allowing runners | §6 |
 | `projects/list` | client | | | §7 |
 | `projects/add` | client | | | §7 |
 | `projects/remove` | client | | | §7 |
@@ -474,6 +493,10 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `pairing/open` | client | | always | §12 |
 | `pairing/close` | client | | | §12 |
 | `pairing/pair` | client | yes | | §12 |
+| `runners/pair` | client | | | §12 |
+| `runners/list` | client | | | §12 |
+| `runners/forget` | client | | | §12 |
+| `runners/relay` | client | | | §12 |
 | `connection/closing` | runner | | | §13 |
 | `line/changed` | runner | | | §6 |
 | `line/login/prompt` | runner | | | §6 |
@@ -504,7 +527,7 @@ Each file in `fixtures/` is one exchange, as JSON:
 }
 ```
 
-- **`connections`** names each connection in the exchange, with its `transport`, `local` for the Unix socket or `tls`, and whether it's `interactive`, as its `hello` says.
+- **`connections`** names each connection in the exchange, with its `transport`, `local` for the Unix socket or `tls`, whether it's `interactive`, as its `hello` says, and `runner` when it's a runner acting as a device. A connection relayed to another runner counts as one once `runners/relay` answers (§12).
 - **`exchange`** lists every message in the order it crosses its connection. Messages on different connections are listed in the order they happen.
 - **Values are examples.** Keys, signatures, tokens, and codes are made up, and the runner's real ones never appear in a fixture.
 
@@ -517,6 +540,7 @@ Every client's tests read every fixture. The Go module's tests check each agains
 - every request gets one answer, and the runner sends a TLS connection no notification before it signs in, and no `runner` in its answer to `hello`
 - a TLS connection is refused everything outside §4's list before signing in
 - a request needing a person without a person behind it is refused (§5), including a switch to `bypassPermissions`, while a switch to `plan` never is
+- a runner acting as a device is refused what §5 refuses it, and a TLS connection is refused the requests §12 keeps to the Unix socket
 - every error code, in a response or inside a notification, is in §14
 - every message in §15 appears in some fixture
 
@@ -524,7 +548,5 @@ They don't check each message's fields yet. A JSON Schema for each message would
 
 ## Left to later slices
 
-- **C2** adds its setting (§6) for runner pairing.
-- **C2** adds queuing a prompt to a busy session, and a runner as a device.
 - **E5** adds listing a project's files for @-mentions, since `files/browse` lists only folders.
 - **F4** adds registering a device for push notifications, and the per-device settings for them.

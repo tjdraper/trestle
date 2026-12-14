@@ -1,4 +1,7 @@
-package cli
+// Package devicekeys keeps the private keys a device signs in to paired runners with, as PKCS #8,
+// each under a name: the Keychain on the Mac, and files only their user can read on Linux (§8 of
+// the plan). The CLI keeps its keys here, and so does a runner that pairs with other runners.
+package devicekeys
 
 import (
 	"errors"
@@ -7,31 +10,31 @@ import (
 	"path/filepath"
 )
 
-// DeviceKeys keeps the private key the CLI signs in to each paired runner with, as PKCS #8, by a
-// name made from the runner's key hash (§8 of the plan).
-type DeviceKeys interface {
+// Keys keeps keys by name.
+type Keys interface {
 	Load(name string) ([]byte, error)
 	// Save stores the key, replacing any key already saved under the name.
 	Save(name string, der []byte) error
 	Delete(name string) error
 }
 
-var errNoDeviceKey = errors.New("no device key saved")
+// ErrNoKey is returned by Load for a name with no key saved.
+var ErrNoKey = errors.New("devicekeys: no key saved")
 
-// FileKeys keeps each key in a file in Dir that only its user can read, as on Linux, where a
-// server has no unlocked keyring.
-type FileKeys struct {
+// Files keeps each key in a file in Dir that only its user can read, as on Linux, where a server
+// has no unlocked keyring.
+type Files struct {
 	Dir string
 }
 
-func (f FileKeys) path(name string) string { return filepath.Join(f.Dir, name+".key") }
+func (f Files) path(name string) string { return filepath.Join(f.Dir, name+".key") }
 
 // Load reads a key, refusing a file other users can read.
-func (f FileKeys) Load(name string) ([]byte, error) {
+func (f Files) Load(name string) ([]byte, error) {
 	path := f.path(name)
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, errNoDeviceKey
+		return nil, ErrNoKey
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the device key: %w", err)
@@ -39,7 +42,7 @@ func (f FileKeys) Load(name string) ([]byte, error) {
 	if info.Mode().Perm()&0o077 != 0 {
 		return nil, fmt.Errorf("%s can be read by other users; make it 0600", path)
 	}
-	der, err := os.ReadFile(path) //nolint:gosec // G304: the path is the CLI's own data directory and a name made from a key hash.
+	der, err := os.ReadFile(path) //nolint:gosec // G304: a private directory and a name made from a key hash.
 	if err != nil {
 		return nil, fmt.Errorf("reading the device key: %w", err)
 	}
@@ -47,23 +50,23 @@ func (f FileKeys) Load(name string) ([]byte, error) {
 }
 
 // Save writes the key to a new private file, then moves it into place.
-func (f FileKeys) Save(name string, der []byte) error {
+func (f Files) Save(name string, der []byte) error {
 	if err := os.MkdirAll(f.Dir, 0o700); err != nil {
 		return fmt.Errorf("saving the device key: %w", err)
 	}
-	return writePrivateFile(f.path(name), der)
+	return WritePrivateFile(f.path(name), der)
 }
 
 // Delete removes a key, if there is one.
-func (f FileKeys) Delete(name string) error {
+func (f Files) Delete(name string) error {
 	if err := os.Remove(f.path(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("deleting the device key: %w", err)
 	}
 	return nil
 }
 
-// writePrivateFile replaces path with data in a file only its user can read.
-func writePrivateFile(path string, data []byte) error {
+// WritePrivateFile replaces path with data in a file only its user can read.
+func WritePrivateFile(path string, data []byte) error {
 	file, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
 	if err != nil {
 		return fmt.Errorf("saving %s: %w", filepath.Base(path), err)

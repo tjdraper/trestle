@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,7 +14,9 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/authentication"
+	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
 	"github.com/tjdraper/trestle/Runner/internal/pairing"
+	"github.com/tjdraper/trestle/Runner/internal/remote"
 	"github.com/tjdraper/trestle/Runner/internal/socket"
 	"github.com/tjdraper/trestle/Runner/internal/store"
 	"github.com/tjdraper/trestle/Runner/internal/tlsidentity"
@@ -22,6 +25,13 @@ import (
 // startNetworkRunner serves a runner that also listens for paired devices over TLS on a loopback
 // port, where the person at its computer always confirms, and returns its socket's path.
 func startNetworkRunner(t *testing.T) string {
+	t.Helper()
+	return startPairableRunner(t, "Ivy", "idle.json")
+}
+
+// startPairableRunner is startNetworkRunner for a runner with another name and recording, which
+// can also pair with other runners, keeping its device keys in a temporary folder.
+func startPairableRunner(t *testing.T, name, recording string, configure ...func(*socket.Server, *store.Store)) string {
 	t.Helper()
 	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -33,7 +43,8 @@ func startNetworkRunner(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return startRunner(t, "idle.json", func(server *socket.Server, db *store.Store) {
+	keys := devicekeys.Files{Dir: t.TempDir()}
+	return startNamedRunner(t, name, recording, append([]func(*socket.Server, *store.Store){func(server *socket.Server, db *store.Store) {
 		_, err := server.Settings.Update(context.Background(), map[string]json.RawMessage{
 			"listenAddresses": json.RawMessage(`["127.0.0.1"]`), "listenPort": json.RawMessage(strconv.Itoa(port)),
 		})
@@ -56,18 +67,19 @@ func startNetworkRunner(t *testing.T) string {
 			},
 			Now: time.Now,
 		}
-	})
+		server.Remote = remote.New(db, keys, remote.Self{Name: name, Version: "test", Platform: "macOS"}, slog.New(slog.DiscardHandler))
+	}}, configure...)...)
 }
 
-var codePattern = regexp.MustCompile(`trestle pair (trestle-pair-1\.\S+)`)
+var codePattern = regexp.MustCompile(`trestle pair (?:--as-runner )?(trestle-pair-1\.\S+)`)
 
 // openWindow runs trestle pair on the runner's computer, as a person at its terminal, and returns
 // the code it prints and the command's result once a device pairs.
-func openWindow(t *testing.T, ivy Env, stdin string) (string, <-chan result) {
+func openWindow(t *testing.T, ivy Env, stdin string, args ...string) (string, <-chan result) {
 	t.Helper()
 	out := &lockedBuffer{}
 	done := make(chan result, 1)
-	go func() { done <- runWith(out, ivy, stdin, "pair") }()
+	go func() { done <- runWith(out, ivy, stdin, append([]string{"pair"}, args...)...) }()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if m := codePattern.FindStringSubmatch(out.String()); m != nil {
@@ -87,7 +99,7 @@ func TestCLIPairsUsesARunnerAndIsRefusedOnceRevoked(t *testing.T) {
 	laptopDir := t.TempDir()
 	laptop := Env{
 		SocketPath: filepath.Join(laptopDir, "runner.sock"), Version: "test", Platform: "Linux",
-		DataDir: laptopDir, DeviceKeys: FileKeys{Dir: filepath.Join(laptopDir, "devices")}, DeviceName: "Laptop",
+		DataDir: laptopDir, DeviceKeys: devicekeys.Files{Dir: filepath.Join(laptopDir, "devices")}, DeviceName: "Laptop",
 	}
 	run := func(env Env, stdin string, args ...string) result {
 		return runWith(&lockedBuffer{}, env, stdin, args...)

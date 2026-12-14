@@ -23,6 +23,9 @@ type watcher struct {
 
 	state   string
 	pending []waiting
+	// queued is set once the prompt it sent waits behind the session's turn, so the turn that
+	// ends the follow is the last one queued.
+	queued bool
 
 	// lastKind is the kind of the last thing printed, and atLineStart whether it ended a line,
 	// so a new kind of content starts on a line of its own.
@@ -91,6 +94,8 @@ func (w *watcher) closed(err error) error {
 			return failure("The runner revoked this device. Pair with it again to use it.")
 		case "runnerStopping":
 			return failure("The runner stopped.")
+		case "runnersNotAllowed":
+			return failure(w.c.Runner().Name + " stopped letting other runners drive it.")
 		}
 		return failure("The runner closed the connection.")
 	}
@@ -132,6 +137,7 @@ func (w *watcher) handle(n client.Notification) (bool, error) {
 		} `json:"answeredBy"`
 		Update  json.RawMessage `json:"update"`
 		Session summary         `json:"session"`
+		Queued  int             `json:"queued"`
 	}
 	if err := json.Unmarshal(n.Params, &p); err != nil {
 		return false, fmt.Errorf("decoding %s: %w", n.Method, err)
@@ -166,6 +172,8 @@ func (w *watcher) handle(n client.Notification) (bool, error) {
 		was := w.state
 		w.state = p.State
 		switch {
+		case w.queued && p.Queued > 0 && !p.Deleted:
+			// A turn ahead of the prompt this sent ended, and the next starts at once.
 		case p.Deleted:
 			w.line("state", "[The session was deleted]")
 			return true, nil
@@ -296,7 +304,10 @@ func (w *watcher) prompt(blocks []map[string]any, follow bool) error {
 		"prompt":         blocks,
 		"idempotencyKey": randomKey(),
 	}
-	err := w.c.Call(w.inv.ctx, "session/prompt", params, nil)
+	var sent struct {
+		Queued bool `json:"queued"`
+	}
+	err := w.c.Call(w.inv.ctx, "session/prompt", params, &sent)
 	if isCode(err, codeNeedsPerson) && w.inv.canAsk() {
 		// A refused prompt's key is released, so the same one is sent again.
 		ok, askErr := w.inv.confirm("This prompt runs a command that changes plugins, MCP servers, settings, or permissions. Send it?")
@@ -304,19 +315,23 @@ func (w *watcher) prompt(blocks []map[string]any, follow bool) error {
 			return askErr
 		}
 		params["byPerson"] = true
-		err = w.c.Call(w.inv.ctx, "session/prompt", params, nil)
+		err = w.c.Call(w.inv.ctx, "session/prompt", params, &sent)
 	}
 	if err != nil {
 		return err
 	}
 	if !follow {
-		if w.inv.json {
-			return w.inv.printJSON(map[string]any{"sent": true, "sessionId": w.id})
+		switch {
+		case w.inv.json:
+			return w.inv.printJSON(map[string]any{"sent": true, "queued": sent.Queued, "sessionId": w.id})
+		case sent.Queued:
+			w.inv.printf("Queued. The session is in a turn, and gets it once the turn ends. Follow it with: trestle follow %s\n", w.id)
+		default:
+			w.inv.printf("Sent. Follow it with: trestle follow %s\n", w.id)
 		}
-		w.inv.printf("Sent. Follow it with: trestle follow %s\n", w.id)
 		return nil
 	}
-	w.state = "running"
+	w.state, w.queued = "running", sent.Queued
 	return w.untilTurnEnds()
 }
 

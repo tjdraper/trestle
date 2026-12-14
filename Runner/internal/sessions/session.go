@@ -9,6 +9,7 @@ import (
 
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
+	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
 // The states of a session (Protocol/spec.md §9).
@@ -54,11 +55,19 @@ type Session struct {
 	stream       stream
 	followers    map[Follower]bool
 	pending      map[string]*request
-	idle         *time.Timer
-	deleted      bool
+	// queue holds prompts sent during a turn, which go to the line in order once it ends.
+	queue   []queuedPrompt
+	idle    *time.Timer
+	deleted bool
 	// sink takes what the line sends about the session in place of its stream, while the
 	// session is read for someone other than its followers, such as the search index.
 	sink func(kind string, update json.RawMessage)
+}
+
+// queuedPrompt is a prompt waiting for the session's turn to end, ready for its line.
+type queuedPrompt struct {
+	prompt []json.RawMessage
+	inline []store.Attachment
 }
 
 // stream is the events the runner holds for a session, so it can send them again.
@@ -234,6 +243,9 @@ func (s *Session) setStateLocked(state string, extra map[string]any) {
 	if state == StateHeldByTerminal {
 		params["canTakeOver"] = s.canTakeOver
 	}
+	if len(s.queue) > 0 {
+		params["queued"] = len(s.queue)
+	}
 	for f := range s.followers {
 		f.Notify("session/state", params)
 	}
@@ -368,6 +380,7 @@ func (s *Session) lineStopped() {
 	}
 	s.inLine = false
 	s.resolveAllLocked()
+	s.dropQueueLocked()
 	extra := map[string]any{}
 	if s.state == StateRunning || s.state == StateWaitingOnPerson {
 		extra["error"] = map[string]any{"code": codeLineUnavailable, "message": "The line stopped unexpectedly and is starting again."}

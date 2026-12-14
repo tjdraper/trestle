@@ -14,9 +14,9 @@ func TestTokenWorksOnceAndOnlyWhileOpen(t *testing.T) {
 	// Arrange
 	c := &clock{t: time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC)}
 	w := NewWindows(c.now)
-	used := w.Open("mac")
-	expired := w.Open("mac")
-	closed := w.Open("mac")
+	used := w.Open("mac", false)
+	expired := w.Open("mac", false)
+	closed := w.Open("mac", false)
 	w.Close(closed.ID)
 
 	// Act
@@ -36,18 +36,18 @@ func TestTokenWorksOnceAndOnlyWhileOpen(t *testing.T) {
 	}
 }
 
-func TestValidDoesNotUseTheTokenUp(t *testing.T) {
+func TestFindDoesNotUseTheTokenUp(t *testing.T) {
 	// Arrange
 	w := NewWindows(time.Now)
-	win := w.Open("mac")
+	win := w.Open("mac", true)
 
 	// Act
-	valid := w.Valid(win.Token)
+	found, valid := w.Find(win.Token)
 	taken, ok := w.Take(win.Token)
 
 	// Assert
-	if !valid || !ok || taken.ID != win.ID || taken.Opener != "mac" {
-		t.Errorf("Valid %v, then Take %+v %v", valid, taken, ok)
+	if !valid || !found.ForRunner || !ok || taken.ID != win.ID || taken.Opener != "mac" {
+		t.Errorf("Find %+v %v, then Take %+v %v", found, valid, taken, ok)
 	}
 }
 

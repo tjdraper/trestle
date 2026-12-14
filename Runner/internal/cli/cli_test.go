@@ -26,10 +26,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// startRunner serves a runner whose one line, claude, plays the recording in the sessions
-// package's testdata, and returns its socket's path. Its data directory is the socket's folder.
-// configure can set the server up further before it serves.
+// startRunner serves a runner named Ivy whose one line, claude, plays the recording in the
+// sessions package's testdata, and returns its socket's path. Its data directory is the socket's
+// folder. configure can set the server up further before it serves.
 func startRunner(t *testing.T, recording string, configure ...func(*socket.Server, *store.Store)) string {
+	t.Helper()
+	return startNamedRunner(t, "Ivy", recording, configure...)
+}
+
+// startNamedRunner is startRunner for a runner with another name.
+func startNamedRunner(t *testing.T, name, recording string, configure ...func(*socket.Server, *store.Store)) string {
 	t.Helper()
 	agent := acptest.New(t, filepath.Join("..", "sessions", "testdata", recording))
 	lineDir := t.TempDir()
@@ -71,7 +77,7 @@ func startRunner(t *testing.T, recording string, configure ...func(*socket.Serve
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := socket.NewServer(socket.Runner{Name: "Ivy", Version: "test", OS: "macOS", Arch: "arm64"}, log)
+	server := socket.NewServer(socket.Runner{Name: name, Version: "test", OS: "macOS", Arch: "arm64"}, log)
 	kept, err := attachments.Open(dir, db, log)
 	if err != nil {
 		t.Fatal(err)

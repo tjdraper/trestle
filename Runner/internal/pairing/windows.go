@@ -61,6 +61,8 @@ type Window struct {
 	Expires time.Time
 	// Opener is who opened the window, told when a device pairs through it.
 	Opener any
+	// ForRunner is whether the window pairs another runner, which then acts as a device.
+	ForRunner bool
 }
 
 // Windows are the open pairing windows. They're kept in memory only, so restarting the runner
@@ -78,8 +80,8 @@ func NewWindows(now func() time.Time) *Windows {
 }
 
 // Open opens a window with a new one-time token.
-func (w *Windows) Open(opener any) Window {
-	win := Window{ID: authentication.ID("pw_"), Token: authentication.Random(), Expires: w.now().Add(Lifetime), Opener: opener}
+func (w *Windows) Open(opener any, forRunner bool) Window {
+	win := Window{ID: authentication.ID("pw_"), Token: authentication.Random(), Expires: w.now().Add(Lifetime), Opener: opener, ForRunner: forRunner}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.dropExpired()
@@ -94,12 +96,11 @@ func (w *Windows) Close(id string) {
 	delete(w.open, id)
 }
 
-// Valid reports whether the token opens a window, without using it up.
-func (w *Windows) Valid(token string) bool {
+// Find returns the window the token opens, without using it up.
+func (w *Windows) Find(token string) (Window, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_, ok := w.find(token)
-	return ok
+	return w.find(token)
 }
 
 // Take uses up the token, closing its window, and returns the window.

@@ -14,7 +14,7 @@ import (
 // until a device pairs or the window closes. It needs a person at a terminal, who confirms, then
 // proves they're there: with Touch ID or the password on the Mac, which the runner asks for itself,
 // or the account password on Linux, which the CLI reads and the runner checks (Protocol/spec.md §5).
-func openPairingWindow(inv *invocation) error {
+func openPairingWindow(inv *invocation, forRunner bool) error {
 	if inv.runner != "" {
 		// The CLI has no presence key, so it can open a window only on its own computer.
 		return failure("trestle opens a pairing window only on this computer's runner. Run trestle pair on " + inv.runner + " itself.")
@@ -28,8 +28,23 @@ func openPairingWindow(inv *invocation) error {
 	}
 	defer func() { _ = c.Close() }()
 	name := c.Runner().Name
+	question := "Open a pairing window on " + name + "? A device with its code can then use every session here."
+	if forRunner {
+		var current struct {
+			Settings struct {
+				AllowRunners bool `json:"allowRunners"`
+			} `json:"settings"`
+		}
+		if err := c.Call(inv.ctx, "settings/get", nil, &current); err != nil {
+			return err
+		}
+		if !current.Settings.AllowRunners {
+			return failure(name + " doesn't let other runners drive it. Let them with: trestle runners allow")
+		}
+		question = "Open a pairing window for a runner on " + name + "? Every program on that runner's computer, such as its sessions' agents, can then start and prompt sessions here."
+	}
 
-	ok, err := inv.confirm("Open a pairing window on " + name + "? A device with its code can then use every session here.")
+	ok, err := inv.confirm(question)
 	if err != nil || !ok {
 		return err
 	}
@@ -56,7 +71,7 @@ func openPairingWindow(inv *invocation) error {
 		Code      string    `json:"code"`
 		ExpiresAt time.Time `json:"expiresAt"`
 	}
-	err = c.Call(inv.ctx, "pairing/open", map[string]any{"byPerson": true, "presence": presence}, &window)
+	err = c.Call(inv.ctx, "pairing/open", map[string]any{"byPerson": true, "forRunner": forRunner, "presence": presence}, &window)
 	switch {
 	case isCode(err, codeSignInFailed):
 		return failure("The password is wrong.")
@@ -66,8 +81,12 @@ func openPairingWindow(inv *invocation) error {
 		return err
 	}
 
-	inv.printf("\nPair another computer with this code, before %s:\n\n  trestle pair %s\n\nWaiting for it. Press Control-C to close the window.\n",
-		window.ExpiresAt.Local().Format(time.Kitchen), window.Code)
+	command, whom := "trestle pair", "another computer"
+	if forRunner {
+		command, whom = "trestle pair --as-runner", "another computer's runner"
+	}
+	inv.printf("\nPair %s with this code, before %s:\n\n  %s %s\n\nWaiting for it. Press Control-C to close the window.\n",
+		whom, window.ExpiresAt.Local().Format(time.Kitchen), command, window.Code)
 	wait, cancel := context.WithDeadline(inv.ctx, window.ExpiresAt)
 	defer cancel()
 	for {

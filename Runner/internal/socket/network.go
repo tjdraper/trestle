@@ -147,6 +147,11 @@ func (s *Server) signIn(c *conn, m request) {
 	if !s.refuseAuthentication(c, m, err) {
 		return
 	}
+	if session.Device.Kind == "runner" && !s.allowsRunners() {
+		s.log.Warn("refused a runner's sign-in while runners aren't allowed", "address", c.address)
+		c.fail(m.ID, codeSignInFailed, "Signing in failed.", nil)
+		return
+	}
 
 	s.signedIn(c, session)
 	result := map[string]any{"expiresAt": timestamp(session.Expires), "runner": s.describe()}
@@ -260,8 +265,8 @@ func (s *Server) openPairing(c *conn, m request) {
 		c.fail(m.ID, codeNeedsPerson, "Opening a pairing window needs a person at this device.", nil)
 		return
 	}
-	if p.ForRunner {
-		c.fail(m.ID, -32602, "Pairing runners with each other isn't turned on for this runner.", nil)
+	if p.ForRunner && (s.Settings == nil || !s.Settings.Get().AllowRunners) {
+		c.fail(m.ID, -32602, "This runner doesn't let other runners drive it. Turn allowRunners on first.", nil)
 		return
 	}
 	addresses := s.advertisedAddresses()
@@ -300,7 +305,7 @@ func (s *Server) openPairing(c *conn, m request) {
 		return
 	}
 
-	window := s.Network.Windows.Open(c)
+	window := s.Network.Windows.Open(c, p.ForRunner)
 	code := pairing.Code{
 		Name:      s.runner.Name,
 		Addresses: addresses,
@@ -308,7 +313,7 @@ func (s *Server) openPairing(c *conn, m request) {
 		Token:     window.Token,
 		ExpiresAt: timestamp(window.Expires),
 	}
-	s.log.Info("pairing window opened", "presence", p.Presence.Kind, "addresses", len(addresses))
+	s.log.Info("pairing window opened", "presence", p.Presence.Kind, "forRunner", p.ForRunner, "addresses", len(addresses))
 	c.reply(m.ID, map[string]string{"pairingId": window.ID, "code": code.String(), "expiresAt": timestamp(window.Expires)})
 }
 
@@ -359,7 +364,8 @@ func (s *Server) pair(c *conn, m request) {
 	}
 	malformed := json.Unmarshal(m.Params, &p) != nil || p.Token == ""
 	// A wrong token is refused before anything else is checked, so its answer says nothing more.
-	if malformed || !s.Network.Windows.Valid(p.Token) {
+	window, open := s.Network.Windows.Find(p.Token)
+	if malformed || !open {
 		limiter.Failed(c.address, "")
 		s.log.Warn("refused a pairing attempt", "address", c.address)
 		c.fail(m.ID, codePairingRefused, "Pairing isn't open, or the code is wrong or used.", nil)
@@ -370,8 +376,13 @@ func (s *Server) pair(c *conn, m request) {
 	if p.PresenceKey == "" {
 		presenceKey, presenceOK = nil, true
 	}
-	if !keyOK || !presenceOK || !label(p.Device.Name, 64) || !label(p.Device.Platform, 32) || (p.Device.Kind != "app" && p.Device.Kind != "cli") {
-		c.fail(m.ID, -32602, "pairing/pair needs a device name, kind app or cli, platform, and P-256 public keys.", nil)
+	// A device's kind comes from the window it pairs through, never from what it says (spec §5).
+	kind, kindOK := p.Device.Kind, p.Device.Kind == "app" || p.Device.Kind == "cli"
+	if window.ForRunner {
+		kind, kindOK = "runner", true
+	}
+	if !keyOK || !presenceOK || !label(p.Device.Name, 64) || !label(p.Device.Platform, 32) || !kindOK {
+		c.fail(m.ID, -32602, "pairing/pair needs a device name, kind app or cli, platform, and P-256 public keys. A runner pairs only through a window opened for a runner.", nil)
 		return
 	}
 	window, ok := s.Network.Windows.Take(p.Token)
@@ -382,7 +393,7 @@ func (s *Server) pair(c *conn, m request) {
 
 	now := s.Network.Now().UTC()
 	device := store.Device{
-		ID: authentication.ID("d_"), Name: p.Device.Name, Kind: p.Device.Kind, Platform: p.Device.Platform,
+		ID: authentication.ID("d_"), Name: p.Device.Name, Kind: kind, Platform: p.Device.Platform,
 		PublicKey: publicKey, PresenceKey: presenceKey, PairedAt: now, LastSeenAt: now,
 	}
 	if err := s.Network.Store.AddDevice(c.ctx, device); err != nil {

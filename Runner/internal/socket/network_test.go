@@ -210,13 +210,19 @@ func newKey(t *testing.T) (*ecdsa.PrivateKey, string) {
 
 func (f *networkFixture) pairWith(t *testing.T, token string) (device, map[string]any) {
 	t.Helper()
+	return f.pairAs(t, token, "cli")
+}
+
+// pairAs pairs a device that says it's of kind.
+func (f *networkFixture) pairAs(t *testing.T, token, kind string) (device, map[string]any) {
+	t.Helper()
 	key, public := newKey(t)
 	presence, presencePublic := newKey(t)
 	c := f.dialTLS(t)
 	send(t, c, helloInteractive)
 	receive(t, c)
 	answer := call(t, c, 2, "pairing/pair", map[string]any{
-		"token": token, "device": map[string]string{"name": "Laptop", "kind": "cli", "platform": "Linux"},
+		"token": token, "device": map[string]string{"name": "Laptop", "kind": kind, "platform": "Linux"},
 		"publicKey": public, "presenceKey": presencePublic,
 	})
 	paired, _ := answer["result"].(map[string]any)
@@ -565,5 +571,88 @@ func TestTooManyConnectionsThatHaveNotSignedInFromOneHost(t *testing.T) {
 	// Assert
 	if err == nil {
 		t.Error("a ninth connection that hasn't signed in got through the handshake")
+	}
+}
+
+// ask sends a request and returns its answer, past any notifications that come first.
+func ask(t *testing.T, c net.Conn, id int, method string, params any) map[string]any {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send(t, c, string(body))
+	return receiveUntil(t, c, isAnswerTo(float64(id)))
+}
+
+func TestRunnersPairOnlyWhenAllowedAndNeverActForAPerson(t *testing.T) {
+	// Arrange
+	f := startNetwork(t, true)
+	mac := dial(t, f.path)
+	send(t, mac, helloInteractive)
+	receive(t, mac)
+	agent := dial(t, f.path)
+	send(t, agent, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"protocolVersion":1,"features":[],"client":{"name":"agent","version":"0","platform":"macOS"},"interactive":false}}`)
+	receive(t, agent)
+	presence := map[string]string{"kind": "runner"}
+	allow := func(on bool) map[string]any {
+		return map[string]any{"settings": map[string]bool{"allowRunners": on}, "byPerson": true}
+	}
+
+	// Act
+	windowWhileOff := ask(t, mac, 2, "pairing/open", map[string]any{"byPerson": true, "forRunner": true, "presence": presence})
+	allowedByAgent := ask(t, agent, 2, "settings/update", allow(true))
+	allowedWithoutSaying := ask(t, mac, 3, "settings/update", map[string]any{"settings": map[string]bool{"allowRunners": true}})
+	allowed := ask(t, mac, 4, "settings/update", allow(true))
+	deviceWindow := result(t, ask(t, mac, 5, "pairing/open", map[string]any{"byPerson": true, "presence": presence}))
+	deviceCode, _ := pairing.ParseCode(deviceWindow["code"].(string))
+	_, claimsRunner := f.pairAs(t, deviceCode.Token, "runner")
+	runnerWindow := result(t, ask(t, mac, 6, "pairing/open", map[string]any{"byPerson": true, "forRunner": true, "presence": presence}))
+	runnerCode, _ := pairing.ParseCode(runnerWindow["code"].(string))
+	clu, _ := f.pairAs(t, runnerCode.Token, "cli")
+	conn, signedIn := f.signIn(t, clu)
+	listed := ask(t, conn, 4, "devices/list", nil)
+	settingsFromRunner := ask(t, conn, 5, "settings/update", map[string]any{"settings": map[string]int{"closeIdleSessionsAfter": 60}, "byPerson": true})
+	revokeFromRunner := ask(t, conn, 6, "devices/revoke", map[string]string{"deviceId": clu.id})
+	relayFromRunner := ask(t, conn, 7, "runners/relay", map[string]string{"name": "Ivy"})
+	disallowed := ask(t, mac, 7, "settings/update", allow(false))
+	closing := receiveUntil(t, conn, isMethod("connection/closing"))
+	_, afterDisallowing := f.signIn(t, clu)
+
+	// Assert
+	if errorCode(windowWhileOff) != -32602 {
+		t.Errorf("a window for a runner while runners aren't allowed got %v", windowWhileOff)
+	}
+	for name, m := range map[string]map[string]any{"a client no person is at": allowedByAgent, "a client that didn't say a person chose it": allowedWithoutSaying} {
+		if errorCode(m) != codeNeedsPerson {
+			t.Errorf("allowing runners from %s got %v, want needsPerson", name, m)
+		}
+	}
+	if result(t, allowed)["settings"].(map[string]any)["allowRunners"] != true {
+		t.Fatalf("allowing runners by a person got %v", allowed)
+	}
+	if errorCode(claimsRunner) != -32602 {
+		t.Errorf("a device saying it's a runner through a window for devices got %v, want it refused", claimsRunner)
+	}
+	if signedIn["error"] != nil {
+		t.Fatalf("the runner's sign-in got %v", signedIn)
+	}
+	devices := result(t, listed)["devices"].([]any)
+	if kind := devices[len(devices)-1].(map[string]any)["kind"]; kind != "runner" {
+		t.Errorf("a device that paired through a window for a runner, saying it's a cli, is a %v", kind)
+	}
+	for name, m := range map[string]map[string]any{"settings/update": settingsFromRunner, "devices/revoke": revokeFromRunner} {
+		if errorCode(m) != codeNeedsPerson {
+			t.Errorf("%s from a runner got %v, want needsPerson", name, m)
+		}
+	}
+	if errorCode(relayFromRunner) != -32600 {
+		t.Errorf("relaying over TLS got %v, want it refused", relayFromRunner)
+	}
+	if disallowed["error"] != nil || closing["params"].(map[string]any)["reason"] != "runnersNotAllowed" {
+		t.Errorf("turning runners off got %v, and the runner's connection was told %v", disallowed, closing)
+	}
+	if errorCode(afterDisallowing) != codeSignInFailed {
+		t.Errorf("a runner signing in while runners aren't allowed got %v", afterDisallowing)
 	}
 }

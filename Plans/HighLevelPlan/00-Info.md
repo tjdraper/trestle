@@ -29,7 +29,7 @@ Check off a slice here when its "done when" is true.
 ### Phase C: Reaching runners over the network
 
 - [x] [C1. TLS and pairing](13-C1-TLSAndPairing.md): Engine, 2 sessions, needs you
-- [ ] [C2. Runners driving each other](14-C2-RunnersDrivingEachOther.md): Engine, 1 session
+- [x] [C2. Runners driving each other](14-C2-RunnersDrivingEachOther.md): Engine, 1 session
 
 ### Phase D: The transcript
 
@@ -275,7 +275,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 ## §17. Open questions
 
 - [x] How the Linux app and CLI ask for your account password before opening a pairing window: they ask for it themselves, at the terminal or in the app's dialog, and send it over the Unix socket. The runner checks it with PAM's `unix_chkpwd`, which keeps the binary static and needs no polkit policy or agent, so it works on a headless server too (C1)
-- [ ] How a session learns its own runner and ID, so a session it starts on another runner can report back to it (C2)
+- [x] How a session learns its own runner and ID, so a session it starts on another runner can report back to it: from the harness. Claude Code sets `CLAUDE_CODE_SESSION_ID` in its tools' environment, a line's manifest names that variable in `sessionEnv`, and the runner starts the line with `TRESTLE_LINE` and `TRESTLE_SESSION_ENV`, so `trestle self` prints the runner and the session. The Claude adapter runs every session in one process and picks each session's ID itself, so the runner can't set a variable per session (C2, `Lines/README.md`)
 - [ ] The transcript renderer's Markdown and highlighting libraries (D1)
 - [ ] Where OpenClaw keeps its full transcripts (I1)
 - [x] Whether Claude's transcript keeps an image sent in a prompt: yes, as base64 in the user message, and the Claude adapter replays it as an image in `user_message_chunk`, so a reloaded session still shows it (B6)

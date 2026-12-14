@@ -1,0 +1,41 @@
+# Security
+
+## Reporting a vulnerability
+
+Report it privately through [GitHub's vulnerability reporting](https://github.com/tjdraper/trestle/security/advisories/new), not in a public issue. Include the version, what an attacker needs (network access, a paired device, an account on a runner's computer), and what they gain.
+
+Fixes go into the next release. Only the latest release is supported.
+
+## The security model
+
+A Trestle runner starts coding agents that run commands on its computer as you. So a device paired with a runner can do what you can do over SSH, and Trestle treats every network it's on, a VPN like Tailscale included, as the open internet. `Protocol/spec.md` §4, §5, and §12 have the details.
+
+**Connections.** Everything that leaves the computer is TLS 1.3, with no plain mode. A runner listens only on its Unix socket until you choose network addresses for it. Its certificate is self-signed for its identity key, and every device pins that key when it pairs and refuses any other, so a changed key means pairing again, never a warning to click through.
+
+**Devices.** Each device makes its own key when it pairs, and signs in by signing a fresh challenge with it. Without signing in, a runner answers only a health check, a sign-in challenge, and pairing while a pairing window is open, and reads no more of any other request than its envelope. Failed sign-ins and pairing attempts are rate limited per address and per device. Any paired device can list and revoke the others.
+
+**Pairing.** A pairing code carries the runner's key hash and a one-time token, and expires after about five minutes. There's no short code to type, since that would mean trusting the network for the key. Opening a pairing window needs you at a device: Touch ID or your password on the Mac, your account password on Linux, or Face ID, Touch ID, or the passcode on a paired iPhone or iPad. An agent on the runner's socket can't open one.
+
+**A person answers.** Permission requests and forms are answered only by a person, in an app's native interface or at an interactive terminal after a confirmation, and so is switching a session to a more permissive mode. Agents can start, prompt, follow, and cancel sessions through the `trestle` command, but the CLI refuses to answer without a terminal, and the runner refuses a client that says it has no person.
+
+**The local socket.** Clients on the runner's own computer reach it through a Unix socket only your account can open. Every program running as you can use it, including every agent session, which is how agents use `trestle`. It's no more than they could already do as you.
+
+**The transcript.** Agent output can carry text from anywhere, such as a web page an agent read. The apps draw it with no raw HTML, under a content security policy that runs no inline script and loads nothing from the network. Links open in your browser, and nothing in the transcript can answer a permission request.
+
+**Keys.** Device keys and runners' identity keys live in the Keychain or the Secure Enclave on Apple devices, the Secret Service in the Linux app, and files only your account can read for the runner and the CLI on Linux. Logs never hold a key, a token, a pairing code, a prompt, or a path.
+
+## Runners driving each other
+
+A runner can pair with another runner as a device, so a session on one computer can start and follow sessions on another, as a session on Clu starts a build on Ivy and gets the result back. This is off until you turn it on for each runner, with `trestle runners allow`, which needs you at a terminal.
+
+**What it allows.** Once Clu's runner pairs with Ivy's, every program running as you on Clu can reach Ivy through Clu's runner, without a key of its own. On Ivy, it can list, start, prompt, follow, and cancel sessions, search them, and upload attachments. Since a session runs commands as you, that's command execution on Ivy, so allow runners only between computers you'd trust with SSH to each other.
+
+**What it doesn't.** Ivy knows it's a runner from the window it paired through, never from what it says, and refuses it everything that needs a person: answering permission requests and forms, switching a session to a more permissive mode, opening a pairing window, logging a harness in, deleting sessions or attachments, changing settings, and revoking devices. So an agent on Clu can make Ivy's sessions work, but each command they run still meets Ivy's own permission rules, and anything that asks waits for you.
+
+**Limits.** A runner relays only clients on its own computer, never a paired device, so a phone paired with Ivy can't reach on through Ivy to Clu. Each direction is its own pairing, turned on by its own setting. `trestle runners disallow` closes every runner's connection at once and refuses them until you allow runners again, and revoking a runner in `trestle devices` removes it for good.
+
+## What it doesn't protect
+
+- **Your account on a runner's computer.** Anything running as you there can use the runner's socket, its sessions, and, when it has paired with other runners, theirs.
+- **Agents driving a terminal.** The CLI's terminal check stops an agent that runs `trestle` as a command, but not one that drives it through a pseudo-terminal and types the confirmation itself.
+- **A modified client.** The runner can't tell that a device's presence key needs Face ID or Touch ID. Trestle's own apps keep it in the Secure Enclave behind your presence, and a modified client could register an ordinary key when it pairs.

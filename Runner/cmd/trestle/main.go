@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	"github.com/tjdraper/trestle/Runner/internal/cli"
+	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
 	"github.com/tjdraper/trestle/Runner/internal/service"
 )
 
@@ -100,8 +101,9 @@ func runCLI(ctx context.Context, args []string) int {
 		Version:    version,
 		Platform:   map[string]string{"darwin": "macOS", "linux": "Linux"}[runtime.GOOS],
 		DataDir:    dataDir,
-		DeviceKeys: cli.DefaultDeviceKeys(dataDir),
+		DeviceKeys: devicekeys.Default("Trestle CLI device key", dataDir, "devices"),
 		DeviceName: host,
 		HideInput:  func() (func(), error) { return cli.HideInput(stdin) },
+		Getenv:     os.Getenv,
 	})
 }

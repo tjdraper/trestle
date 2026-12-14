@@ -24,6 +24,9 @@ type fixture struct {
 type fixtureConnection struct {
 	Transport   string `json:"transport"`
 	Interactive bool   `json:"interactive"`
+	// Runner is a runner acting as a device. A connection relayed to another runner is one too,
+	// once runners/relay answers.
+	Runner bool `json:"runner"`
 }
 
 type fixtureStep struct {
@@ -178,10 +181,15 @@ func checkClientMessage(t *testing.T, i int, conn *connectionState, env envelope
 		t.Fatalf("step %d: request ID %s is already waiting for an answer", i, id)
 	}
 	req := pendingRequest{method: env.Method}
-	if !conn.signedIn && !m.BeforeSignIn {
+	switch {
+	case !conn.signedIn && !m.BeforeSignIn:
 		req.mustFail = CodeUnauthenticated
-	} else {
-		person := conn.Interactive && saysByPerson(env.Params)
+	case m.LocalOnly && conn.Transport != "local":
+		req.mustFail = CodeInvalidRequest
+	case conn.Runner && m.NotForRunners:
+		req.mustFail = CodeNeedsPerson
+	default:
+		person := conn.Interactive && !conn.Runner && saysByPerson(env.Params)
 		switch needsPerson(m, env.Params) {
 		case personRequired:
 			if !person {
@@ -251,6 +259,9 @@ func checkRunnerMessage(t *testing.T, i int, conn *connectionState, env envelope
 	}
 	if env.Error == nil && (req.method == "auth/signIn" || req.method == "auth/token") {
 		conn.signedIn = true
+	}
+	if env.Error == nil && req.method == "runners/relay" {
+		conn.Runner = true
 	}
 }
 
@@ -337,6 +348,16 @@ func needsPerson(m Message, params json.RawMessage) personNeed {
 			}
 		}
 		return personNotRequired
+	case NeedsPersonToAllowRunners:
+		var p struct {
+			Settings struct {
+				AllowRunners *bool `json:"allowRunners"`
+			} `json:"settings"`
+		}
+		if json.Unmarshal(params, &p) == nil && p.Settings.AllowRunners != nil && *p.Settings.AllowRunners {
+			return personRequired
+		}
+		return personNotRequired
 	}
 	return personNotRequired
 }
@@ -350,7 +371,7 @@ func saysByPerson(params json.RawMessage) bool {
 
 func describe(m Message) string {
 	sender := map[Sender]string{SentByClient: "client", SentByRunner: "runner"}[m.Sender]
-	person := map[PersonRule]string{NoPerson: "", NeedsPerson: "always", NeedsPersonToLowerOversight: "lowering oversight", NeedsPersonForSettingsCommand: "settings commands"}[m.Person]
+	person := map[PersonRule]string{NoPerson: "", NeedsPerson: "always", NeedsPersonToLowerOversight: "lowering oversight", NeedsPersonForSettingsCommand: "settings commands", NeedsPersonToAllowRunners: "allowing runners"}[m.Person]
 	return strings.Join([]string{m.Method, sender, strconv.FormatBool(m.BeforeSignIn), person}, " | ")
 }
 

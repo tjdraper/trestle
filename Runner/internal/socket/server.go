@@ -18,8 +18,10 @@ import (
 
 	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/authentication"
+	"github.com/tjdraper/trestle/Runner/internal/client"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
+	"github.com/tjdraper/trestle/Runner/internal/remote"
 	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/sessions"
 	"github.com/tjdraper/trestle/Runner/internal/settings"
@@ -53,6 +55,9 @@ type Server struct {
 	// Network serves paired devices over TLS. Set it before Serve, or leave it nil to serve
 	// only the Unix socket.
 	Network *Network
+	// Remote is the runners this runner paired with, which clients on its socket reach through
+	// it. Set it before Serve.
+	Remote *remote.Runners
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
 
@@ -233,6 +238,12 @@ func (s *Server) converse(c *conn) string {
 			_ = c.raw.SetReadDeadline(deadline)
 		}
 		body, err := protocol.ReadMessage(c.raw, limit)
+		if err == nil && c.relay != nil {
+			if c.relay.Send(body) != nil {
+				return "relayClosed"
+			}
+			continue
+		}
 		switch {
 		case errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed):
 			return "closed"
@@ -263,6 +274,9 @@ func (s *Server) converse(c *conn) string {
 				c.fail(m.ID, protocol.CodeUnauthenticated, "Sign in first.", nil)
 				continue
 			}
+		}
+		if s.refuseByPlace(c, m) {
+			continue
 		}
 		if !s.answer(c, m) {
 			return "unsupportedVersion"
@@ -296,7 +310,7 @@ func (s *Server) answer(c *conn, m request) bool {
 	case "line/login/cancel":
 		s.cancelLogin(c, m)
 	default:
-		if s.answerNetwork(c, m) || s.answerAttachments(c, m) || s.answerSessions(c, m) {
+		if s.answerNetwork(c, m) || s.answerRunners(c, m) || s.answerAttachments(c, m) || s.answerSessions(c, m) {
 			return true
 		}
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)
@@ -375,6 +389,9 @@ type conn struct {
 
 	// ready is set once hello is answered, so notifications from other goroutines come after it.
 	ready atomic.Bool
+	// relay is the paired runner a client on the Unix socket is relayed to, once it asked to be.
+	// Only the connection's own goroutine sets it.
+	relay *client.Client
 
 	// writeMu keeps a notification sent while stopping from interleaving with a response.
 	writeMu sync.Mutex
@@ -419,6 +436,11 @@ func (c *conn) write(message any) {
 	if err != nil {
 		return
 	}
+	c.writeRaw(body)
+}
+
+// writeRaw sends one message already encoded, such as one relayed from another runner.
+func (c *conn) writeRaw(body []byte) {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	_ = protocol.WriteMessage(c.raw, body)

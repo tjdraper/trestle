@@ -256,6 +256,67 @@ func TestFirstAnswerToAPermissionRequestWins(t *testing.T) {
 	mac.waitFor(t, "waitingOnPerson", isState(sessionA, StateWaitingOnPerson))
 }
 
+func TestPromptSentDuringATurnIsQueuedUntilItEnds(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "queued.json")
+	ctx := context.Background()
+	mac, agent := newFollower("Trestle on macOS", true), newFollower("trestle on CLI", false)
+	if _, err := call(func(a Answer) { m.New(ctx, mac, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(func(a Answer) { m.Open(ctx, agent, OpenParams{SessionID: sessionA}, a) }); err != nil {
+		t.Fatal(err)
+	}
+	first := prompt("clean up")
+	first.SessionID = sessionA
+	if _, err := call(func(a Answer) { m.Prompt(ctx, mac, first, a) }); err != nil {
+		t.Fatal(err)
+	}
+	requested := mac.waitFor(t, "the permission request", func(m message) bool { return m.Method == "permission/requested" })
+	report := prompt("the report")
+	report.SessionID = sessionA
+
+	// Act
+	queued, err := call(func(a Answer) { m.Prompt(ctx, agent, report, a) })
+	mac.waitFor(t, "the queued count", func(m message) bool { return isState(sessionA, StateWaitingOnPerson)(m) && m.Params["queued"] == 1.0 })
+	echoedWhileBusy := mac.texts(sessionA, "user_message_chunk")
+	outcome, _ := json.Marshal(map[string]string{"outcome": "selected", "optionId": "allow-once"})
+	id, _ := requested.Params["permissionId"].(string)
+	if _, err := call(func(a Answer) {
+		m.AnswerRequest(ctx, mac, AnswerParams{PermissionID: id, Outcome: outcome, ByPerson: true}, false, a)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	agent.waitFor(t, "the queued prompt's reply", func(message) bool {
+		return slices.Contains(agent.texts(sessionA, "agent_message_chunk"), "Got the report.")
+	})
+	agent.waitFor(t, "the end of the second turn", func(m message) bool {
+		return isState(sessionA, StateIdle)(m) && m.Params["queued"] == nil
+	})
+
+	// Assert
+	if err != nil || queued.(map[string]any)["queued"] != true {
+		t.Fatalf("a prompt during the turn answered %v, %v, want queued", queued, err)
+	}
+	if want := []string{"clean up"}; !slices.Equal(echoedWhileBusy, want) {
+		t.Errorf("echoed %q while the turn ran, want only %q: a queued prompt is echoed once it's sent", echoedWhileBusy, want)
+	}
+	var order []string
+	for _, msg := range agent.messages() {
+		u, _ := msg.Params["update"].(map[string]any)
+		switch {
+		case msg.Method == "session/state":
+			order = append(order, msg.Params["state"].(string))
+		case msg.Method == "session/event" && u["sessionUpdate"] == "user_message_chunk":
+			content, _ := u["content"].(map[string]any)
+			order = append(order, "echo of "+content["text"].(string))
+		}
+	}
+	if i, j := slices.Index(order, StateIdle), slices.Index(order, "echo of the report"); i < 0 || j < i {
+		t.Errorf("states and echoes came as %v, want the queued prompt echoed after the first turn ended", order)
+	}
+}
+
 func TestReconnectGetsOnlyWhatItMissed(t *testing.T) {
 	// Arrange
 	m := startCoordinator(t, "two-sessions.json")

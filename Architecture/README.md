@@ -32,6 +32,8 @@ In the runner (`Runner/internal/`):
 - `pairing/`
 - `authentication/`
 - `devices/`
+- `devicekeys/`
+- `remote/`
 
 In the app (`Apple/Trestle/`):
 

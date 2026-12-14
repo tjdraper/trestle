@@ -104,19 +104,50 @@ func (m *Coordinator) Prompt(ctx context.Context, f Follower, p PromptParams, an
 	case !s.inLine:
 		refuse(&Error{Code: codeLineUnavailable, Message: "The line stopped."})
 		return
+	case (s.state == StateRunning || s.state == StateWaitingOnPerson) && len(s.queue) >= maxQueued:
+		refuse(&Error{Code: codeSessionBusy, Message: "The session is in a turn, and has as many prompts waiting as it can hold."})
+		return
 	case s.state == StateRunning || s.state == StateWaitingOnPerson:
-		refuse(&Error{Code: codeSessionBusy, Message: "The session is in a turn."})
+		s.queue = append(s.queue, queuedPrompt{prompt: prompt, inline: inline})
+		answer(map[string]any{"queued": true}, nil)
+		s.setStateLocked(s.state, nil)
 		return
 	}
-	// The turn starts while s.mu is held, so nothing the line sends about it reaches a follower
-	// before the answer and the echoed prompt.
-	m.wg.Go(func() { m.turn(s, prompt, inline) })
 	answer(struct{}{}, nil)
+	m.startTurnLocked(s, prompt, inline)
+}
+
+// maxQueued is how many prompts can wait for a session's turn to end.
+const maxQueued = 16
+
+// startTurnLocked sends a prompt to the line, echoes it to the session's followers, and marks the
+// session running. The turn starts while s.mu is held, so nothing the line sends about it reaches
+// a follower before the echoed prompt.
+func (m *Coordinator) startTurnLocked(s *Session, prompt []json.RawMessage, inline []store.Attachment) {
+	m.wg.Go(func() { m.turn(s, prompt, inline) })
 	for _, block := range prompt {
 		s.emitLocked("session/event", map[string]any{"update": map[string]any{"sessionUpdate": "user_message_chunk", "content": block}})
 	}
 	s.updatedAt, s.stopReason = now(), ""
 	s.setStateLocked(StateRunning, nil)
+}
+
+// nextQueuedLocked starts the turn of the first prompt waiting, once a turn has ended.
+func (m *Coordinator) nextQueuedLocked(s *Session) {
+	if len(s.queue) == 0 || !s.inLine || s.state != StateIdle {
+		return
+	}
+	next := s.queue[0]
+	s.queue = s.queue[1:]
+	m.startTurnLocked(s, next.prompt, next.inline)
+}
+
+// dropQueueLocked drops the prompts waiting for a session that left its line before they went.
+func (s *Session) dropQueueLocked() {
+	if len(s.queue) > 0 {
+		s.m.log.Warn("dropped queued prompts, since the session left its line", "lineId", s.line.ID(), "prompts", len(s.queue))
+		s.queue = nil
+	}
 }
 
 // turn runs one prompt turn in the line, and reports how it ended. Attachments sent inline are
@@ -147,15 +178,17 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.
 		// The line stopped, and lineStopped has already ended the turn.
 		return
 	}
+	ended := map[string]any{"stopReason": res.StopReason}
 	if err != nil {
 		e := fromLine(s.line.ID(), err)
 		m.log.Info("turn failed", "lineId", s.line.ID(), "code", e.Code, "duration", time.Since(started).Round(time.Millisecond))
-		s.setStateLocked(StateIdle, map[string]any{"error": map[string]any{"code": e.Code, "message": e.Message}})
-		return
+		ended = map[string]any{"error": map[string]any{"code": e.Code, "message": e.Message}}
+	} else {
+		m.log.Info("turn ended", "lineId", s.line.ID(), "stopReason", res.StopReason, "duration", time.Since(started).Round(time.Millisecond))
+		s.stopReason = res.StopReason
 	}
-	m.log.Info("turn ended", "lineId", s.line.ID(), "stopReason", res.StopReason, "duration", time.Since(started).Round(time.Millisecond))
-	s.stopReason = res.StopReason
-	s.setStateLocked(StateIdle, map[string]any{"stopReason": res.StopReason})
+	s.setStateLocked(StateIdle, ended)
+	m.nextQueuedLocked(s)
 }
 
 // byPerson is whether a person chose a request: the client says so, at a connection that said a
@@ -449,6 +482,7 @@ func (m *Coordinator) Delete(ctx context.Context, id string, answer Answer) {
 	defer s.mu.Unlock()
 	answer(struct{}{}, nil)
 	s.resolveAllLocked()
+	s.dropQueueLocked()
 	s.inLine, s.deleted = false, true
 	if s.idle != nil {
 		s.idle.Stop()
