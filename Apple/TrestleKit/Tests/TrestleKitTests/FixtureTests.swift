@@ -10,6 +10,7 @@ struct FixtureTests {
         // Arrange
         let decodedMethods = [
             "connection/closing", "line/changed", "settings/changed", "line/login/prompt", "line/login/finished", "pairing/completed",
+            "sessions/changed", "session/event", "session/caughtUp", "session/state", "session/reset",
         ]
         var checked = 0
 
@@ -56,6 +57,79 @@ struct FixtureTests {
         let open = transport.sent[1]
         #expect(open["params"]?["byPerson"] == .bool(true))
         #expect(open["params"]?["presence"] == .object(["kind": .string("runner")]))
+    }
+
+    @Test func dashboardListsSearchesOrganizesAndOpensASession() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("01-session-listed-and-opened.json"), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        try await connection.call("health")
+        try await connection.call("runner/status")
+        _ = try await connection.lines()
+        let since = try Date("2026-12-10T06:00:00Z", strategy: .iso8601)
+
+        // Act
+        let projects = try await connection.projects()
+        let browsed = try await connection.browse("/Users/example/Scratch")
+        let added = try await connection.addProject(path: browsed.folders[1].path)
+        let sessions = try await connection.sessions(subscribe: true)
+        let found = try await connection.search("readme", filter: SessionFilter(projectId: "p_3", since: since))
+        let folder = try await connection.saveSessionFolder(name: "Docs")
+        let folders = try await connection.sessionFolders()
+        try await connection.organize(sessionId: sessions[0].sessionId, folderId: .some(folder.folderId), pinned: true)
+        var notifications = connection.notifications.makeAsyncIterator()
+        let changed = await notifications.next()
+        let opened = try await connection.openSession(sessions[0].sessionId)
+        var events: [SessionEvent] = []
+        while case .sessionEvent(let event) = await notifications.next() { events.append(event) }
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(projects.map(\.name) == ["notes-app"])
+        #expect(added.projectId == "p_4")
+        #expect(sessions.map(\.title) == ["Add a README"])
+        #expect(sessions[0].status == .closed)
+        #expect(found.hits.first?.messageId == "m_1")
+        #expect(found.hits.first?.snippet.filter { $0.match == true }.map(\.text) == ["README"])
+        #expect(folders == [folder])
+        let search = transport.sent[8]["params"]
+        #expect(search == .object([
+            "query": .string("readme"), "projectId": .string("p_3"), "since": .string("2026-12-10T06:00:00Z"),
+        ]))
+        #expect(transport.sent[11]["params"]?["folderId"] == .string("f_1"))
+        guard case .sessionsChanged(let changedSessions, _) = changed else {
+            Issue.record("expected sessions/changed, got \(String(describing: changed))")
+            return
+        }
+        #expect(changedSessions.first?.folderId == "f_1")
+        #expect(changedSessions.first?.pinned == true)
+        #expect(opened.session.status == .idle)
+        #expect(events.map(\.kind) == ["user_message_chunk", "agent_message_chunk"])
+    }
+
+    @Test func takingASessionOutOfItsFolderSendsANullFolder() async throws {
+        // Arrange
+        let script = """
+        {"exchange": [
+          {"connection": "mac", "from": "client", "message": {"method": "hello"}},
+          {"connection": "mac", "from": "runner",
+           "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "signedIn": true}}},
+          {"connection": "mac", "from": "client", "message": {"method": "session/organize"}},
+          {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {}}},
+          {"connection": "mac", "from": "client", "message": {"method": "session/organize"}},
+          {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {}}}
+        ]}
+        """
+        let transport = FixtureTransport(try JSONDecoder().decode(Fixture.self, from: Data(script.utf8)), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+
+        // Act
+        try await connection.organize(sessionId: "claude:1", folderId: .some(nil))
+        try await connection.organize(sessionId: "claude:1", pinned: false)
+
+        // Assert
+        #expect(transport.sent[1]["params"] == .object(["sessionId": .string("claude:1"), "folderId": .null]))
+        #expect(transport.sent[2]["params"] == .object(["sessionId": .string("claude:1"), "pinned": .bool(false)]))
     }
 
     @Test func settingsComeBackAsTheRunnerSendsThemAndARefusalKeepsItsCode() async throws {

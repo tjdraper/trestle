@@ -38,7 +38,7 @@ Check off a slice here when its "done when" is true.
 ### Phase E: The Mac app
 
 - [x] [E1. The app and its runners](16-E1-TheAppAndItsRunners.md): Mixed, 1–2 sessions, installed build
-- [ ] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
+- [x] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
 - [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [ ] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
 - [ ] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions

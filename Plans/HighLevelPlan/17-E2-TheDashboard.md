@@ -12,3 +12,17 @@ References like §11 point to [00-Info.md](00-Info.md).
 - **Starting a session:** choosing a runner, a project or a new folder (browsing the runner's folders, B6), and a line.
 
 **Done when:** the dashboard shows your real sessions on Ivy and Clu, search finds them, and starting a session opens it.
+
+**What E2 found:**
+
+- The dashboard is a sidebar of Needs You, Pinned, folders, and each runner with its projects, beside a list grouped by day. It's the app's main window, and E1's runners moved to Settings.
+- Folders belong to each runner, so the dashboard matches them by name: a folder shows once, and is made on a runner the first time one of its sessions moves there.
+- Which finished sessions you've seen is kept on each device, since the runner keeps only folders and pins. A session's `updatedAt` can move a fraction of a second after its turn ends, so the record allows 10 seconds.
+- Search runs on every runner at once, and runners' ranks don't compare, so results interleave each runner's best, then each one's second best.
+- After a new signed build, the CLI's first `--runner` call waits on a keychain prompt for the runner's device key, and hangs with nobody at the screen until someone answers it.
+
+**Follow-ups:**
+
+- Sessions open in a plain window of their messages' text. E3 makes them tabs, and E4 draws them in the transcript.
+- A runner lists projects with no sessions, and two projects can share a folder name, such as Ivy's two `scratch` projects, which the sidebar shows alike apart from the path in their help tag.
+- Pinning, renaming, folders, dragging onto a folder, and the filters were built and tested against the fixtures, but not yet clicked through by hand.

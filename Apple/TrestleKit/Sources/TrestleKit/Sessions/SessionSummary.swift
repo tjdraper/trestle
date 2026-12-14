@@ -1,0 +1,194 @@
+import Foundation
+
+/// A session as lists show it, from `sessions/list`, `sessions/changed`, and search (spec §8).
+public struct SessionSummary: Codable, Sendable, Equatable, Identifiable {
+    public let sessionId: String
+    public let lineId: String
+    public let projectId: String?
+    public let cwd: String
+    /// The harness's title, or nil before the harness gives it one.
+    public let title: String?
+    public let updatedAt: Date?
+    /// The runner's own value, read through `status`, since a newer runner may send one this
+    /// client doesn't know.
+    public let state: String
+    /// How its last turn ended, when it has ended one since the runner opened it.
+    public let stopReason: String?
+    public let folderId: String?
+    public let pinned: Bool
+    public let imported: Bool?
+
+    public var id: String { sessionId }
+
+    public var status: SessionState { SessionState(state) }
+}
+
+/// A session's state (spec §9).
+public enum SessionState: Sendable, Equatable {
+    case closed, idle, running, waitingOnPerson, heldByTerminal, unknown
+
+    public init(_ text: String) {
+        self = switch text {
+        case "closed": .closed
+        case "idle": .idle
+        case "running": .running
+        case "waitingOnPerson": .waitingOnPerson
+        case "heldByTerminal": .heldByTerminal
+        default: .unknown
+        }
+    }
+}
+
+/// A folder on a runner where sessions run (spec §7).
+public struct Project: Codable, Sendable, Equatable, Identifiable {
+    public let projectId: String
+    public let path: String
+    public let name: String
+    public let sessionCount: Int
+    public let updatedAt: Date?
+
+    public var id: String { projectId }
+}
+
+/// Trestle's own folder for organizing a runner's sessions (spec §8).
+public struct SessionFolder: Codable, Sendable, Equatable, Identifiable {
+    public let folderId: String
+    public let name: String
+
+    public var id: String { folderId }
+}
+
+/// One session that matched a search, at its best matching message (spec §8).
+public struct SearchHit: Codable, Sendable, Equatable {
+    public struct Part: Codable, Sendable, Equatable {
+        public let text: String
+        public let match: Bool?
+    }
+
+    public let session: SessionSummary
+    /// ACP's ID of the matching message, to open the session at, when the line gave it one.
+    public let messageId: String?
+    /// `user` or `agent`.
+    public let role: String
+    public let snippet: [Part]
+}
+
+/// What `sessions/list` and `sessions/search` narrow by. Every field is optional.
+public struct SessionFilter: Encodable, Sendable, Equatable {
+    public var projectId: String?
+    public var lineId: String?
+    public var folderId: String?
+    public var state: String?
+    /// Search only: the earliest `updatedAt`, inclusive.
+    public var since: Date?
+    /// Search only: the latest `updatedAt`, exclusive.
+    public var until: Date?
+
+    public init(
+        projectId: String? = nil, lineId: String? = nil, folderId: String? = nil,
+        state: String? = nil, since: Date? = nil, until: Date? = nil
+    ) {
+        self.projectId = projectId
+        self.lineId = lineId
+        self.folderId = folderId
+        self.state = state
+        self.since = since
+        self.until = until
+    }
+}
+
+/// The filter's fields sit beside the query, not under a key of their own.
+private struct SearchParams: Encodable {
+    let query: String
+    let filter: SessionFilter
+    let cursor: String?
+
+    func encode(to encoder: any Encoder) throws {
+        try filter.encode(to: encoder)
+        var container = encoder.container(keyedBy: Keys.self)
+        try container.encode(query, forKey: .query)
+        try container.encodeIfPresent(cursor, forKey: .cursor)
+    }
+
+    private enum Keys: String, CodingKey { case query, cursor }
+}
+
+/// A page of a search's hits.
+public struct SearchPage: Decodable, Sendable, Equatable {
+    public let hits: [SearchHit]
+    public let nextCursor: String?
+    /// True while the runner is still reading sessions into its index, so a session that changed a
+    /// moment ago may be missing.
+    public let indexing: Bool?
+}
+
+extension RunnerConnection {
+    public func projects() async throws -> [Project] {
+        struct Answer: Decodable { let projects: [Project] }
+        return try await call("projects/list", as: Answer.self).projects
+    }
+
+    public func addProject(path: String) async throws -> Project {
+        struct Answer: Decodable { let project: Project }
+        return try await call("projects/add", ["path": path], as: Answer.self).project
+    }
+
+    /// Every session the runner lists, reading every page. With `subscribe`, the runner sends this
+    /// connection `sessions/changed` from then on, for every session.
+    public func sessions(subscribe: Bool = false) async throws -> [SessionSummary] {
+        struct Params: Encodable {
+            let subscribe: Bool?
+            let cursor: String?
+        }
+        struct Answer: Decodable {
+            let sessions: [SessionSummary]
+            let nextCursor: String?
+        }
+        var all: [SessionSummary] = []
+        var cursor: String?
+        repeat {
+            let page = try await call(
+                "sessions/list", Params(subscribe: subscribe && cursor == nil ? true : nil, cursor: cursor), as: Answer.self
+            )
+            all += page.sessions
+            cursor = page.nextCursor
+        } while cursor != nil
+        return all
+    }
+
+    public func search(_ query: String, filter: SessionFilter = .init(), cursor: String? = nil) async throws -> SearchPage {
+        try await call("sessions/search", SearchParams(query: query, filter: filter, cursor: cursor), as: SearchPage.self)
+    }
+
+    public func sessionFolders() async throws -> [SessionFolder] {
+        struct Answer: Decodable { let folders: [SessionFolder] }
+        return try await call("sessionFolders/list", as: Answer.self).folders
+    }
+
+    /// Makes a folder, or renames the one `folderId` names.
+    public func saveSessionFolder(name: String, folderId: String? = nil) async throws -> SessionFolder {
+        struct Answer: Decodable { let folder: SessionFolder }
+        var params = ["name": name]
+        params["folderId"] = folderId
+        return try await call("sessionFolders/save", params, as: Answer.self).folder
+    }
+
+    /// Deletes a folder. Its sessions go back to no folder.
+    public func deleteSessionFolder(_ folderId: String) async throws {
+        try await call("sessionFolders/delete", ["folderId": folderId])
+    }
+
+    /// Moves a session to a folder, or out of every folder with `.some(nil)`, and pins or unpins it.
+    /// Whatever is left nil stays as it is.
+    public func organize(sessionId: String, folderId: String?? = nil, pinned: Bool? = nil) async throws {
+        var params: [String: JSONValue] = ["sessionId": .string(sessionId)]
+        if let folderId { params["folderId"] = folderId.map(JSONValue.string) ?? .null }
+        if let pinned { params["pinned"] = .bool(pinned) }
+        try await call("session/organize", params)
+    }
+
+    /// Sets the harness's title, so a terminal sees it too.
+    public func setTitle(sessionId: String, title: String) async throws {
+        try await call("session/setTitle", ["sessionId": sessionId, "title": title])
+    }
+}

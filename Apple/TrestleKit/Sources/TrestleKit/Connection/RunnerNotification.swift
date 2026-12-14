@@ -26,8 +26,8 @@ public enum ClosingReason: Sendable, Equatable {
     }
 }
 
-/// A message the runner sent without being asked. The ones the app acts on in E1 are decoded; the
-/// rest stay as their method and parameters for later slices.
+/// A message the runner sent without being asked. The ones the app acts on are decoded; the rest
+/// stay as their method and parameters for later slices.
 public enum RunnerNotification: Sendable {
     case closing(ClosingReason)
     case lineChanged(Line)
@@ -35,6 +35,13 @@ public enum RunnerNotification: Sendable {
     case loginPrompt(LoginPrompt)
     case loginFinished(LoginFinished)
     case pairingCompleted(pairingId: String, device: Device)
+    case sessionsChanged(changed: [SessionSummary], removed: [String])
+    case sessionEvent(SessionEvent)
+    case sessionCaughtUp(sessionId: String)
+    case sessionState(SessionStateChange)
+    /// The runner is sending the session's content again from the start, so a follower throws away
+    /// what it had.
+    case sessionReset(OpenedSession)
     case other(method: String, params: JSONValue)
 
     init(method: String, params: JSONValue) {
@@ -51,8 +58,24 @@ public enum RunnerNotification: Sendable {
         case "line/login/finished": (try? params.decode(as: LoginFinished.self)).map { .loginFinished($0) }
         case "pairing/completed":
             (try? params.decode(as: Paired.self)).map { .pairingCompleted(pairingId: $0.pairingId, device: $0.device) }
-        default: nil
+        default: Self.session(method: method, params: params)
         }
         self = decoded ?? .other(method: method, params: params)
+    }
+
+    private static func session(method: String, params: JSONValue) -> Self? {
+        struct Changed: Decodable { let changed: [SessionSummary]; let removed: [String] }
+        struct CaughtUp: Decodable { let sessionId: String }
+        struct Reset: Decodable { let session: SessionSummary; let acp: JSONValue? }
+
+        return switch method {
+        case "sessions/changed": (try? params.decode(as: Changed.self)).map { .sessionsChanged(changed: $0.changed, removed: $0.removed) }
+        case "session/event": (try? params.decode(as: SessionEvent.self)).map { .sessionEvent($0) }
+        case "session/caughtUp": (try? params.decode(as: CaughtUp.self)).map { .sessionCaughtUp(sessionId: $0.sessionId) }
+        case "session/state": (try? params.decode(as: SessionStateChange.self)).map { .sessionState($0) }
+        case "session/reset":
+            (try? params.decode(as: Reset.self)).map { .sessionReset(OpenedSession(session: $0.session, replay: "full", acp: $0.acp)) }
+        default: nil
+        }
     }
 }

@@ -39,6 +39,11 @@ public enum JSONValue: Codable, Sendable, Hashable {
         }
     }
 
+    /// The value under `key` when this is an object.
+    public subscript(key: String) -> Self? {
+        if case .object(let fields) = self { fields[key] } else { nil }
+    }
+
     /// This value decoded as a message's type.
     public func decode<T: Decodable>(as type: T.Type) throws -> T {
         try ProtocolCoding.decoder.decode(type, from: ProtocolCoding.encoder.encode(self))

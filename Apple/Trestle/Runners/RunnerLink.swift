@@ -35,6 +35,9 @@ final class RunnerLink: Identifiable {
     private(set) var login: LineLogin?
     /// The device that paired through a window this device opened, most recent first.
     private(set) var pairedDevice: (pairingId: String, device: Device)?
+    let sessions = RunnerSessions()
+    /// The sessions this device's windows follow, which follow again after reconnecting.
+    private var followers: [String: SessionFollower] = [:]
 
     nonisolated let id: String
     private var task: Task<Void, Never>?
@@ -132,8 +135,12 @@ final class RunnerLink: Identifiable {
         lines = try await connection.lines()
         settings = try await connection.settings()
         devices = try await connection.devices()
+        try await sessions.load(from: connection)
         status = .connected
         Self.logger.info("Connected to a runner")
+        for follower in followers.values {
+            Task { await open(follower, on: connection) }
+        }
 
         for await notification in connection.notifications {
             switch notification {
@@ -148,11 +155,30 @@ final class RunnerLink: Identifiable {
             case let .pairingCompleted(pairingId, device):
                 pairedDevice = (pairingId, device)
                 devices = (try? await connection.devices()) ?? devices
-            case .closing, .other:
-                break
+            default:
+                await receiveSessionNotification(notification, on: connection)
             }
         }
         self.connection = nil
+    }
+
+    /// Keeps the session list current, and passes each session's content to the window following it.
+    private func receiveSessionNotification(_ notification: RunnerNotification, on connection: RunnerConnection) async {
+        let sessionId: String
+        switch notification {
+        case let .sessionsChanged(changed, removed):
+            if sessions.apply(changed: changed, removed: removed) {
+                try? await sessions.reloadProjects(from: connection)
+            }
+            for follower in followers.values { follower.receive(notification) }
+            return
+        case .sessionEvent(let event): sessionId = event.sessionId
+        case .sessionCaughtUp(let id): sessionId = id
+        case .sessionState(let change): sessionId = change.sessionId
+        case .sessionReset(let opened): sessionId = opened.session.sessionId
+        default: return
+        }
+        followers[sessionId]?.receive(notification)
     }
 
     func refreshDevices() async throws {
@@ -188,5 +214,46 @@ final class RunnerLink: Identifiable {
             Task { try? await connection.cancelLogin(loginId: loginId) }
         }
         login = nil
+    }
+
+    /// Follows a session for a window, reading it without opening it in its line, so a terminal can
+    /// still resume it.
+    func follow(_ sessionId: String) -> SessionFollower {
+        if let follower = followers[sessionId] { return follower }
+        let follower = SessionFollower(sessionId: sessionId)
+        followers[sessionId] = follower
+        if let connection { Task { await open(follower, on: connection) } }
+        return follower
+    }
+
+    func unfollow(_ sessionId: String) {
+        guard followers.removeValue(forKey: sessionId) != nil, let connection else { return }
+        Task { try? await connection.unfollow(sessionId) }
+    }
+
+    private func open(_ follower: SessionFollower, on connection: RunnerConnection) async {
+        do {
+            follower.failure = nil
+            follower.begin(try await connection.openSession(follower.sessionId, readOnly: true))
+        } catch {
+            follower.failure = FailureText.describe(error)
+        }
+    }
+
+    /// Starts a session and sends it its first prompt. The runner follows a new session for the
+    /// connection that started it, so its window follows it from here.
+    func startSession(lineId: String, cwd: String, prompt: String) async throws -> String {
+        guard let connection else { throw ConnectionError.closed }
+        let opened = try await connection.newSession(lineId: lineId, cwd: cwd)
+        let follower = SessionFollower(sessionId: opened.session.sessionId)
+        follower.begin(opened)
+        // A new session has nothing to replay, and its `session/caughtUp` can arrive before this.
+        follower.receive(.sessionCaughtUp(sessionId: follower.sessionId))
+        followers[follower.sessionId] = follower
+        try await connection.prompt(sessionId: follower.sessionId, text: prompt)
+        if sessions.project(opened.session.projectId) == nil {
+            try? await sessions.reloadProjects(from: connection)
+        }
+        return follower.sessionId
     }
 }

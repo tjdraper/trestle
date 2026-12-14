@@ -106,9 +106,3 @@ final class FixtureTransport: MessageTransport {
         }
     }
 }
-
-extension JSONValue {
-    subscript(key: String) -> JSONValue? {
-        if case .object(let fields) = self { fields[key] } else { nil }
-    }
-}
