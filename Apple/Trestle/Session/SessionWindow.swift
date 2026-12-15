@@ -1,8 +1,8 @@
 import SwiftUI
 import TrestleKit
 
-/// A session in its tab: the transcript, the bar for what needs a person, and a field for prompts
-/// until E5's composer. A search opens it at the matching message.
+/// A session in its tab: the transcript, the bar for what needs a person, and the composer. A
+/// search opens it at the matching message.
 struct SessionWindow: View {
     @Environment(RunnersStore.self) private var runners
     @Environment(SessionTabs.self) private var tabs
@@ -28,7 +28,7 @@ struct SessionWindow: View {
                             }
                         }
                     SessionBar(link: link, follower: follower, width: width)
-                    PromptField(link: link, follower: follower, width: width)
+                    Composer(link: link, follower: follower, width: width)
                 }
                 .background(TranscriptScrollKeys(bridge: bridge))
             } else if link == nil {
@@ -104,86 +104,6 @@ private struct TranscriptScrollKeys: View {
         }
         .opacity(0)
         .accessibilityHidden(true)
-    }
-}
-
-/// A plain field for prompts, in a box as wide as the conversation, until E5's composer replaces
-/// it. A prompt that fails stays in the field to send again.
-private struct PromptField: View {
-    let link: RunnerLink
-    let follower: SessionFollower
-    let width: TranscriptWidth
-    @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
-    @State private var text = ""
-    @State private var isSending = false
-    @State private var failure: String?
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .bottom) {
-                TextField(placeholder, text: $text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: CGFloat(textSize)))
-                    .lineLimit(1 ... 8)
-                    .focused($isFocused)
-                    .onSubmit(send)
-                    .disabled(isHeld)
-                Button("Send", systemImage: "arrow.up.circle.fill", action: send)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .font(.title2)
-                    .disabled(!canSend)
-                    .help("Send the prompt (Return)")
-            }
-            .padding(.leading, 12)
-            .padding(.trailing, 6)
-            .padding(.vertical, 8)
-            .background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
-            .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
-            if let failure {
-                Text(failure).font(.callout).foregroundStyle(.red)
-            } else if follower.queued > 0 {
-                Text(follower.queued == 1 ? "1 prompt waits for the turn to end." : "\(follower.queued) prompts wait for the turn to end.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .transcriptColumn(width)
-        .padding(.top, 4)
-        .padding(.bottom, 14)
-        .background(TranscriptBackground.color)
-        .onAppear { isFocused = true }
-    }
-
-    private var isHeld: Bool { follower.state == .heldByTerminal }
-
-    private var placeholder: String {
-        isHeld ? "A terminal has this session open" : "Message the agent"
-    }
-
-    private var canSend: Bool {
-        !isHeld && !isSending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func send() {
-        guard canSend else { return }
-        let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        isSending = true
-        failure = nil
-        Task {
-            defer { isSending = false }
-            do {
-                try await link.send(prompt, to: follower)
-                if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt { text = "" }
-            } catch let error as ProtocolError where error.code == ProtocolError.loginRequired {
-                // The bar offers the login, and the prompt stays here to send again.
-                return
-            } catch {
-                failure = FailureText.describe(error)
-            }
-        }
     }
 }
 

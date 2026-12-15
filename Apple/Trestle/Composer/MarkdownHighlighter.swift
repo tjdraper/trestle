@@ -1,0 +1,206 @@
+#if os(macOS)
+import AppKit
+
+extension NSAttributedString.Key {
+    /// Marks the text of a complete fenced code block, which the editor draws as one block.
+    static let codeBlock = NSAttributedString.Key("trestle.codeBlock")
+}
+
+/// Colors a prompt's Markdown as it's typed: headings, emphasis, code, lists, quotes, and links,
+/// with their markup in a fainter color. Only attributes change, never the text, so what's sent is
+/// what was typed. Every color is a semantic one, so it follows light and dark mode as drawn.
+@MainActor
+struct MarkdownHighlighter {
+    var fontSize: CGFloat
+
+    var baseFont: NSFont { .systemFont(ofSize: fontSize) }
+
+    var baseAttributes: [NSAttributedString.Key: Any] {
+        [.font: baseFont, .foregroundColor: NSColor.labelColor]
+    }
+
+    /// Whether `location` is inside a fenced code block, where Return adds a line.
+    /// The line that opens a fence counts as inside it, and the line that closes one as outside, so
+    /// Return after typing ```` ```swift ```` adds a line, and Return after the closing fence sends.
+    static func isInFence(_ text: String, at location: Int) -> Bool {
+        let string = text as NSString
+        let caretLine = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))
+        var fence: String?
+        var lineStart = 0
+        while lineStart <= caretLine.location, lineStart < string.length {
+            let line = string.lineRange(for: NSRange(location: lineStart, length: 0))
+            let content = string.substring(with: line).trimmingCharacters(in: .newlines)
+            if let marker = fence {
+                if closesFence(content, opened: marker) { fence = nil }
+            } else {
+                fence = fenceMarker(content)
+            }
+            lineStart = NSMaxRange(line)
+        }
+        return fence != nil
+    }
+
+    /// Whether `location` is in a fence or after an unclosed backtick on its line, where a curly
+    /// quote or a dash would change the code the agent receives.
+    static func isInCode(_ text: String, at location: Int) -> Bool {
+        if isInFence(text, at: location) { return true }
+        let string = text as NSString
+        let line = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))
+        let before = string.substring(with: NSRange(location: line.location, length: min(location, string.length) - line.location))
+        return before.filter { $0 == "`" }.count % 2 == 1
+    }
+
+    func highlight(_ storage: NSTextStorage) {
+        let full = NSRange(location: 0, length: storage.length)
+        storage.setAttributes(baseAttributes, range: full)
+        let string = storage.string as NSString
+        var lines: [(range: NSRange, content: String)] = []
+        var lineStart = 0
+        while lineStart < string.length {
+            let lineRange = string.lineRange(for: NSRange(location: lineStart, length: 0))
+            let content = string.substring(with: lineRange).trimmingCharacters(in: .newlines)
+            lines.append((NSRange(location: lineRange.location, length: (content as NSString).length), content))
+            lineStart = NSMaxRange(lineRange)
+        }
+        var index = 0
+        while index < lines.count {
+            if let marker = Self.fenceMarker(lines[index].content),
+               let close = lines[(index + 1)...].firstIndex(where: { Self.closesFence($0.content, opened: marker) }) {
+                styleBlock(storage, from: lines[index].range, to: lines[close].range)
+                index = close + 1
+            } else {
+                // A fence without its closing line yet stays plain text until it's complete.
+                highlightLine(storage, lines[index].range)
+                index += 1
+            }
+        }
+    }
+
+    /// A complete fenced block: monospaced, its fences faint, and marked for the editor to draw it
+    /// as one block across its width, with room around the text inside.
+    private func styleBlock(_ storage: NSTextStorage, from opener: NSRange, to closer: NSRange) {
+        let block = NSRange(location: opener.location, length: NSMaxRange(closer) - opener.location)
+        storage.addAttributes([
+            .font: NSFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
+            .codeBlock: true,
+        ], range: block)
+        markup(storage, opener)
+        markup(storage, closer)
+        // The spacing before the first line and after the last leaves room for the block's edge.
+        let spacing = Self.codeBlockPadding * 2
+        for (range, before, after) in [(block, 0, 0), (opener, spacing, 0), (closer, 0, spacing)] {
+            let style = NSMutableParagraphStyle()
+            style.firstLineHeadIndent = spacing
+            style.headIndent = spacing
+            style.tailIndent = -spacing
+            style.paragraphSpacingBefore = before
+            style.paragraphSpacing = after
+            storage.addAttribute(.paragraphStyle, value: style, range: range)
+        }
+    }
+
+    /// The room between a code block's edge and its text.
+    static let codeBlockPadding: CGFloat = 5
+
+    private func highlightLine(_ storage: NSTextStorage, _ line: NSRange) {
+        let string = storage.string
+        var inline = line
+        if let match = Self.heading.firstMatch(in: string, range: line) {
+            addTrait(.boldFontMask, storage, line)
+            markup(storage, match.range(at: 1))
+            inline = NSRange(location: NSMaxRange(match.range), length: NSMaxRange(line) - NSMaxRange(match.range))
+        } else if let match = Self.quote.firstMatch(in: string, range: line) {
+            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
+            markup(storage, match.range(at: 1))
+        } else if let match = Self.listItem.firstMatch(in: string, range: line) {
+            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: match.range(at: 1))
+        }
+        highlightInline(storage, inline)
+    }
+
+    private func highlightInline(_ storage: NSTextStorage, _ line: NSRange) {
+        let string = storage.string
+        // Code spans first, since nothing inside one is Markdown.
+        var code: [NSRange] = []
+        for match in Self.codeSpan.matches(in: string, range: line) {
+            code.append(match.range)
+            styleCode(storage, match.range(at: 2))
+            markup(storage, match.range(at: 1))
+            markup(storage, match.range(at: 3))
+        }
+        func outsideCode(_ range: NSRange) -> Bool {
+            !code.contains { NSIntersectionRange($0, range).length > 0 }
+        }
+        for match in Self.link.matches(in: string, range: line) where outsideCode(match.range) {
+            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: match.range(at: 1))
+            let textEnd = NSMaxRange(match.range(at: 1))
+            markup(storage, NSRange(location: match.range.location, length: 1))
+            markup(storage, NSRange(location: textEnd, length: NSMaxRange(match.range) - textEnd))
+        }
+        let emphasis: [(NSRegularExpression, NSFontTraitMask)] = [
+            (Self.strong, .boldFontMask), (Self.emphasis, .italicFontMask), (Self.underscoreEmphasis, .italicFontMask),
+        ]
+        for (pattern, trait) in emphasis {
+            for match in pattern.matches(in: string, range: line) where outsideCode(match.range) {
+                addTrait(trait, storage, match.range(at: 2))
+                markup(storage, match.range(at: 1))
+                markup(storage, match.range(at: 3))
+            }
+        }
+        for match in Self.strikethrough.matches(in: string, range: line) where outsideCode(match.range) {
+            storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: match.range(at: 2))
+            markup(storage, match.range(at: 1))
+            markup(storage, match.range(at: 3))
+        }
+    }
+
+    private func styleCode(_ storage: NSTextStorage, _ range: NSRange) {
+        guard range.length > 0 else { return }
+        storage.addAttributes([
+            .font: NSFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
+            .backgroundColor: NSColor.quaternarySystemFill,
+        ], range: range)
+    }
+
+    private func markup(_ storage: NSTextStorage, _ range: NSRange) {
+        guard range.location != NSNotFound, range.length > 0 else { return }
+        storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
+    }
+
+    /// Adds bold or italic to whatever fonts the range already has, so the two combine.
+    private func addTrait(_ trait: NSFontTraitMask, _ storage: NSTextStorage, _ range: NSRange) {
+        storage.enumerateAttribute(.font, in: range) { value, part, _ in
+            guard let font = value as? NSFont else { return }
+            storage.addAttribute(.font, value: NSFontManager.shared.convert(font, toHaveTrait: trait), range: part)
+        }
+    }
+
+    /// The fence's backticks or tildes when the line opens a fenced code block.
+    private static func fenceMarker(_ line: String) -> String? {
+        guard let match = fence.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else {
+            return nil
+        }
+        return (line as NSString).substring(with: match.range(at: 1))
+    }
+
+    /// CommonMark closes a fence with at least as many of the same character and nothing after.
+    private static func closesFence(_ line: String, opened: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard let first = opened.first, trimmed.count >= opened.count else { return false }
+        return trimmed.allSatisfy { $0 == first }
+    }
+
+    // swiftlint:disable force_try
+    private static let fence = try! NSRegularExpression(pattern: "^ {0,3}(`{3,}|~{3,})")
+    private static let heading = try! NSRegularExpression(pattern: "^ {0,3}(#{1,6})(?:[ \\t]|$)")
+    private static let quote = try! NSRegularExpression(pattern: "^ {0,3}(>(?: ?>)*)")
+    private static let listItem = try! NSRegularExpression(pattern: "^\\s*([-*+]|\\d{1,9}[.)])[ \\t]")
+    private static let codeSpan = try! NSRegularExpression(pattern: "(?<!`)(`+)(?!`)(.+?)(?<!`)(\\1)(?!`)")
+    private static let link = try! NSRegularExpression(pattern: "\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)")
+    private static let strong = try! NSRegularExpression(pattern: "(\\*\\*|__)(?=\\S)(.+?)(?<=\\S)(\\1)")
+    private static let emphasis = try! NSRegularExpression(pattern: "(?<![*\\w])(\\*)(?![*\\s])(.+?)(?<![*\\s])(\\*)(?![*\\w])")
+    private static let underscoreEmphasis = try! NSRegularExpression(pattern: "(?<![_\\w])(_)(?![_\\s])(.+?)(?<![_\\s])(_)(?![_\\w])")
+    private static let strikethrough = try! NSRegularExpression(pattern: "(~~)(?=\\S)(.+?)(?<=\\S)(~~)")
+    // swiftlint:enable force_try
+}
+#endif

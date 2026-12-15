@@ -1,0 +1,218 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// The composer's text: an `NSTextView`, so macOS's spelling, substitutions, and dictation work as
+/// in any text field, with the prompt's Markdown highlighted as it's typed. It grows with its text
+/// up to `maxLines`, then scrolls.
+struct MarkdownEditor: NSViewRepresentable {
+    /// A key the composer may handle before the editor does.
+    enum Key {
+        /// Return with no modifier, outside a code block.
+        case send
+        /// Option-Return. Unhandled, it adds a line.
+        case optionReturn
+        case escape
+    }
+
+    @Binding var text: String
+    let fontSize: CGFloat
+    var isEditable = true
+    var maxLines = 12
+    /// Answers whether the composer handled the key, so the editor leaves it alone.
+    var onKey: (Key) -> Bool = { _ in false }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let textView = ComposerTextView(usingTextLayoutManager: false)
+        textView.delegate = context.coordinator
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.drawsBackground = false
+        textView.textContainerInset = .zero
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.textContainer?.widthTracksTextView = true
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.string = text
+        context.coordinator.attach(textView)
+        context.coordinator.apply(fontSize: fontSize)
+
+        let scrollView = NSScrollView()
+        scrollView.documentView = textView
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        return scrollView
+    }
+
+    func updateNSView(_: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        guard let textView = coordinator.textView else { return }
+        textView.isEditable = isEditable
+        if coordinator.fontSize != fontSize { coordinator.apply(fontSize: fontSize) }
+        // Typing already set the binding. Only a change from outside, such as clearing it after a
+        // send, replaces the text, and never in the middle of composing a character.
+        if textView.string != text, !textView.hasMarkedText() {
+            coordinator.replaceText(text)
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        // SwiftUI also asks for the size at an unlimited width, where the editor takes what it's given.
+        let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        let width = proposed ?? (nsView.frame.width > 0 ? nsView.frame.width : 400)
+        let height = context.coordinator.measure(width: width, maxLines: maxLines)
+        return CGSize(width: width, height: height)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: MarkdownEditor
+        weak var textView: ComposerTextView?
+        private(set) var fontSize: CGFloat = 0
+        private var highlighter = MarkdownHighlighter(fontSize: 13)
+        /// Lays the text out at the widths SwiftUI asks about, without resizing the text view.
+        private let measuringLayout = NSLayoutManager()
+        private let measuringContainer = NSTextContainer()
+
+        init(_ parent: MarkdownEditor) {
+            self.parent = parent
+        }
+
+        func attach(_ textView: ComposerTextView) {
+            self.textView = textView
+            measuringContainer.lineFragmentPadding = 0
+            measuringLayout.addTextContainer(measuringContainer)
+            textView.textStorage?.addLayoutManager(measuringLayout)
+        }
+
+        func measure(width: CGFloat, maxLines: Int) -> CGFloat {
+            measuringContainer.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+            measuringLayout.ensureLayout(for: measuringContainer)
+            let lineHeight = measuringLayout.defaultLineHeight(for: highlighter.baseFont)
+            let used = max(measuringLayout.usedRect(for: measuringContainer).height, lineHeight)
+            return ceil(min(used, lineHeight * CGFloat(maxLines)))
+        }
+
+        func apply(fontSize: CGFloat) {
+            self.fontSize = fontSize
+            highlighter.fontSize = fontSize
+            guard let textView, let storage = textView.textStorage else { return }
+            textView.font = highlighter.baseFont
+            textView.typingAttributes = highlighter.baseAttributes
+            highlighter.highlight(storage)
+            textView.needsDisplay = true
+            textView.scrollRangeToVisible(textView.selectedRange())
+        }
+
+        // Attributes change after the text does, outside the edit, so highlighting leaves undo and
+        // the insertion point as they were.
+        func textDidChange(_: Notification) {
+            guard let textView, let storage = textView.textStorage else { return }
+            highlighter.highlight(storage)
+            // A code block's background spans more than the edit, so the whole editor redraws.
+            textView.needsDisplay = true
+            parent.text = textView.string
+        }
+
+        func replaceText(_ text: String) {
+            guard let textView, let storage = textView.textStorage else { return }
+            textView.string = text
+            highlighter.highlight(storage)
+            textView.needsDisplay = true
+            textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            let modifiers = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                if modifiers.contains(.shift) || MarkdownHighlighter.isInFence(textView.string, at: textView.selectedRange().location) {
+                    return false
+                }
+                if modifiers.contains(.option) { return insertLineUnlessHandled(.optionReturn, in: textView) }
+                _ = parent.onKey(.send)
+                return true
+            case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+                return insertLineUnlessHandled(.optionReturn, in: textView)
+            case #selector(NSResponder.cancelOperation(_:)):
+                return parent.onKey(.escape)
+            default:
+                return false
+            }
+        }
+
+        private func insertLineUnlessHandled(_ key: Key, in textView: NSTextView) -> Bool {
+            if !parent.onKey(key) { textView.insertNewlineIgnoringFieldEditor(nil) }
+            return true
+        }
+    }
+}
+
+/// Takes the keyboard when its window first shows it, as the prompt field did.
+final class ComposerTextView: NSTextView {
+    private var hasFocused = false
+
+    /// Smart quotes and dashes follow the person's settings, except in code, where a curly quote
+    /// would change the code the agent receives.
+    override func handleTextCheckingResults(
+        _ results: [NSTextCheckingResult], forRange range: NSRange, types checkingTypes: NSTextCheckingTypes,
+        options: [NSSpellChecker.OptionKey: Any] = [:], orthography: NSOrthography, wordCount: Int
+    ) {
+        // The results' ranges count from the start of the range checked, not of the text.
+        let kept = results.filter { result in
+            guard result.resultType == .quote || result.resultType == .dash else { return true }
+            return !MarkdownHighlighter.isInCode(string, at: range.location + result.range.location)
+        }
+        super.handleTextCheckingResults(
+            kept, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount
+        )
+    }
+
+    /// Each complete fenced code block as one rounded block across the editor's width, drawn
+    /// before the text, as the transcript draws one.
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let layoutManager, let textContainer, let storage = textStorage else { return }
+        let padding = MarkdownHighlighter.codeBlockPadding
+        storage.enumerateAttribute(.codeBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard value != nil else { return }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var used = NSRect.null
+            layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { _, usedRect, _, _, _ in
+                used = used.union(usedRect)
+            }
+            guard !used.isNull else { return }
+            // The last line's used rect includes the spacing after the closing fence, which belongs
+            // outside the block.
+            let style = storage.attribute(.paragraphStyle, at: NSMaxRange(range) - 1, effectiveRange: nil) as? NSParagraphStyle
+            let height = used.height - (style?.paragraphSpacing ?? 0)
+            let block = NSRect(
+                x: textContainerOrigin.x, y: textContainerOrigin.y + used.minY - padding,
+                width: textContainer.size.width, height: height + padding * 2
+            )
+            guard block.intersects(rect) else { return }
+            let path = NSBezierPath(roundedRect: block.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+            NSColor.quaternarySystemFill.setFill()
+            path.fill()
+            NSColor.separatorColor.setStroke()
+            path.stroke()
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window, !hasFocused else { return }
+        hasFocused = true
+        window.makeFirstResponder(self)
+    }
+}
+#endif

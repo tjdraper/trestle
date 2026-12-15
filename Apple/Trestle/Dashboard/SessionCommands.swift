@@ -138,6 +138,7 @@ struct DashboardMenus: Commands {
     let tabs: SessionTabs
     @FocusedValue(\.sessionCommands) private var commands
     @FocusedValue(\.isEditingDashboardText) private var isEditingText
+    @FocusedValue(\.stopTurn) private var stopTurn
     #if os(macOS)
     @FocusedValue(\.toggleDashboardSidebar) private var sidebar
     #endif
@@ -168,6 +169,10 @@ struct DashboardMenus: Commands {
             SessionMenuButtons(commands: commands, isEditingText: isEditingText == true)
             Divider()
             FavoriteProjectButton(commands: commands)
+            Divider()
+            Button("Stop Turn") { stopTurn?.stop() }
+                .keyboardShortcut(".")
+                .disabled(stopTurn == nil)
         }
     }
 }

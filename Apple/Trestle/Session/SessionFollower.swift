@@ -75,6 +75,10 @@ final class SessionFollower {
             transcript = []
             transcriptGeneration += 1
             onTranscriptChange?()
+        } else if opened.acp != nil {
+            // Opening a followed session in its line resumes after what the window has, and its
+            // options are the line's answer.
+            info.options = SessionOptions(acp: opened.acp)
         }
         isCaughtUp = false
     }
@@ -147,6 +151,12 @@ final class SessionFollower {
     /// The answer failed, so the request stays in the bar.
     func answerFailed(_ id: String) {
         answering.remove(id)
+    }
+
+    /// A change the line accepted. The Claude adapter sends no `config_option_update` for a model
+    /// or effort it changed on request, so the follower applies the change itself.
+    func changed(_ change: OptionChange) {
+        info.options = info.options.applying([change])
     }
 
     /// A prompt failed, such as because the line needs a login.
