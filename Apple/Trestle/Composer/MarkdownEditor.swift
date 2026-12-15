@@ -25,6 +25,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var proxy: EditorProxy?
     /// The insertion point's location, in UTF-16 units, after each edit or move.
     var onCaret: ((Int) -> Void)?
+    /// Takes files and images pasted or dropped into the text, which would otherwise go in as paths.
+    var onAttach: (([PromptAttachment]) -> Void)?
     /// Answers whether the composer handled the key, so the editor leaves it alone.
     var onKey: (Key) -> Bool = { _ in false }
 
@@ -66,6 +68,7 @@ struct MarkdownEditor: NSViewRepresentable {
         textView.isEditable = isEditable
         if coordinator.fontSize != fontSize { coordinator.apply(fontSize: fontSize) }
         coordinator.apply(mentions: mentions)
+        textView.onAttach = onAttach
         // Typing already set the binding. Only a change from outside, such as clearing it after a
         // send, replaces the text, and never in the middle of composing a character.
         if textView.string != text, !textView.hasMarkedText() {
@@ -204,6 +207,26 @@ final class EditorProxy {
 /// Takes the keyboard when its window first shows it, as the prompt field did.
 final class ComposerTextView: NSTextView {
     private var hasFocused = false
+    var onAttach: (([PromptAttachment]) -> Void)?
+
+    override func paste(_ sender: Any?) {
+        guard let onAttach, let found = PromptAttachment.reading(.general) else { return super.paste(sender) }
+        onAttach(found)
+    }
+
+    /// A text view that takes no graphics leaves Paste off for a copied image.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)), onAttach != nil, PromptAttachment.canRead(.general) { return true }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard let onAttach, let found = PromptAttachment.reading(sender.draggingPasteboard) else {
+            return super.performDragOperation(sender)
+        }
+        onAttach(found)
+        return true
+    }
 
     /// Smart quotes and dashes follow the person's settings, except in code, where a curly quote
     /// would change the code the agent receives.

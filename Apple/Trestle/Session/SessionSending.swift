@@ -5,18 +5,45 @@ import TrestleKit
 /// session over from a terminal.
 extension RunnerLink {
     /// Sends a prompt, first opening the session in its line when the window followed it read-only,
-    /// and applying the changes the composer held until then. `byPerson` is for a prompt a person
-    /// sent that starts with one of the line's settings commands.
+    /// applying the changes the composer held until then, and uploading its attachments, which go
+    /// before the text. `byPerson` is for a prompt a person sent that starts with one of the line's
+    /// settings commands.
     func send(
-        _ content: [PromptBlock], byPerson: Bool = false, applying held: [OptionChange] = [], to follower: SessionFollower
+        _ content: [PromptBlock], attachments: [PromptAttachment] = [], byPerson: Bool = false,
+        applying held: [OptionChange] = [], to follower: SessionFollower
     ) async throws {
         guard let connection else { throw ConnectionError.closed }
         try await openInLine(follower, on: connection)
         for change in held { try await self.change(change, on: follower) }
+        for attachment in attachments where attachment.uploaded == nil {
+            try await upload(attachment, to: follower, on: connection)
+        }
+        let content = attachments.compactMap { $0.uploaded?.promptBlock } + content
         do {
             try await connection.prompt(sessionId: follower.sessionId, content: content, byPerson: byPerson)
         } catch let error as ProtocolError {
             follower.promptFailed(error)
+            throw error
+        }
+    }
+
+    /// An upload the runner refuses keeps its reason, for the attachment's chip to show.
+    private func upload(_ attachment: PromptAttachment, to follower: SessionFollower, on connection: RunnerConnection) async throws {
+        attachment.failure = nil
+        attachment.sent = 0
+        defer { attachment.sent = nil }
+        do {
+            attachment.uploaded = try await connection.uploadAttachment(
+                sessionId: follower.sessionId, name: attachment.name, mimeType: attachment.mimeType, data: attachment.data()
+            ) { sent in
+                Task { @MainActor in
+                    // Progress can arrive after the upload ended, when it no longer shows.
+                    guard attachment.sent != nil, attachment.uploaded == nil else { return }
+                    attachment.sent = Int64(sent)
+                }
+            }
+        } catch {
+            attachment.failure = FailureText.describe(error)
             throw error
         }
     }

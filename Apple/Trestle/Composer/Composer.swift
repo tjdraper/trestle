@@ -9,6 +9,8 @@ struct Composer: View {
     let link: RunnerLink
     let follower: SessionFollower
     let width: TranscriptWidth
+    /// Held by the tab, since a file dropped anywhere on it attaches.
+    @Binding var attachments: [PromptAttachment]
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
     @State private var text = ""
     @State private var isSending = false
@@ -20,6 +22,12 @@ struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
+                #if os(macOS)
+                if !attachments.isEmpty {
+                    AttachmentChips(attachments: attachments) { removed in attachments.removeAll { $0 === removed } }
+                        .padding(.bottom, 4)
+                }
+                #endif
                 editor
                 controls
             }
@@ -74,7 +82,7 @@ struct Composer: View {
         #if os(macOS)
         MarkdownEditor(
             text: $text, fontSize: CGFloat(textSize), mentions: completer.mentions, isEditable: !isHeld, proxy: completer.proxy,
-            onCaret: { completer.caret = $0 }, onKey: handle
+            onCaret: { completer.caret = $0 }, onAttach: { attachments += $0 }, onKey: handle
         )
         .overlay(alignment: .topLeading) {
             Group {
@@ -117,6 +125,9 @@ struct Composer: View {
 
     private var controls: some View {
         HStack(spacing: 2) {
+            #if os(macOS)
+            AttachButton { attachments += $0 }.disabled(isHeld)
+            #endif
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
             if let usage = follower.info.usage { ContextRing(usage: usage) }
             Spacer(minLength: 8)
@@ -139,7 +150,7 @@ struct Composer: View {
     }
 
     @ViewBuilder private var sendButton: some View {
-        if isTurnRunning && text.isEmpty {
+        if isTurnRunning && text.isEmpty && attachments.isEmpty {
             Button("Stop", systemImage: "stop.circle.fill", action: stopTurn)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -189,7 +200,7 @@ struct Composer: View {
     }
 
     private var canSend: Bool {
-        !isHeld && !isSending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isHeld && !isSending && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
     }
 
     private func choose(_ change: OptionChange) {
@@ -224,15 +235,18 @@ struct Composer: View {
         // A person typed and sent it, so a settings command in it carries their say-so (spec §5).
         let byPerson = line?.needsPerson(toSend: prompt) ?? false
         let changes = held
-        let content = MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: follower.summary?.cwd ?? "")
+        let folder = follower.summary?.cwd ?? ""
+        let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: folder)
+        let sending = attachments
         isSending = true
         failure = nil
         Task {
             defer { isSending = false }
             do {
                 if stoppingTurn { try await link.stopTurn(follower) }
-                try await link.send(content, byPerson: byPerson, applying: changes, to: follower)
+                try await link.send(content, attachments: sending, byPerson: byPerson, applying: changes, to: follower)
                 held.removeAll { changes.contains($0) }
+                attachments.removeAll { attachment in sending.contains { $0 === attachment } }
                 if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
                     text = ""
                     completer.sent()
@@ -241,7 +255,8 @@ struct Composer: View {
                 // The bar offers the login, and the prompt stays here to send again.
                 return
             } catch {
-                failure = FailureText.describe(error)
+                // A refused attachment shows why in its chip.
+                if !sending.contains(where: { $0.failure != nil }) { failure = FailureText.describe(error) }
             }
         }
     }

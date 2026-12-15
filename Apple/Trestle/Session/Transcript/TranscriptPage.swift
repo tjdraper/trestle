@@ -94,6 +94,9 @@ final class PreloadedTranscriptPage {
         #endif
         #if os(macOS)
         webView.setValue(false, forKey: "drawsBackground")
+        // A file dropped on the transcript attaches to the prompt, which the tab handles, rather
+        // than the web view opening it.
+        webView.unregisterDraggedTypes()
         #else
         webView.isOpaque = false
         #endif
