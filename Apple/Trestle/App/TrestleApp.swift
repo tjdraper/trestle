@@ -34,11 +34,18 @@ struct TrestleApp: App {
         }
 
         #if os(macOS)
-        // The runners, their pairing, and their settings, as E1 built them.
+        // The runners, their pairing, and their settings, as E1 built them, and the hosts images load from.
         Settings {
-            RunnersWindow()
-                .environment(runners)
-                .task { runners.start() }
+            TabView {
+                Tab("Runners", systemImage: "server.rack") {
+                    RunnersWindow()
+                        .environment(runners)
+                        .task { runners.start() }
+                }
+                Tab("Images", systemImage: "photo") {
+                    TrustedImageHostsSettings()
+                }
+            }
         }
         #endif
     }

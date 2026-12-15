@@ -24,6 +24,9 @@ public struct ProtocolError: Error, Codable, Sendable, Equatable {
     public static let needsPerson = 1004
     public static let pairingRefused = 1005
     public static let notFound = 1010
+    public static let sessionBusy = 1011
+    public static let heldByTerminal = 1012
+    public static let alreadyAnswered = 1013
     public static let lineUnavailable = 1020
     public static let harnessMissing = 1021
     public static let harnessTooOld = 1022

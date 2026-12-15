@@ -11,7 +11,7 @@ public struct OpenedSession: Decodable, Sendable, Equatable {
 }
 
 /// One of ACP's session updates, from `session/event` (spec §9).
-public struct SessionEvent: Decodable, Sendable, Equatable {
+public struct SessionEvent: Codable, Sendable, Equatable {
     public let sessionId: String
     public let position: String
     /// ACP's `SessionUpdate`, exactly as the line sent it.
@@ -56,6 +56,12 @@ extension RunnerConnection {
         if !reading { params["reading"] = .bool(false) }
         if let after { params["after"] = .string(after) }
         return try await call("session/open", params, as: OpenedSession.self)
+    }
+
+    /// Opens a session a terminal had, once its state says `canTakeOver`. The runner then sends the
+    /// session again from the start with `session/reset`.
+    public func takeOver(_ sessionId: String) async throws {
+        try await call("session/takeOver", ["sessionId": sessionId])
     }
 
     public func unfollow(_ sessionId: String) async throws {

@@ -44,6 +44,10 @@ public enum RunnerNotification: Sendable {
     /// The runner is sending the session's content again from the start, so a follower throws away
     /// what it had.
     case sessionReset(OpenedSession)
+    case permissionRequested(PermissionRequest)
+    case permissionResolved(PermissionResolution)
+    case formRequested(FormRequest)
+    case formResolved(FormResolution)
     case other(method: String, params: JSONValue)
 
     init(method: String, params: JSONValue) {
@@ -79,6 +83,32 @@ public enum RunnerNotification: Sendable {
         case "session/state": (try? params.decode(as: SessionStateChange.self)).map { .sessionState($0) }
         case "session/reset":
             (try? params.decode(as: Reset.self)).map { .sessionReset(OpenedSession(session: $0.session, replay: "full", acp: $0.acp)) }
+        default: personRequest(method: method, params: params)
+        }
+    }
+
+    private static func personRequest(method: String, params: JSONValue) -> Self? {
+        switch method {
+        case "permission/requested": (try? params.decode(as: PermissionRequest.self)).map { .permissionRequested($0) }
+        case "permission/resolved": (try? params.decode(as: PermissionResolution.self)).map { .permissionResolved($0) }
+        case "form/requested": (try? params.decode(as: FormRequest.self)).map { .formRequested($0) }
+        case "form/resolved": (try? params.decode(as: FormResolution.self)).map { .formResolved($0) }
+        default: nil
+        }
+    }
+
+    /// The session a notification about one session's content belongs to. A form outside any
+    /// session, such as an MCP server's login, belongs to none.
+    public var sessionId: String? {
+        switch self {
+        case .sessionEvent(let event): event.sessionId
+        case .sessionCaughtUp(let sessionId): sessionId
+        case .sessionState(let change): change.sessionId
+        case .sessionReset(let opened): opened.session.sessionId
+        case .permissionRequested(let request): request.sessionId
+        case .permissionResolved(let resolution): resolution.sessionId
+        case .formRequested(let request): request.sessionId
+        case .formResolved(let resolution): resolution.sessionId
         default: nil
         }
     }

@@ -2,26 +2,14 @@ import Foundation
 import Observation
 import TrestleKit
 
-/// What one window shows of a session it follows: its summary, its state, and the text of its
-/// messages. E4's transcript takes over drawing the content.
+/// What one window shows of a session it follows: its summary and state, the runner's notifications
+/// for the transcript to draw, and the permission requests and forms waiting on a person.
 @MainActor
 @Observable
 final class SessionFollower {
-    enum Role { case user, agent, tool }
-
-    struct Message: Identifiable, Equatable {
-        /// The position of its first chunk, which is unique.
-        let id: String
-        /// ACP's ID, which every chunk of the message carries, when the line gives one.
-        let messageId: String?
-        let role: Role
-        var text: String
-    }
-
     let sessionId: String
     private(set) var summary: SessionSummary?
     private(set) var state = SessionState.unknown
-    private(set) var messages: [Message] = []
     private(set) var isCaughtUp = false
     /// The position of the last event it has, to follow again from after reconnecting.
     private(set) var lastPosition: String?
@@ -32,6 +20,43 @@ final class SessionFollower {
     var reads = false
     /// Whether the runner counts this connection as reading it, once it follows the session.
     var runnerReads: Bool?
+    /// Whether the runner has it open in its line for this follower, which sending needs. Until
+    /// then it's followed read-only, so a terminal can still resume it.
+    var isOpenInLine = false
+
+    /// While a terminal holds it: the terminal's turn has ended, so taking over may work.
+    private(set) var canTakeOver = false
+    /// How many prompts wait for the turn to end.
+    private(set) var queued = 0
+    /// Why the last turn failed, such as a login the line needs.
+    private(set) var turnError: ProtocolError?
+
+    enum Waiting: Identifiable, Equatable {
+        case permission(PermissionRequest)
+        case form(FormRequest)
+
+        var id: String {
+            switch self {
+            case .permission(let request): request.permissionId
+            case .form(let request): request.formId
+            }
+        }
+    }
+
+    /// Permission requests and forms waiting on a person, oldest first.
+    private(set) var waiting: [Waiting] = []
+    /// Requests this device answered, so their resolution isn't reported as another device's.
+    private var answering: Set<String> = []
+    /// Another device answered a request the bar showed, for the bar to say so.
+    var answeredElsewhere: String?
+
+    /// The session's notifications as the runner sent them, `{method, params}`, since the session
+    /// last started over, for the transcript's `events` message.
+    private(set) var transcript: [JSONValue] = []
+    /// Changes each time the session starts over, so the page throws away what it drew.
+    private(set) var transcriptGeneration = 0
+    /// Called after `transcript` grows or starts over, for the page to draw it at its next frame.
+    @ObservationIgnored var onTranscriptChange: (() -> Void)?
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -42,8 +67,11 @@ final class SessionFollower {
         summary = opened.session
         state = opened.session.status
         if opened.replay == "full" {
-            messages = []
             lastPosition = nil
+            waiting = []
+            transcript = []
+            transcriptGeneration += 1
+            onTranscriptChange?()
         }
         isCaughtUp = false
     }
@@ -51,11 +79,15 @@ final class SessionFollower {
     func receive(_ notification: RunnerNotification) {
         switch notification {
         case .sessionEvent(let event):
-            add(event)
+            lastPosition = event.position
+            draw("session/event", event)
         case .sessionCaughtUp:
             isCaughtUp = true
         case .sessionState(let change):
             state = change.status
+            canTakeOver = change.canTakeOver == true
+            queued = change.queued ?? 0
+            if change.error != nil || change.stopReason != nil { turnError = change.error }
             if change.deleted == true { isGone = true }
         case .sessionReset(let opened):
             begin(opened)
@@ -63,37 +95,82 @@ final class SessionFollower {
             if let mine = changed.first(where: { $0.sessionId == sessionId }) { summary = mine }
             if removed.contains(sessionId) { isGone = true }
         default:
+            receivePersonRequest(notification)
+        }
+    }
+
+    private func receivePersonRequest(_ notification: RunnerNotification) {
+        switch notification {
+        case .permissionRequested(let request):
+            lastPosition = request.position ?? lastPosition
+            if !waiting.contains(where: { $0.id == request.permissionId }) { waiting.append(.permission(request)) }
+            draw("permission/requested", request)
+        case .permissionResolved(let resolution):
+            lastPosition = resolution.position ?? lastPosition
+            resolve(resolution)
+            draw("permission/resolved", resolution)
+        case .formRequested(let request):
+            lastPosition = request.position ?? lastPosition
+            if !waiting.contains(where: { $0.id == request.formId }) { waiting.append(.form(request)) }
+            draw("form/requested", request)
+        case .formResolved(let resolution):
+            lastPosition = resolution.position ?? lastPosition
+            let shown = waiting.contains { $0.id == resolution.formId }
+            waiting.removeAll { $0.id == resolution.formId }
+            if shown, isCaughtUp, answering.remove(resolution.formId) == nil, let device = resolution.answeredBy?.name {
+                answeredElsewhere = "Answered on \(device)"
+            }
+            draw("form/resolved", resolution)
+        default:
             break
         }
     }
 
-    private func add(_ event: SessionEvent) {
-        lastPosition = event.position
-        guard event.subagent == nil else { return }
-        let update = event.update
-        let messageId = if case .string(let id) = update["messageId"] { id } else { String?.none }
-        switch event.kind {
-        case "user_message_chunk": append(text(of: update["content"]), as: .user, event: event, messageId: messageId)
-        case "agent_message_chunk": append(text(of: update["content"]), as: .agent, event: event, messageId: messageId)
-        case "tool_call":
-            if case .string(let title) = update["title"] {
-                messages.append(Message(id: event.position, messageId: nil, role: .tool, text: title))
+    /// Before answering, so the answer's resolution isn't reported as another device's.
+    func willAnswer(_ id: String) {
+        answering.insert(id)
+    }
+
+    /// The answer failed, so the request stays in the bar.
+    func answerFailed(_ id: String) {
+        answering.remove(id)
+    }
+
+    /// A prompt failed, such as because the line needs a login.
+    func promptFailed(_ error: ProtocolError) {
+        turnError = error
+    }
+
+    func loginSucceeded() {
+        if turnError?.code == ProtocolError.loginRequired { turnError = nil }
+    }
+
+    private func resolve(_ resolution: PermissionResolution) {
+        guard case .permission(let shown) = waiting.first(where: { $0.id == resolution.permissionId }) else { return }
+        waiting.removeAll { $0.id == resolution.permissionId }
+        // A request cancelled with its turn, or answered here, just leaves the bar.
+        guard isCaughtUp, answering.remove(resolution.permissionId) == nil, let device = resolution.answeredBy?.name else { return }
+        let optionId = resolution.outcome?["optionId"]
+        let option = shown.request["options"].flatMap { options -> String? in
+            guard case .array(let options) = options else { return nil }
+            for option in options where option["optionId"] == optionId {
+                if case .string(let name) = option["name"] { return name }
             }
-        default: break
+            return nil
         }
+        answeredElsewhere = ["Answered on \(device)", option].compactMap(\.self).joined(separator: ": ")
     }
 
-    /// Chunks of one message share its ID. A line that gives none sends one message's chunks in a row.
-    private func append(_ text: String, as role: Role, event: SessionEvent, messageId: String?) {
-        guard !text.isEmpty else { return }
-        if let last = messages.last, last.role == role, last.messageId == messageId {
-            messages[messages.count - 1].text += text
-        } else {
-            messages.append(Message(id: event.position, messageId: messageId, role: role, text: text))
-        }
+    private func draw(_ method: String, _ params: some Encodable) {
+        guard let params = try? JSONValue(encoding: params) else { return }
+        transcript.append(.object(["method": .string(method), "params": params]))
+        onTranscriptChange?()
     }
+}
 
-    private func text(of content: JSONValue?) -> String {
-        if case .string(let text) = content?["text"] { text } else { "" }
+extension JSONValue {
+    /// A value of one of the protocol's types, as JSON, to pass along as the runner sent it.
+    init(encoding value: some Encodable) throws {
+        self = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
     }
 }

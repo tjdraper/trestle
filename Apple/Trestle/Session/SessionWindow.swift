@@ -1,8 +1,8 @@
 import SwiftUI
 import TrestleKit
 
-/// A session in its tab, read as plain text until E4 draws it in the transcript. A search opens it at
-/// the matching message.
+/// A session in its tab: the transcript, the bar for what needs a person, and a field for prompts
+/// until E5's composer. A search opens it at the matching message.
 struct SessionWindow: View {
     @Environment(RunnersStore.self) private var runners
     @Environment(SessionTabs.self) private var tabs
@@ -10,12 +10,24 @@ struct SessionWindow: View {
     @Environment(\.openWindow) private var openWindow
     let reference: SessionReference
     @State private var follower: SessionFollower?
+    @State private var bridge: TranscriptBridge?
     @State private var isSeen = false
 
     var body: some View {
         Group {
-            if let follower {
-                SessionTranscriptText(follower: follower, scrollTo: reference.messageId)
+            if let follower, let bridge, let link {
+                VStack(spacing: 0) {
+                    TranscriptView(bridge: bridge)
+                        .overlay {
+                            if let failure = follower.failure {
+                                ContentUnavailableView(failure, systemImage: "exclamationmark.triangle")
+                                    .background(.background)
+                            }
+                        }
+                    SessionBar(link: link, follower: follower)
+                    PromptField(link: link, follower: follower)
+                }
+                .background(TranscriptScrollKeys(bridge: bridge))
             } else if link == nil {
                 ContentUnavailableView("Runner Not Found", systemImage: "server.rack")
             } else {
@@ -41,10 +53,11 @@ struct SessionWindow: View {
         .onChange(of: follower?.isGone) { _, gone in if gone == true { dismiss() } }
         .task(id: reference) {
             guard let link else { return }
-            follower = link.follow(reference.sessionId)
+            let follower = link.follow(reference.sessionId)
+            bridge = TranscriptBridge(follower: follower, scrollTo: reference.messageId)
+            self.follower = follower
             link.setReading(reference.sessionId, isSeen)
         }
-        // The runner counts a session as read while a window follows it.
         .onDisappear {
             link?.unfollow(reference.sessionId)
         }
@@ -64,53 +77,88 @@ struct SessionWindow: View {
     }
 }
 
-private struct SessionTranscriptText: View {
-    let follower: SessionFollower
-    let scrollTo: String?
+/// ⌘↑, ⌘↓, Page Up, and Page Down scroll the transcript wherever the focus is in its window.
+private struct TranscriptScrollKeys: View {
+    let bridge: TranscriptBridge
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(follower.messages) { message in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(label(message.role)).font(.caption).foregroundStyle(.secondary)
-                            Text(message.text).textSelection(.enabled)
-                        }
-                        .id(message.messageId ?? message.id)
-                    }
-                    if let failure = follower.failure {
-                        Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                    } else if !follower.isCaughtUp {
-                        ProgressView().frame(maxWidth: .infinity)
-                    }
-                }
-                .padding()
+        ZStack {
+            Button("Scroll to Top") { bridge.scroll("top") }.keyboardShortcut(.upArrow, modifiers: .command)
+            Button("Scroll to End") { bridge.scroll("end") }.keyboardShortcut(.downArrow, modifiers: .command)
+            Button("Page Up") { bridge.scroll("pageUp") }.keyboardShortcut(.pageUp, modifiers: [])
+            Button("Page Down") { bridge.scroll("pageDown") }.keyboardShortcut(.pageDown, modifiers: [])
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A plain field for prompts, until E5's composer replaces it. A prompt that fails stays in the
+/// field to send again.
+private struct PromptField: View {
+    let link: RunnerLink
+    let follower: SessionFollower
+    @State private var text = ""
+    @State private var isSending = false
+    @State private var failure: String?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom) {
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1 ... 8)
+                    .focused($isFocused)
+                    .onSubmit(send)
+                    .disabled(isHeld)
+                Button("Send", systemImage: "arrow.up.circle.fill", action: send)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .font(.title2)
+                    .disabled(!canSend)
+                    .help("Send the prompt (Return)")
             }
-            .onChange(of: follower.isCaughtUp) { _, caughtUp in
-                guard caughtUp else { return }
-                if let scrollTo { proxy.scrollTo(scrollTo, anchor: .top) } else if let last = follower.messages.last {
-                    proxy.scrollTo(last.messageId ?? last.id, anchor: .bottom)
-                }
+            if let failure {
+                Text(failure).font(.callout).foregroundStyle(.red)
+            } else if follower.queued > 0 {
+                Text(follower.queued == 1 ? "1 prompt waits for the turn to end." : "\(follower.queued) prompts wait for the turn to end.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                if let summary = follower.summary {
-                    SessionStatusLabel(status: SessionStatus(summary, state: follower.state))
-                }
-                Spacer()
-            }
-            .padding(8)
-            .background(.bar)
-        }
+        .padding(12)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+        .onAppear { isFocused = true }
     }
 
-    private func label(_ role: SessionFollower.Role) -> String {
-        switch role {
-        case .user: "You"
-        case .agent: "Agent"
-        case .tool: "Tool"
+    private var isHeld: Bool { follower.state == .heldByTerminal }
+
+    private var placeholder: String {
+        isHeld ? "A terminal has this session open" : "Message the agent"
+    }
+
+    private var canSend: Bool {
+        !isHeld && !isSending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func send() {
+        guard canSend else { return }
+        let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        isSending = true
+        failure = nil
+        Task {
+            defer { isSending = false }
+            do {
+                try await link.send(prompt, to: follower)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt { text = "" }
+            } catch let error as ProtocolError where error.code == ProtocolError.loginRequired {
+                // The bar offers the login, and the prompt stays here to send again.
+                return
+            } catch {
+                failure = FailureText.describe(error)
+            }
         }
     }
 }

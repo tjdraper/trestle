@@ -84,6 +84,7 @@
 				7E0100000000000000000005 /* Frameworks */,
 				7E0100000000000000000006 /* Resources */,
 				7E010000000000000000000F /* Bundle the runner */,
+				7E0100000000000000000010 /* Bundle the transcript */,
 			);
 			buildRules = (
 			);
@@ -169,6 +170,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/../Scripts/bundle-runner.sh\"\n";
+		};
+		7E0100000000000000000010 /* Bundle the transcript */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle the transcript";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/../Scripts/bundle-transcript.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

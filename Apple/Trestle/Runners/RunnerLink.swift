@@ -164,7 +164,6 @@ final class RunnerLink: Identifiable {
 
     /// Keeps the session list current, and passes each session's content to the window following it.
     private func receiveSessionNotification(_ notification: RunnerNotification, on connection: RunnerConnection) async {
-        let sessionId: String
         switch notification {
         case .projectsChanged(let projects):
             sessions.replaceProjects(projects)
@@ -174,14 +173,9 @@ final class RunnerLink: Identifiable {
                 try? await sessions.reloadProjects(from: connection)
             }
             for follower in followers.values { follower.receive(notification) }
-            return
-        case .sessionEvent(let event): sessionId = event.sessionId
-        case .sessionCaughtUp(let id): sessionId = id
-        case .sessionState(let change): sessionId = change.sessionId
-        case .sessionReset(let opened): sessionId = opened.session.sessionId
-        default: return
+        default:
+            if let sessionId = notification.sessionId { followers[sessionId]?.receive(notification) }
         }
-        followers[sessionId]?.receive(notification)
     }
 
     func refreshDevices() async throws {
@@ -254,7 +248,9 @@ final class RunnerLink: Identifiable {
         Task { try? await connection.unfollow(sessionId) }
     }
 
-    private func open(_ follower: SessionFollower, on connection: RunnerConnection) async {
+    /// Answers the error opening failed with, which the window shows too.
+    @discardableResult
+    func open(_ follower: SessionFollower, on connection: RunnerConnection) async -> (any Error)? {
         do {
             follower.failure = nil
             // Following again after reconnecting sends only what it missed, and leaves a mark as
@@ -262,14 +258,17 @@ final class RunnerLink: Identifiable {
             follower.runnerReads = nil
             let reading = follower.reads
             follower.begin(try await connection.openSession(
-                follower.sessionId, readOnly: true, after: follower.lastPosition, reading: reading
+                follower.sessionId, readOnly: !follower.isOpenInLine, after: follower.lastPosition, reading: reading
             ))
             follower.runnerReads = reading
             await sendReading(follower)
+            return nil
         } catch let error as ProtocolError where error.code == ProtocolError.notFound {
             follower.isGone = true
+            return error
         } catch {
             follower.failure = FailureText.describe(error)
+            return error
         }
     }
 
@@ -283,6 +282,7 @@ final class RunnerLink: Identifiable {
         // The runner follows a new session reading it, for the connection that started it.
         follower.reads = true
         follower.runnerReads = true
+        follower.isOpenInLine = true
         // A new session has nothing to replay, and its `session/caughtUp` can arrive before this.
         follower.receive(.sessionCaughtUp(sessionId: follower.sessionId))
         followers[follower.sessionId] = follower
