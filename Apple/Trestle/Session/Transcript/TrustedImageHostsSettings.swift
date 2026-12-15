@@ -33,7 +33,6 @@ struct TrustedImageHostsSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 480, minHeight: 320)
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             hosts = TrustedImageHosts.hosts
         }

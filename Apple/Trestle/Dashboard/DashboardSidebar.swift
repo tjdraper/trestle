@@ -61,7 +61,7 @@ private struct RunnerSidebarItem: View {
     let link: RunnerLink
     @State private var isExpanded = true
     #if os(macOS)
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     #endif
 
     var body: some View {
@@ -82,7 +82,7 @@ private struct RunnerSidebarItem: View {
             .tag(SidebarPlace.runner(link.id))
             #if os(macOS)
             .contextMenu {
-                Button("Runner Settings…") { openSettings() }
+                Button("Runner Settings…") { openWindow(id: RunnersWindow.id) }
             }
             #endif
         }

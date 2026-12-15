@@ -15,6 +15,7 @@ struct TrestleApp: App {
                 DashboardMenus(tabs: tabs)
                 TabMenus(tabs: tabs)
                 CommandPaletteMenu(palette: palette, runners: runners, tabs: tabs)
+                SettingsMenu()
             }
         #else
         WindowGroup { dashboard }
@@ -34,18 +35,13 @@ struct TrestleApp: App {
         }
 
         #if os(macOS)
-        // The runners, their pairing, and their settings, as E1 built them, and the hosts images load from.
-        Settings {
-            TabView {
-                Tab("Runners", systemImage: "server.rack") {
-                    RunnersWindow()
-                        .environment(runners)
-                        .task { runners.start() }
-                }
-                Tab("Images", systemImage: "photo") {
-                    TrustedImageHostsSettings()
-                }
-            }
+        // The runners, their pairing, and their settings, as E1 built them, and this device's image
+        // hosts. A window rather than a Settings scene, whose preference toolbar pushes the split
+        // view's buttons below a centered title, whatever toolbar style it's given.
+        Window("Settings", id: RunnersWindow.id) {
+            RunnersWindow()
+                .environment(runners)
+                .task { runners.start() }
         }
         #endif
     }

@@ -1,15 +1,27 @@
 import SwiftUI
 
-/// Every runner the app uses, with the chosen one's lines, devices, and settings.
+/// Every runner the app uses, with the chosen one's lines, devices, and settings, and this
+/// device's own settings below them.
 struct RunnersWindow: View {
+    static let id = "settings"
     @Environment(RunnersStore.self) private var runners
-    @State private var selection: RunnerLink.ID?
+    @State private var selection: Page?
+
+    private enum Page: Hashable {
+        case runner(RunnerLink.ID)
+        case images
+    }
     @State private var isAddingRunner = false
 
     var body: some View {
         NavigationSplitView {
-            List(runners.links, selection: $selection) { link in
-                RunnerRow(link: link)
+            List(selection: $selection) {
+                ForEach(runners.links) { link in
+                    RunnerRow(link: link).tag(Page.runner(link.id))
+                }
+                Section("This Device") {
+                    Label("Images", systemImage: "photo").tag(Page.images)
+                }
             }
             .navigationTitle("Runners")
             .navigationSplitViewColumnWidth(min: 200, ideal: 240)
@@ -23,7 +35,10 @@ struct RunnersWindow: View {
                 }
             }
         } detail: {
-            if let link = runners.links.first(where: { $0.id == selection }) {
+            if selection == .images {
+                TrustedImageHostsSettings()
+                    .navigationTitle("Images")
+            } else if case .runner(let id) = selection, let link = runners.links.first(where: { $0.id == id }) {
                 RunnerDetailView(link: link)
             } else {
                 ContentUnavailableView("No Runner Selected", systemImage: "server.rack")
@@ -31,14 +46,29 @@ struct RunnersWindow: View {
         }
         .frame(minWidth: 720, minHeight: 480)
         .sheet(isPresented: $isAddingRunner) {
-            AddRunnerSheet { selection = $0.id }
+            AddRunnerSheet { selection = .runner($0.id) }
         }
-        .onAppear { selection = selection ?? runners.links.first?.id }
+        .onAppear { selection = selection ?? runners.links.first.map { .runner($0.id) } }
         .onChange(of: runners.links.map(\.id)) { _, ids in
-            if selection.map(ids.contains) != true { selection = ids.first }
+            if case .runner(let id) = selection, ids.contains(id) { return }
+            if selection != .images { selection = ids.first.map(Page.runner) }
         }
     }
 }
+
+#if os(macOS)
+/// The app menu's Settings item, opening the runners' window, since the app has no Settings scene.
+struct SettingsMenu: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { openWindow(id: RunnersWindow.id) }
+                .keyboardShortcut(",")
+        }
+    }
+}
+#endif
 
 private struct RunnerRow: View {
     let link: RunnerLink
