@@ -139,6 +139,57 @@ struct ComposerTests {
         #expect(!queued)
     }
 
+    @Test func aSessionsInfoFollowsItsEvents() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("02-streamed-reply-with-tool-calls.json"), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        let opened = try await connection.newSession(lineId: "claude", cwd: "/Users/example/Scratch/todo-cli")
+        var info = SessionInfo(opened: opened)
+        let id = opened.session.sessionId
+        func event(_ update: JSONValue, subagent: String? = nil) -> SessionEvent {
+            SessionEvent(sessionId: id, position: "s9:99", update: update, subagent: subagent)
+        }
+        let commands: JSONValue = .object([
+            "sessionUpdate": .string("available_commands_update"),
+            "availableCommands": .array([.object([
+                "name": .string("review"), "description": .string("Review a pull request"),
+                "input": .object(["hint": .string("PR number")]),
+            ])]),
+        ])
+        func suggestions(_ texts: [String]) -> JSONValue {
+            .object([
+                "sessionUpdate": .string("prompt_suggestions_update"),
+                "suggestions": .array(texts.map { .object(["prompt": .array([.object(["type": .string("text"), "text": .string($0)])])]) }),
+            ])
+        }
+
+        // Act
+        try await connection.prompt(sessionId: id, content: [.text("Add a --version flag and run the tests.")])
+        _ = try? await connection.prompt(sessionId: id, content: [.text("Also update the README.")])
+        try await connection.setTitle(sessionId: id, title: "Version flag")
+        try await connection.setMode(sessionId: id, modeId: "plan")
+        try await connection.setOption(sessionId: id, configId: "model", value: "opus")
+        var notifications = connection.notifications.makeAsyncIterator()
+        while let notification = await notifications.next() {
+            if case .sessionEvent(let event) = notification { info.apply(event) }
+            if case .sessionEvent(let event) = notification, event.kind == "config_option_update" { break }
+        }
+        info.apply(event(commands))
+        info.apply(event(.object(["sessionUpdate": .string("current_mode_update"), "currentModeId": .string("auto")]), subagent: "sub_1"))
+        info.apply(event(suggestions(["Run the tests again"])))
+        let suggested = info.suggestion
+        info.apply(event(suggestions([])))
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(info.options.modes?.currentModeId == "plan")
+        #expect(info.options.option("model")?.currentValue == "opus")
+        #expect(info.usage == ContextUsage(used: 18200, size: 200_000, cost: .init(amount: 0.031, currency: "USD")))
+        #expect(info.commands.map(\.name) == ["review"])
+        #expect(suggested == "Run the tests again")
+        #expect(info.suggestion == nil)
+    }
+
     @Test func oversightRanksAsTheRunnerDoes() {
         // Arrange
         let oversight = Oversight(modes: ["plan", "default", "auto"], configOptions: ["mode": ["plan", "default", "auto"]])

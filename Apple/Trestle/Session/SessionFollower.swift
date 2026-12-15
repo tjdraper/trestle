@@ -30,6 +30,8 @@ final class SessionFollower {
     private(set) var queued = 0
     /// Why the last turn failed, such as a login the line needs.
     private(set) var turnError: ProtocolError?
+    /// The session's modes, options, commands, context, and suggested prompt, for the prompt box.
+    private(set) var info = SessionInfo()
 
     enum Waiting: Identifiable, Equatable {
         case permission(PermissionRequest)
@@ -67,6 +69,7 @@ final class SessionFollower {
         summary = opened.session
         state = opened.session.status
         if opened.replay == "full" {
+            info = SessionInfo(opened: opened)
             lastPosition = nil
             waiting = []
             transcript = []
@@ -80,6 +83,7 @@ final class SessionFollower {
         switch notification {
         case .sessionEvent(let event):
             lastPosition = event.position
+            learn(from: event)
             draw("session/event", params: event.params)
         case .sessionCaughtUp:
             isCaughtUp = true
@@ -98,6 +102,14 @@ final class SessionFollower {
         default:
             receivePersonRequest(notification)
         }
+    }
+
+    /// Assigns `info` only when the event changes it, since a replay is thousands of events and
+    /// each assignment would wake the views that read it.
+    private func learn(from event: SessionEvent) {
+        var updated = info
+        updated.apply(event)
+        if updated != info { info = updated }
     }
 
     private func receivePersonRequest(_ notification: RunnerNotification) {
