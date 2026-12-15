@@ -96,6 +96,8 @@ final class DashboardModel {
     let search = DashboardSearch()
     /// The last thing that failed, for an alert.
     var failure: String?
+    /// The session whose title is being edited in the list.
+    var renamingSessionID: String?
 
     init(seen: SeenSessions) {
         self.seen = seen

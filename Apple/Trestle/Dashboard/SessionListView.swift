@@ -8,7 +8,6 @@ struct SessionListView: View {
     @Environment(\.openWindow) private var openWindow
     @Bindable var model: DashboardModel
     @Binding var selection: Set<String>
-    let onRename: (SessionItem) -> Void
 
     var body: some View {
         List(selection: $selection) {
@@ -60,7 +59,10 @@ struct SessionListView: View {
         let results = model.search.results.filter { model.isInPlace($0.item) && model.passesFilters($0.item, interval: interval) }
         Section {
             ForEach(results) { result in
-                SessionRow(item: result.item, isUnseenFinish: model.isUnseenFinish(result.item), snippet: result.hit.snippet)
+                SessionRow(
+                    item: result.item, isUnseenFinish: model.isUnseenFinish(result.item), snippet: result.hit.snippet,
+                    onRename: renameAction(result.item)
+                )
                     .tag(result.id)
             }
         } header: {
@@ -81,8 +83,17 @@ struct SessionListView: View {
 
     private func rows(_ items: [SessionItem]) -> some View {
         ForEach(items) { item in
-            SessionRow(item: item, isUnseenFinish: model.isUnseenFinish(item))
+            SessionRow(item: item, isUnseenFinish: model.isUnseenFinish(item), onRename: renameAction(item))
                 .tag(item.id)
+        }
+    }
+
+    /// Ends editing the session's title in its row, setting the harness's title when it changed.
+    private func renameAction(_ item: SessionItem) -> ((String?) -> Void)? {
+        guard model.renamingSessionID == item.id else { return nil }
+        return { title in
+            model.renamingSessionID = nil
+            if let title { model.perform { try await SessionOrganizer.rename(item, to: title) } }
         }
     }
 
@@ -101,7 +112,7 @@ struct SessionListView: View {
             let pin = items.contains { !$0.summary.pinned }
             Button(pin ? "Pin" : "Unpin") { model.perform { try await SessionOrganizer.pin(items, pin) } }
             if items.count == 1, let item = items.first {
-                Button("Rename…") { onRename(item) }
+                Button("Rename") { model.renamingSessionID = item.id }
             }
             if items.contains(where: { model.isUnseenFinish($0) }) {
                 Button("Mark as Seen") {

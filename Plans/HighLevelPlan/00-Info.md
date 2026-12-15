@@ -224,6 +224,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 ## §11. The apps
 
 - **A dashboard** of every runner's projects and sessions, which can be organized and searched: by runner or project, by day, by status (running, waiting on you, finished), and by text across every runner at once (B5).
+- **Few modal windows.** Choices happen in place, in the tab or the sidebar, rather than in sheets and dialogs. A sheet is for a confirmation, such as deleting a session, or for something that blocks everything else, such as pairing.
 - **Sessions open in tabs** to the chat view. Tabs can be dragged out to new windows, as in Locus Git Gui on the Mac.
 - **On iPad, tabs; on iPhone, a quick switcher** in the title toolbar, as the iOS version of Locus Git Gui does.
 - **The composer** is a Markdown editor with syntax highlighting. It handles slash commands, @-mentions of files, attachments, and the session's model and mode pickers.

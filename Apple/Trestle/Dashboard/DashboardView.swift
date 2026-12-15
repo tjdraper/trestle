@@ -9,7 +9,6 @@ struct DashboardView: View {
     @State private var model: DashboardModel
     @State private var selection: Set<String> = []
     @State private var isStartingSession = false
-    @State private var renaming: (item: SessionItem, title: String)?
     @FocusState private var isSearchFocused: Bool
 
     init(seen: SeenSessions) {
@@ -20,11 +19,7 @@ struct DashboardView: View {
         NavigationSplitView {
             DashboardSidebar(model: model)
         } detail: {
-            SessionListView(
-                model: model,
-                selection: $selection,
-                onRename: { renaming = ($0, $0.summary.title ?? "") }
-            )
+            SessionListView(model: model, selection: $selection)
         }
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
         .searchFocused($isSearchFocused)
@@ -53,13 +48,6 @@ struct DashboardView: View {
         .sheet(isPresented: $isStartingSession) {
             NewSessionSheet(runnerID: model.placeRunnerID, projectPath: placeProjectPath) { openWindow(value: $0) }
         }
-        .alert("Rename Session", isPresented: isPresent($renaming)) {
-            TextField("Title", text: Binding(get: { renaming?.title ?? "" }, set: { renaming?.title = $0 }))
-            Button("Rename") { rename() }
-            Button("Cancel", role: .cancel) { renaming = nil }
-        } message: {
-            Text("The title is the harness's own, so a terminal shows it too.")
-        }
         .alert("Something Went Wrong", isPresented: isPresent($model.failure)) {
             Button("OK") { model.failure = nil }
         } message: {
@@ -74,13 +62,6 @@ struct DashboardView: View {
 
     private func search() {
         model.search.run(model.query, in: runners.links) { model.searchFilter(for: $0) }
-    }
-
-    private func rename() {
-        guard let renaming else { return }
-        let title = renaming.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty, title != renaming.item.summary.title else { return }
-        model.perform { try await SessionOrganizer.rename(renaming.item, to: title) }
     }
 
     private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {

@@ -7,6 +7,8 @@ struct SessionRow: View {
     let item: SessionItem
     let isUnseenFinish: Bool
     var snippet: [SearchHit.Part]?
+    /// Set while the title is being edited, to end editing.
+    var onRename: ((String?) -> Void)?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -18,10 +20,14 @@ struct SessionRow: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Pinned")
                     }
-                    Text(item.title)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(item.title)
+                    if let onRename {
+                        InlineNameField(initial: item.summary.title ?? "", prompt: "Title", onEnd: onRename)
+                    } else {
+                        Text(item.title)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(item.title)
+                    }
                 }
                 if let snippet {
                     Text(highlighted(snippet))

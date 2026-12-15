@@ -15,7 +15,7 @@ References like §11 point to [00-Info.md](00-Info.md).
 
 **What E2 found:**
 
-- The dashboard is a sidebar of Needs You, Pinned, and each runner with its projects, beside a list grouped by day. It's the app's main window, and E1's runners moved to Settings.
+- The dashboard is a sidebar of Needs You, Pinned, and each runner with its projects, beside a list grouped by day. Renaming a session edits its title in place in the list. It's the app's main window, and E1's runners moved to Settings.
 - Folders for grouping sessions were built, then dropped from the app, since "folder" already means a project's directory (§16).
 - Which finished sessions you've seen is kept on each device, since the runner keeps only pins. A session's `updatedAt` can move a fraction of a second after its turn ends, so the record allows 10 seconds.
 - The apps call a line an agent, and show a choice of agent only once a runner has more than one. "Line" stays the word in the code, the protocol, and the CLI.
@@ -25,5 +25,6 @@ References like §11 point to [00-Info.md](00-Info.md).
 **Follow-ups:**
 
 - Sessions open in a plain window of their messages' text. E3 makes them tabs, and E4 draws them in the transcript.
+- New Session is a sheet with a plain text box for the prompt. E5 replaces it with a draft tab.
 - A runner lists projects with no sessions, and two projects can share a folder name, such as Ivy's two `scratch` projects, which the sidebar shows alike apart from the path in their help tag.
-- Pinning, renaming, and the filters were built and tested against the fixtures, but not yet clicked through by hand.
+- Pinning and the filters were built and tested against the fixtures, but not yet clicked through by hand.
