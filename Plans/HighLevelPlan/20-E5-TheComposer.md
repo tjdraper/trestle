@@ -11,5 +11,7 @@ References like §11 point to [00-Info.md](00-Info.md).
 - **The model and mode pickers,** with a confirmation when switching to a more permissive mode (§8).
 - **Starting a session in a draft tab,** replacing E2's New Session sheet. The tab opens with the runner, the folder, and the agent at its top, chosen there, folder browsing included, with no sheet. The composer is below them, and sending the first prompt starts the session and fixes those choices.
 - **Sending while a reply streams,** queued or cancelling the turn, as the line allows.
+- **The session's info in the box,** below the text, as Claude Code, Amp, and OpenClaw show it: the + for attachments, the permission mode, the context window as a small ring that shows the numbers on hover (from `usage_update`), the model and effort pickers (the Claude adapter offers both as ACP config options), dictation, and send. Dictation starts macOS's own, which already works in any text field.
+- **Where the session runs,** in the same row: the runner's name and the folder's full path, shortened in the middle when space is short and shown whole on hover, since sessions run on many computers.
 
 **Done when:** New Session opens a draft tab that starts the session on the first send, and you can work in a real Claude session on Ivy from the Mac app, from first prompt to finished, with a slash command, an @-mention, an image and a file attached, and a mode change.
