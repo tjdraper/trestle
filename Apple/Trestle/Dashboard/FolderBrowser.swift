@@ -3,7 +3,8 @@ import TrestleKit
 
 /// Chooses a folder on a runner's computer (spec §7), as Locus Git Gui's Open over SSH does: the
 /// path is typed, the folders in the part typed so far are listed below it, filtered by the last
-/// part, and clicking one goes into it.
+/// part, and clicking one goes into it. The arrows highlight a row while the path keeps focus, and
+/// Return goes into the highlighted one, or chooses the path when none is.
 struct FolderBrowser: View {
     @Environment(\.dismiss) private var dismiss
     let link: RunnerLink
@@ -15,6 +16,8 @@ struct FolderBrowser: View {
     @State private var listingFailure: String?
     @State private var choosingFailure: String?
     @State private var isChoosing = false
+    /// The row the arrows moved to, by its place in `rows`.
+    @State private var highlighted: Int?
     @FocusState private var isPathFocused: Bool
 
     var body: some View {
@@ -23,20 +26,25 @@ struct FolderBrowser: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.body.monospaced())
                 .focused($isPathFocused)
-                .onSubmit(choose)
+                .onSubmit { if let row = highlightedRow { path = row.path } else { choose() } }
+                .onKeyPress(.downArrow) { move(by: 1) }
+                .onKeyPress(.upArrow) { move(by: -1) }
                 .padding(.horizontal)
             if let choosingFailure {
                 Text(choosingFailure).font(.callout).foregroundStyle(.red).padding(.horizontal)
             }
-            List {
-                if let parent = typed.parentFolder(home: home) {
-                    row(name: "..", systemImage: "arrow.turn.left.up") { path = parent }
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Array(rows.enumerated()), id: \.element.path) { index, row in
+                        rowView(row, isHighlighted: index == highlighted)
+                            .id(index)
+                    }
+                    if listing != nil, listingFailure == nil, suggestions.isEmpty {
+                        Text(typed.name.isEmpty ? "No folders inside" : "No matching folders").foregroundStyle(.secondary)
+                    }
                 }
-                ForEach(suggestions, id: \.self) { name in
-                    row(name: name, systemImage: "folder") { path = typed.folder + name + "/" }
-                }
-                if listing != nil, listingFailure == nil, suggestions.isEmpty {
-                    Text(typed.name.isEmpty ? "No folders inside" : "No matching folders").foregroundStyle(.secondary)
+                .onChange(of: highlighted) { _, index in
+                    if let index { proxy.scrollTo(index) }
                 }
             }
             .overlay {
@@ -57,7 +65,33 @@ struct FolderBrowser: View {
         }
         .task { await start() }
         .task(id: typed.folder) { await list() }
-        .onChange(of: path) { choosingFailure = nil }
+        .onChange(of: path) {
+            choosingFailure = nil
+            highlighted = nil
+        }
+    }
+
+    private struct Row {
+        let name: String
+        let systemImage: String
+        /// What the path becomes when the row is used.
+        let path: String
+    }
+
+    private var rows: [Row] {
+        let parent = typed.parentFolder(home: home).map { Row(name: "..", systemImage: "arrow.turn.left.up", path: $0) }
+        return [parent].compactMap(\.self) + suggestions.map { Row(name: $0, systemImage: "folder", path: typed.folder + $0 + "/") }
+    }
+
+    private var highlightedRow: Row? {
+        highlighted.flatMap { rows.indices.contains($0) ? rows[$0] : nil }
+    }
+
+    /// Moves the highlight, from the top row the first time, and stops at either end.
+    private func move(by step: Int) -> KeyPress.Result {
+        guard !rows.isEmpty else { return .ignored }
+        highlighted = highlighted.map { min(max($0 + step, 0), rows.count - 1) } ?? (step > 0 ? 0 : rows.count - 1)
+        return .handled
     }
 
     private var typed: TypedPath { TypedPath(path) }
@@ -66,15 +100,26 @@ struct FolderBrowser: View {
         typed.suggestions(from: listing?.folders.map(\.name) ?? [])
     }
 
-    /// The whole row takes the click, not only its text.
-    private func row(name: String, systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(name, systemImage: systemImage)
+    /// The whole row takes the click, not only its text. The highlight is drawn here, since the path
+    /// field keeps focus and a list's own selection would show as inactive.
+    private func rowView(_ row: Row, isHighlighted: Bool) -> some View {
+        Button { path = row.path } label: {
+            Label(row.name, systemImage: row.systemImage)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .foregroundStyle(isHighlighted ? Self.highlightText : Color.primary)
+        .listRowBackground(isHighlighted ? Self.highlightBackground : nil)
     }
+
+    #if os(macOS)
+    private static let highlightText = Color(nsColor: .alternateSelectedControlTextColor)
+    private static let highlightBackground = Color(nsColor: .selectedContentBackgroundColor)
+    #else
+    private static let highlightText = Color.primary
+    private static let highlightBackground = Color(uiColor: .systemFill)
+    #endif
 
     private func start() async {
         guard let connection = link.connection else { return }
