@@ -8,13 +8,13 @@ extension RunnerLink {
     /// and applying the changes the composer held until then. `byPerson` is for a prompt a person
     /// sent that starts with one of the line's settings commands.
     func send(
-        _ text: String, byPerson: Bool = false, applying held: [OptionChange] = [], to follower: SessionFollower
+        _ content: [PromptBlock], byPerson: Bool = false, applying held: [OptionChange] = [], to follower: SessionFollower
     ) async throws {
         guard let connection else { throw ConnectionError.closed }
         try await openInLine(follower, on: connection)
         for change in held { try await self.change(change, on: follower) }
         do {
-            try await connection.prompt(sessionId: follower.sessionId, content: [.text(text)], byPerson: byPerson)
+            try await connection.prompt(sessionId: follower.sessionId, content: content, byPerson: byPerson)
         } catch let error as ProtocolError {
             follower.promptFailed(error)
             throw error

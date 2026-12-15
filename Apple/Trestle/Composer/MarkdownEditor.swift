@@ -13,12 +13,18 @@ struct MarkdownEditor: NSViewRepresentable {
         /// Option-Return. Unhandled, it adds a line.
         case optionReturn
         case escape
+        case upArrow, downArrow, tab
     }
 
     @Binding var text: String
     let fontSize: CGFloat
+    var mentions: Set<String> = []
     var isEditable = true
     var maxLines = 12
+    /// Lets the composer edit the text where the person is typing, such as to complete a command.
+    var proxy: EditorProxy?
+    /// The insertion point's location, in UTF-16 units, after each edit or move.
+    var onCaret: ((Int) -> Void)?
     /// Answers whether the composer handled the key, so the editor leaves it alone.
     var onKey: (Key) -> Bool = { _ in false }
 
@@ -41,6 +47,7 @@ struct MarkdownEditor: NSViewRepresentable {
         textView.autoresizingMask = [.width]
         textView.string = text
         context.coordinator.attach(textView)
+        proxy?.textView = textView
         context.coordinator.apply(fontSize: fontSize)
 
         let scrollView = NSScrollView()
@@ -58,6 +65,7 @@ struct MarkdownEditor: NSViewRepresentable {
         guard let textView = coordinator.textView else { return }
         textView.isEditable = isEditable
         if coordinator.fontSize != fontSize { coordinator.apply(fontSize: fontSize) }
+        coordinator.apply(mentions: mentions)
         // Typing already set the binding. Only a change from outside, such as clearing it after a
         // send, replaces the text, and never in the middle of composing a character.
         if textView.string != text, !textView.hasMarkedText() {
@@ -102,6 +110,13 @@ struct MarkdownEditor: NSViewRepresentable {
             return ceil(min(used, lineHeight * CGFloat(maxLines)))
         }
 
+        func apply(mentions: Set<String>) {
+            guard highlighter.mentions != mentions, let textView, let storage = textView.textStorage else { return }
+            highlighter.mentions = mentions
+            highlighter.highlight(storage)
+            textView.needsDisplay = true
+        }
+
         func apply(fontSize: CGFloat) {
             self.fontSize = fontSize
             highlighter.fontSize = fontSize
@@ -123,6 +138,13 @@ struct MarkdownEditor: NSViewRepresentable {
             parent.text = textView.string
         }
 
+        func textViewDidChangeSelection(_: Notification) {
+            guard let textView else { return }
+            // Replacing the text from `updateNSView` moves the selection while SwiftUI updates.
+            let location = textView.selectedRange().location, onCaret = parent.onCaret
+            Task { onCaret?(location) }
+        }
+
         func replaceText(_ text: String) {
             guard let textView, let storage = textView.textStorage else { return }
             textView.string = text
@@ -133,6 +155,8 @@ struct MarkdownEditor: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             let modifiers = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
+            // The selection's own report waits a moment, and a key typed right after an edit can't.
+            parent.onCaret?(textView.selectedRange().location)
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
                 if modifiers.contains(.shift) || MarkdownHighlighter.isInFence(textView.string, at: textView.selectedRange().location) {
@@ -145,6 +169,12 @@ struct MarkdownEditor: NSViewRepresentable {
                 return insertLineUnlessHandled(.optionReturn, in: textView)
             case #selector(NSResponder.cancelOperation(_:)):
                 return parent.onKey(.escape)
+            case #selector(NSResponder.moveUp(_:)):
+                return parent.onKey(.upArrow)
+            case #selector(NSResponder.moveDown(_:)):
+                return parent.onKey(.downArrow)
+            case #selector(NSResponder.insertTab(_:)):
+                return parent.onKey(.tab)
             default:
                 return false
             }
@@ -154,6 +184,20 @@ struct MarkdownEditor: NSViewRepresentable {
             if !parent.onKey(key) { textView.insertNewlineIgnoringFieldEditor(nil) }
             return true
         }
+    }
+}
+
+/// The composer's way into the editor, for edits that start outside the text, such as completing
+/// a command or a mention.
+@MainActor
+final class EditorProxy {
+    weak var textView: NSTextView?
+
+    /// Replaces `range` as if typed, so Undo takes it back, and leaves the insertion point after it.
+    func replace(_ range: NSRange, with replacement: String) {
+        guard let textView else { return }
+        textView.window?.makeFirstResponder(textView)
+        textView.insertText(replacement, replacementRange: range)
     }
 }
 

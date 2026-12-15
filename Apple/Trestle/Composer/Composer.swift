@@ -15,6 +15,7 @@ struct Composer: View {
     @State private var failure: String?
     /// Changes chosen while the session isn't open in its line, which the first send applies.
     @State private var held: [OptionChange] = []
+    @State private var completer = PromptCompleter()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -29,6 +30,16 @@ struct Composer: View {
             .background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
             .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+            .overlay(alignment: .top) {
+                // A line of no height at the box's top, so the list grows upward over the transcript.
+                Color.clear.frame(height: 0).overlay(alignment: .bottom) {
+                    if let completions {
+                        CompletionList(items: completions, selected: completer.selected) { completer.complete($0, in: text) }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 6)
+                    }
+                }
+            }
             below
             if let failure {
                 Text(failure).font(.callout).foregroundStyle(.red)
@@ -39,6 +50,10 @@ struct Composer: View {
         .padding(.bottom, 10)
         .background(TranscriptBackground.color)
         .focusedSceneValue(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
+        .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
+        .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
+            await completer.searchFiles(for: trigger, in: follower.summary?.cwd, on: link.connection)
+        }
     }
 
     /// Where the session runs, and how many prompts wait for the turn to end.
@@ -57,34 +72,48 @@ struct Composer: View {
 
     @ViewBuilder private var editor: some View {
         #if os(macOS)
-        MarkdownEditor(text: $text, fontSize: CGFloat(textSize), isEditable: !isHeld) { key in
-            switch key {
-            case .send:
-                send()
-                return true
-            case .optionReturn:
-                guard isTurnRunning, canSend else { return false }
-                send(stoppingTurn: true)
-                return true
-            case .escape:
-                guard isTurnRunning, text.isEmpty else { return false }
-                stopTurn()
-                return true
-            }
-        }
+        MarkdownEditor(
+            text: $text, fontSize: CGFloat(textSize), mentions: completer.mentions, isEditable: !isHeld, proxy: completer.proxy,
+            onCaret: { completer.caret = $0 }, onKey: handle
+        )
         .overlay(alignment: .topLeading) {
-            if text.isEmpty {
-                Text(placeholder)
-                    .font(.system(size: CGFloat(textSize)))
-                    .foregroundStyle(.tertiary)
-                    .allowsHitTesting(false)
+            Group {
+                if text.isEmpty {
+                    Text(placeholder).foregroundStyle(.tertiary)
+                } else if let hint = commandHint {
+                    Text("\(Text(text).foregroundStyle(.clear))\(Text(hint).foregroundStyle(.tertiary))")
+                }
             }
+            .font(.system(size: CGFloat(textSize)))
+            .lineLimit(1)
+            .allowsHitTesting(false)
         }
         .padding(.trailing, 6)
         #else
         PlainPromptField(text: $text, placeholder: placeholder, textSize: textSize, isHeld: isHeld) { send() }
         #endif
     }
+
+    #if os(macOS)
+    private func handle(_ key: MarkdownEditor.Key) -> Bool {
+        if let completions { return completer.handle(key, in: completions, text: text) }
+        switch key {
+        case .send:
+            send()
+            return true
+        case .optionReturn:
+            guard isTurnRunning, canSend else { return false }
+            send(stoppingTurn: true)
+            return true
+        case .escape:
+            guard isTurnRunning, text.isEmpty else { return false }
+            stopTurn()
+            return true
+        case .upArrow, .downArrow, .tab:
+            return false
+        }
+    }
+    #endif
 
     private var controls: some View {
         HStack(spacing: 2) {
@@ -124,6 +153,22 @@ struct Composer: View {
                 .disabled(!canSend)
                 .help(isTurnRunning ? "Send after the turn ends (Return), or stop it and send (⌥Return)" : "Send the prompt (Return)")
         }
+    }
+
+    private var trigger: CompletionTrigger? { completer.trigger(in: text) }
+
+    /// The session's commands once it has sent them, and until then the ones its line last offered.
+    private var commands: [SessionCommand] {
+        follower.info.commands.isEmpty ? line?.offered?.commands ?? [] : follower.info.commands
+    }
+
+    private var completions: [CompletionItem]? { completer.items(in: text, commands: commands) }
+
+    /// What a completed command takes after it, in gray until something's typed there.
+    private var commandHint: String? {
+        guard text.hasPrefix("/"), text.hasSuffix(" "), text.filter({ $0 == " " || $0 == "\n" }).count == 1 else { return nil }
+        let name = text.dropFirst().dropLast()
+        return commands.first { $0.name == name }?.input?.hint
     }
 
     private var line: Line? { link.lines.first { $0.lineId == follower.summary?.lineId } }
@@ -179,15 +224,19 @@ struct Composer: View {
         // A person typed and sent it, so a settings command in it carries their say-so (spec §5).
         let byPerson = line?.needsPerson(toSend: prompt) ?? false
         let changes = held
+        let content = MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: follower.summary?.cwd ?? "")
         isSending = true
         failure = nil
         Task {
             defer { isSending = false }
             do {
                 if stoppingTurn { try await link.stopTurn(follower) }
-                try await link.send(prompt, byPerson: byPerson, applying: changes, to: follower)
+                try await link.send(content, byPerson: byPerson, applying: changes, to: follower)
                 held.removeAll { changes.contains($0) }
-                if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt { text = "" }
+                if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
+                    text = ""
+                    completer.sent()
+                }
             } catch let error as ProtocolError where error.code == ProtocolError.loginRequired {
                 // The bar offers the login, and the prompt stays here to send again.
                 return

@@ -12,6 +12,9 @@ extension NSAttributedString.Key {
 @MainActor
 struct MarkdownHighlighter {
     var fontSize: CGFloat
+    /// The project paths chosen from the composer's list. Only these color as mentions, since only
+    /// these send as links to the files.
+    var mentions: Set<String> = []
 
     var baseFont: NSFont { .systemFont(ofSize: fontSize) }
 
@@ -73,6 +76,21 @@ struct MarkdownHighlighter {
                 highlightLine(storage, lines[index].range)
                 index += 1
             }
+        }
+        highlightTokens(storage)
+    }
+
+    /// A slash command at the start of the prompt and chosen @-mentions, outside code, in the accent color.
+    private func highlightTokens(_ storage: NSTextStorage) {
+        let full = NSRange(location: 0, length: storage.length)
+        let matches = Self.command.matches(in: storage.string, range: full) + Self.mention.matches(in: storage.string, range: full)
+        for match in matches {
+            let inCode = storage.attribute(.codeBlock, at: match.range.location, effectiveRange: nil) != nil
+                || storage.attribute(.backgroundColor, at: match.range.location, effectiveRange: nil) != nil
+            guard !inCode else { continue }
+            let text = (storage.string as NSString).substring(with: match.range)
+            if text.hasPrefix("@"), MentionedPrompt.chosenPath(text.dropFirst(), in: mentions) == nil { continue }
+            storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: match.range)
         }
     }
 
@@ -200,6 +218,8 @@ struct MarkdownHighlighter {
     private static let strong = try! NSRegularExpression(pattern: "(\\*\\*|__)(?=\\S)(.+?)(?<=\\S)(\\1)")
     private static let emphasis = try! NSRegularExpression(pattern: "(?<![*\\w])(\\*)(?![*\\s])(.+?)(?<![*\\s])(\\*)(?![*\\w])")
     private static let underscoreEmphasis = try! NSRegularExpression(pattern: "(?<![_\\w])(_)(?![_\\s])(.+?)(?<![_\\s])(_)(?![_\\w])")
+    private static let command = try! NSRegularExpression(pattern: "\\A/[^\\s]+")
+    private static let mention = try! NSRegularExpression(pattern: "(?<!\\S)@[^\\s]+")
     private static let strikethrough = try! NSRegularExpression(pattern: "(~~)(?=\\S)(.+?)(?<=\\S)(~~)")
     // swiftlint:enable force_try
 }
