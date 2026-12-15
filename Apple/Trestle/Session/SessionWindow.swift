@@ -12,20 +12,23 @@ struct SessionWindow: View {
     @State private var follower: SessionFollower?
     @State private var bridge: TranscriptBridge?
     @State private var isSeen = false
+    /// This window's width, or empty to follow the device's default.
+    @SceneStorage("transcriptWidth") private var widthChoice = ""
+    @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
 
     var body: some View {
         Group {
             if let follower, let bridge, let link {
                 VStack(spacing: 0) {
-                    TranscriptView(bridge: bridge)
+                    TranscriptView(bridge: bridge, width: width)
                         .overlay {
                             if let failure = follower.failure {
                                 ContentUnavailableView(failure, systemImage: "exclamationmark.triangle")
                                     .background(.background)
                             }
                         }
-                    SessionBar(link: link, follower: follower)
-                    PromptField(link: link, follower: follower)
+                    SessionBar(link: link, follower: follower, width: width)
+                    PromptField(link: link, follower: follower, width: width)
                 }
                 .background(TranscriptScrollKeys(bridge: bridge))
             } else if link == nil {
@@ -46,9 +49,15 @@ struct SessionWindow: View {
                 Button("Show Dashboard", systemImage: "rectangle.stack") { tabs.showDashboard(with: openWindow) }
                     .help("Show the dashboard (⌘0)")
             }
+            ToolbarItem(placement: .primaryAction) {
+                TranscriptWidthPills(width: Binding(get: { width }, set: { widthChoice = $0.rawValue }))
+                    .labelsHidden()
+                    .help("How wide the conversation runs in this window")
+            }
         }
         #endif
         // The runner counts a session read only while a person can see it.
+        .focusedSceneValue(\.transcriptWidth, $widthChoice)
         .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen) }
         .onChange(of: follower?.isGone) { _, gone in if gone == true { dismiss() } }
         .task(id: reference) {
@@ -64,6 +73,8 @@ struct SessionWindow: View {
     }
 
     private var link: RunnerLink? { runners.links.first { $0.id == reference.runnerID } }
+
+    private var width: TranscriptWidth { TranscriptWidth(rawValue: widthChoice) ?? defaultWidth }
 
     private var status: SessionStatus {
         guard let summary = follower?.summary else { return .none }
@@ -93,11 +104,12 @@ private struct TranscriptScrollKeys: View {
     }
 }
 
-/// A plain field for prompts, until E5's composer replaces it. A prompt that fails stays in the
-/// field to send again.
+/// A plain field for prompts, in a box as wide as the conversation, until E5's composer replaces
+/// it. A prompt that fails stays in the field to send again.
 private struct PromptField: View {
     let link: RunnerLink
     let follower: SessionFollower
+    let width: TranscriptWidth
     @State private var text = ""
     @State private var isSending = false
     @State private var failure: String?
@@ -119,6 +131,12 @@ private struct PromptField: View {
                     .disabled(!canSend)
                     .help("Send the prompt (Return)")
             }
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .padding(.vertical, 8)
+            .background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+            .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
             if let failure {
                 Text(failure).font(.callout).foregroundStyle(.red)
             } else if follower.queued > 0 {
@@ -127,9 +145,10 @@ private struct PromptField: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(12)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .transcriptColumn(width)
+        .padding(.top, 4)
+        .padding(.bottom, 14)
+        .background(TranscriptBackground.color)
         .onAppear { isFocused = true }
     }
 
@@ -160,5 +179,16 @@ private struct PromptField: View {
                 failure = FailureText.describe(error)
             }
         }
+    }
+}
+
+/// The transcript's own background, so native content below it reads as part of the page.
+enum TranscriptBackground {
+    static var color: Color {
+        #if os(macOS)
+        Color(nsColor: .textBackgroundColor)
+        #else
+        Color(uiColor: .systemBackground)
+        #endif
     }
 }

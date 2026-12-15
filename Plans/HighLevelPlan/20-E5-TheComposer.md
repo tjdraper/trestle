@@ -4,7 +4,7 @@
 
 References like §11 point to [00-Info.md](00-Info.md).
 
-- **A native Markdown editor** with syntax highlighting, replacing E4's text field (§11).
+- **A native Markdown editor** with syntax highlighting, replacing E4's text field (§11), in the same rounded box, as wide as the window's conversation width.
 - **Slash commands** from the line, with completion.
 - **@-mentions** of files in the project, browsed through the runner.
 - **Attachments** by drag, paste, and a file picker, uploaded as §9 describes.

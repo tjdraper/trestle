@@ -117,6 +117,11 @@ export class VirtualList {
         this.render();
     }
 
+    // Lays out again, such as after the content's width changed without the scroller's.
+    relayout(): void {
+        this.schedule();
+    }
+
     private schedule(): void {
         if (!this.frame) {
             this.frame = requestAnimationFrame(() => {

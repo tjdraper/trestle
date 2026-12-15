@@ -69,6 +69,7 @@ function receive(raw: unknown): void {
         case "appearance":
             if (message) {
                 setAppearance(message);
+                list?.relayout();
             }
             break;
         case "scrollTo": {

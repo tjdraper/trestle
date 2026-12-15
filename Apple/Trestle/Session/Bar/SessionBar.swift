@@ -7,6 +7,7 @@ import TrestleKit
 struct SessionBar: View {
     let link: RunnerLink
     let follower: SessionFollower
+    let width: TranscriptWidth
     @State private var index = 0
     @State private var failure: String?
 
@@ -14,13 +15,15 @@ struct SessionBar: View {
         VStack(spacing: 0) {
             if isShown {
                 Divider()
-                content
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let failure {
-                    Text(failure).font(.callout).foregroundStyle(.red).padding([.horizontal, .bottom], 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 8) {
+                    content
+                    if let failure {
+                        Text(failure).font(.callout).foregroundStyle(.red)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 12)
+                .transcriptColumn(width)
             }
         }
         .background(.bar)

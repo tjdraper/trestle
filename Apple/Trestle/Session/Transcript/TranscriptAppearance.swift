@@ -10,11 +10,13 @@ import UIKit
 /// or dark mode (§10 of the plan). `Transcript/src/transcript.css` lists the properties.
 struct TranscriptAppearance: Equatable {
     let colorScheme: ColorScheme
+    let width: TranscriptWidth
 
     var message: JSONValue {
         var properties: [String: JSONValue] = [
             "--font-body": .string("-apple-system, system-ui, sans-serif"),
             "--font-mono": .string("ui-monospace, \"SF Mono\", Menlo, monospace"),
+            "--content-width": .string(width.css),
         ]
         #if os(macOS)
         properties["--font-size"] = .string("\(Int(NSFont.systemFontSize))px")

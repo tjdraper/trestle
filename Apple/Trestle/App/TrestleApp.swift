@@ -16,6 +16,7 @@ struct TrestleApp: App {
                 TabMenus(tabs: tabs)
                 CommandPaletteMenu(palette: palette, runners: runners, tabs: tabs)
                 SettingsMenu()
+                TranscriptWidthMenu()
             }
         #else
         WindowGroup { dashboard }
@@ -35,8 +36,8 @@ struct TrestleApp: App {
         }
 
         #if os(macOS)
-        // The runners, their pairing, and their settings, as E1 built them, and this device's image
-        // hosts. A window rather than a Settings scene, whose preference toolbar pushes the split
+        // The runners, their pairing, and their settings, as E1 built them, and how sessions show
+        // on this device. A window rather than a Settings scene, whose preference toolbar pushes the split
         // view's buttons below a centered title, whatever toolbar style it's given.
         Window("Settings", id: RunnersWindow.id) {
             RunnersWindow()

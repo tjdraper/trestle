@@ -28,6 +28,7 @@ The protocol already carries everything E4 needs: permission requests and forms 
 - `appearance` carries the Mac's fonts and colors from `NSFont` and `NSColor` semantic colors, sent again when light or dark mode or the accent color changes.
 - ⌘↑, ⌘↓, Page Up, and Page Down scroll through the bridge's `scroll` message. A button to jump to the end shows while `scrolled` says the end is out of view.
 - A search result opens the tab at its message with `scrollTo`, as the plain text view does now.
+- **The conversation's width** is Narrow, Medium, Wide, or Full Width, through the page's `--content-width`. The device keeps a default, Narrow until changed in Settings › Sessions. Each window can choose its own with pill buttons in its toolbar or View › Conversation Width (⌥⌘1 to ⌥⌘4), which it keeps when restored, and go back to the default there (⌥⌘0). The bar and the prompt field keep to the same column.
 - `openLink` opens `http`, `https`, and `mailto` links with `NSWorkspace`, and nothing else.
 - `loadImage` is fetched by the app over HTTPS only, refusing a redirect to another host, and answered with `imageLoaded` or `imageFailed`. `trustImageHost` adds the host to a list kept on the device, which Settings shows with a button to remove each host.
 - Debug builds make the web view inspectable in Safari's Web Inspector, for measuring. Release builds don't.
@@ -39,7 +40,7 @@ The protocol already carries everything E4 needs: permission requests and forms 
 - **When another device answers first,** the request leaves the bar and a note stays in its place for a few seconds: "Answered on iPhone: Allow". The same note shows when your answer arrives second and the runner refuses it with `alreadyAnswered`. A request cancelled when the turn was cancelled or the line crashed just leaves.
 - Forms outside any session, such as an MCP server's login, arrive at every connection but belong to no tab. They're left to F4, which brings what needs you to every device, and noted there.
 
-**Sending.** A tab follows its session read-only, as now, so a terminal can still resume it. The first prompt sent opens it in its line (`session/open` without `readOnly`), then sends. A prompt sent during a turn is queued by the runner, and the field says how many wait. Stopping a turn stays with E5.
+**Sending.** The prompt field is a rounded box in the conversation's column, as in Claude Code or Amp. A tab follows its session read-only, as now, so a terminal can still resume it. The first prompt sent opens it in its line (`session/open` without `readOnly`), then sends. A prompt sent during a turn is queued by the runner, and the field says how many wait. Stopping a turn stays with E5.
 
 **A session open in a terminal** shows a line in the bar's place: "Open in Terminal on Ivy. Following without sending." The field is disabled. Once `canTakeOver` comes, the line gains a Take Over button, which sends `session/takeOver`. A refusal with `heldByTerminal` says to quit Claude in the terminal first, since the adapter can't always tell (§17).
 

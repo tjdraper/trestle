@@ -22,7 +22,7 @@ The app calls `window.trestle.receive(message)` with one object at a time, throu
 | --- | --- | --- |
 | `events` | `messages: [{method, params}]` | Draws the protocol's session notifications as the runner sent them: `session/event`, `session/reset`, `permission/requested`, `permission/resolved`, `form/requested`, and `form/resolved`. Others are ignored. |
 | `clear` | | Throws away the session, for another session or a full replay after reconnecting. |
-| `appearance` | `colorScheme`, `properties` | `light` or `dark`, and CSS custom properties for the platform's fonts and colors, such as `--font-body`, `--font-size`, `--text`, `--background`, and `--accent`. `src/transcript.css` lists them all. Only names starting with `--` are applied. |
+| `appearance` | `colorScheme`, `properties` | `light` or `dark`, and CSS custom properties for the platform's fonts and colors, such as `--font-body`, `--font-size`, `--text`, `--background`, `--accent`, and `--content-width`, how wide the conversation runs, or `none` for the whole window. `src/transcript.css` lists them all. Only names starting with `--` are applied. |
 | `scrollTo` | `messageId` | Shows the message with that ACP `messageId`, as a search result opens it (`Protocol/spec.md` §8). |
 | `scroll` | `to` | `end`, `top`, `pageUp`, or `pageDown`, for the app's keyboard commands. |
 | `trustedImageHosts` | `hosts` | The hosts the person trusts on this device, whose Markdown images load without asking. |

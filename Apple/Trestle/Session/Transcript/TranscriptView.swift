@@ -5,6 +5,7 @@ import WebKit
 /// end while it's out of view.
 struct TranscriptView: View {
     let bridge: TranscriptBridge
+    let width: TranscriptWidth
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -19,14 +20,19 @@ struct TranscriptView: View {
                         .padding()
                 }
             }
-            .onAppear { bridge.setAppearance(TranscriptAppearance(colorScheme: colorScheme)) }
-            .onChange(of: colorScheme) { _, scheme in bridge.setAppearance(TranscriptAppearance(colorScheme: scheme)) }
+            .onAppear(perform: sendAppearance)
+            .onChange(of: colorScheme, sendAppearance)
+            .onChange(of: width, sendAppearance)
             #if os(macOS)
             // The accent color is the system's, and changes without the color scheme changing.
             .onReceive(NotificationCenter.default.publisher(for: NSColor.systemColorsDidChangeNotification)) { _ in
-                bridge.setAppearance(TranscriptAppearance(colorScheme: colorScheme))
+                sendAppearance()
             }
             #endif
+    }
+
+    private func sendAppearance() {
+        bridge.setAppearance(TranscriptAppearance(colorScheme: colorScheme, width: width))
     }
 }
 

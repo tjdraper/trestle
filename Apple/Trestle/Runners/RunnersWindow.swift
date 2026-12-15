@@ -9,7 +9,7 @@ struct RunnersWindow: View {
 
     private enum Page: Hashable {
         case runner(RunnerLink.ID)
-        case images
+        case sessions
     }
     @State private var isAddingRunner = false
 
@@ -20,7 +20,7 @@ struct RunnersWindow: View {
                     RunnerRow(link: link).tag(Page.runner(link.id))
                 }
                 Section("This Device") {
-                    Label("Images", systemImage: "photo").tag(Page.images)
+                    Label("Sessions", systemImage: "text.bubble").tag(Page.sessions)
                 }
             }
             .navigationTitle("Runners")
@@ -35,9 +35,9 @@ struct RunnersWindow: View {
                 }
             }
         } detail: {
-            if selection == .images {
-                TrustedImageHostsSettings()
-                    .navigationTitle("Images")
+            if selection == .sessions {
+                SessionSettings()
+                    .navigationTitle("Sessions")
             } else if case .runner(let id) = selection, let link = runners.links.first(where: { $0.id == id }) {
                 RunnerDetailView(link: link)
             } else {
@@ -51,7 +51,7 @@ struct RunnersWindow: View {
         .onAppear { selection = selection ?? runners.links.first.map { .runner($0.id) } }
         .onChange(of: runners.links.map(\.id)) { _, ids in
             if case .runner(let id) = selection, ids.contains(id) { return }
-            if selection != .images { selection = ids.first.map(Page.runner) }
+            if selection != .sessions { selection = ids.first.map(Page.runner) }
         }
     }
 }
