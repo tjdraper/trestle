@@ -38,7 +38,7 @@ Check off a slice here when its "done when" is true.
 ### Phase E: The Mac app
 
 - [x] [E1. The app and its runners](16-E1-TheAppAndItsRunners.md): Mixed, 1–2 sessions, installed build
-- [x] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
+- [ ] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
 - [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [ ] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
 - [ ] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
@@ -156,7 +156,7 @@ Phase G can start once E5 is done, in parallel with Phase F.
 
 - **The harness owns the session.** For Claude, sessions are Claude Code's own transcripts under `~/.claude/projects`. Sessions started in a terminal show in Trestle, and sessions started in Trestle continue with `claude --resume <id>` in their folder. Claude's `--resume` picker lists only sessions an interactive `claude` started, so it never shows Trestle's, and the CLI prints the command instead (B4). Trestle reads them through ACP and the adapter's extensions, and never parses a harness's files itself.
 - **Titles are the harness's,** set with ACP's `session/set_title` when the line offers it, so a title you set is Claude's own and stays with the transcript. Trestle keeps a title of its own only for a line without it.
-- **Trestle adds only its own data:** pins, and which project a session belongs to. The runner also keeps folders for grouping sessions, which the apps don't show for now (§16).
+- **Trestle adds only its own data:** pins, read state, archive, favorite projects and their order, and which project a session belongs to. It's kept on the runner, so every device sees the same. The runner also keeps folders for grouping sessions, which the apps don't show for now (§16).
 - **Projects** are folders on a runner, added from the app, the CLI, or the first time a session starts in one. A session's project is the folder it runs in.
 - **One session open in two programs corrupts its transcript,** whichever way round:
   - **Trestle closes sessions it isn't using.** After a session has been idle for a while with no client following it, the runner closes it with `session/close`, so `claude --resume` in a terminal is safe. Opening it in Trestle again resumes it.
@@ -223,14 +223,14 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 
 ## §11. The apps
 
-- **A dashboard** of every runner's projects and sessions, which can be organized and searched: by runner or project, by day, by status (running, waiting on you, finished), and by text across every runner at once (B5).
+- **A dashboard** of every runner's projects and sessions, which can be organized and searched: by runner or project, by day, by status (working, needs you, unread, in a terminal, or a problem), and by text across every runner at once (B5).
 - **Few modal windows.** Choices happen in place, in the tab or the sidebar, rather than in sheets and dialogs. A sheet is for a confirmation, such as deleting a session, or for something that blocks everything else, such as pairing.
 - **Sessions open in tabs** to the chat view. Tabs can be dragged out to new windows, as in Locus Git Gui on the Mac.
 - **On iPad, tabs; on iPhone, a quick switcher** in the title toolbar, as the iOS version of Locus Git Gui does.
 - **The composer** is a Markdown editor with syntax highlighting. It handles slash commands, @-mentions of files, attachments, and the session's model and mode pickers.
-- **A clear place for what needs you:** permission requests, forms, finished sessions, and login problems.
+- **A clear place for what needs you:** permission requests, forms, unread sessions, and problems such as a failed turn or a login.
 - **Copy affordances everywhere:** code blocks, messages, tool output, and diffs.
-- **On the Mac,** a proper Mac app: menus, keyboard shortcuts for everything, and windows that remember where they were.
+- **On the Mac,** a proper Mac app: a menu command for every action, ⌘ shortcuts for everything, and windows that remember where they were.
 - **On Linux,** the same app in Qt 6 Quick, following the Omarchy theme live as Locus Git Gui does.
 
 ## §12. Notifications
