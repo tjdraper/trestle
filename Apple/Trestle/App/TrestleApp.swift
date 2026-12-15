@@ -4,6 +4,9 @@ import SwiftUI
 struct TrestleApp: App {
     @State private var runners = RunnersStore()
     @State private var tabs = SessionTabs()
+    #if os(macOS)
+    @State private var palette = CommandPalettePresenter()
+    #endif
 
     var body: some Scene {
         #if os(macOS)
@@ -11,6 +14,7 @@ struct TrestleApp: App {
             .commands {
                 DashboardMenus(tabs: tabs)
                 TabMenus(tabs: tabs)
+                CommandPaletteMenu(palette: palette, runners: runners, tabs: tabs)
             }
         #else
         WindowGroup { dashboard }

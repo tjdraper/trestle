@@ -14,6 +14,19 @@ Read how Locus Git Gui does its windows and tabs first, and reuse what fits.
 
 **Done when:** sessions open in tabs, a tab dragged out becomes its own window, and windows and tabs come back after quitting.
 
+**What E3 found:**
+
+- SwiftUI keeps a single-window scene, such as the dashboard's `Window`, out of tabs, so the dashboard's window sets `tabbingMode` to `.automatic` itself. SwiftUI also restores it apart from the tab group macOS restores, so the app remembers the dashboard's group at quit and puts it back first.
+- The tab bar's + button can't dismiss an empty window or use `newWindowForTab`, since both crash in AppKit's tab code. It opens the session scene with no session instead, which shows New Session.
+- A split view's sidebar runs the window's full height and pushes the tab bar to its right, so the dashboard draws its sidebar as a pane. A pane under the toolbar has to match the list's hard scroll edge, or the toolbar takes two shades in dark mode, and its divider takes no width of its own, or a dark line shows through under the toolbar and the tab bar.
+- A follower that isn't reading leaves a session unread (`session/setReading`). A tab reads its session only while it's the selected tab of a window on screen.
+- The command palette is Locus Git Gui's, cut to one step: the open tabs, every enabled menu command read from the menu bar, and, once something's typed, every session not archived or already in a tab. It keeps Locus's fuzzy matching and the history of what was picked for each search.
+
+**Follow-ups:**
+
+- Merge All Windows keeps the front window's tabs first, so merging from a session window puts the dashboard last, and ⌘1 then selects a session.
+- Locus Git Gui's tests for the fuzzy matcher, the pick history, and the palette's ranking weren't brought over, since the app has no test target yet.
+
 ## The design
 
 **Tabs are macOS's own window tabs,** as in Locus Git Gui. The dashboard and each session are windows that share one tabbing identifier, so macOS handles dragging a tab out to a new window and between windows, merging all windows, and the tab bar. Trestle adds none of that itself.
