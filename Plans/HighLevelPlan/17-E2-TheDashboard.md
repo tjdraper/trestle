@@ -16,6 +16,7 @@ References like §11 point to [00-Info.md](00-Info.md).
 **What E2 found:**
 
 - The dashboard is a sidebar of Needs You, Pinned, and each runner with its projects, beside a list grouped by day. Renaming a session edits its title in place in the list. It's the app's main window, and E1's runners moved to Settings.
+- Choosing a folder on a runner works as Locus Git Gui's Open over SSH does: a path field with `~` for the runner's home folder, the folders in the typed part listed below and filtered by what follows its last `/`, and Return choosing the path as typed.
 - Folders for grouping sessions were built, then dropped from the app, since "folder" already means a project's directory (§16).
 - Which finished sessions you've seen is kept on each device, since the runner keeps only pins. A session's `updatedAt` can move a fraction of a second after its turn ends, so the record allows 10 seconds.
 - The apps call a line an agent, and show a choice of agent only once a runner has more than one. "Line" stays the word in the code, the protocol, and the CLI.
