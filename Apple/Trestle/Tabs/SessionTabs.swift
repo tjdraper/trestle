@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The dashboard and the session windows, which macOS shows as the tabs of one or more windows. The
 /// dashboard is the main window's first tab, and a session opened from the app joins the tabs of
-/// the window in front, whatever "Prefer tabs when opening documents" says. A session gets a window
-/// of its own only when its tab is dragged out. macOS restores the tab groups it saved itself.
+/// the window in front when "Prefer tabs when opening documents" in Desktop & Dock says to, and
+/// gets a window of its own otherwise. macOS restores the tab groups it saved itself.
 @MainActor
 @Observable
 final class SessionTabs {
@@ -74,7 +74,9 @@ final class SessionTabs {
     func register(_ window: NSWindow, for reference: SessionReference) {
         windows[reference.tabKey] = WindowBox(window)
         rejoinDashboard()
-        guard joining.remove(reference.tabKey) != nil, let host = frontWindow(besides: window) else { return }
+        guard joining.remove(reference.tabKey) != nil, let host = frontWindow(besides: window), prefersTabs(beside: host) else {
+            return
+        }
         // After the last tab rather than the one in front, so several opened at once keep the
         // order they were chosen in.
         (host.tabGroup?.windows.last ?? host).addTabbedWindow(window, ordered: .above)
@@ -92,8 +94,20 @@ final class SessionTabs {
 
     /// Puts the dashboard first among the tabs of the window in front.
     private func joinFront(_ dashboard: NSWindow) {
-        guard let host = frontWindow(besides: dashboard) else { return }
+        guard let host = frontWindow(besides: dashboard), prefersTabs(beside: host) else { return }
+        // macOS may have put a newly opened dashboard at the end of the tabs already, and won't
+        // move a window within its own tab group.
+        if let group = host.tabGroup, group.windows.contains(dashboard) { group.removeWindow(dashboard) }
         (host.tabGroup?.windows.first ?? host).addTabbedWindow(dashboard, ordered: .below)
+    }
+
+    private func prefersTabs(beside host: NSWindow) -> Bool {
+        switch NSWindow.userTabbingPreference {
+        case .always: true
+        case .inFullScreen: host.styleMask.contains(.fullScreen)
+        case .manual: false
+        @unknown default: false
+        }
     }
 
     private func rememberDashboardGroup() {
