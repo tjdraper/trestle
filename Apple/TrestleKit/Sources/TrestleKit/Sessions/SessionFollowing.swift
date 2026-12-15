@@ -46,16 +46,25 @@ extension RunnerConnection {
 
     /// Follows a session. `readOnly` follows it without opening it in its line, so a terminal can
     /// still resume it. `after` is the last position a follower has, when it follows again after
-    /// reconnecting, which sends only what it missed and leaves a mark as unread.
-    public func openSession(_ sessionId: String, readOnly: Bool = false, after: String? = nil) async throws -> OpenedSession {
+    /// reconnecting, which sends only what it missed and leaves a mark as unread. `reading` is false
+    /// while nobody looks at the session, such as in a tab behind another, so it stays unread.
+    public func openSession(
+        _ sessionId: String, readOnly: Bool = false, after: String? = nil, reading: Bool = true
+    ) async throws -> OpenedSession {
         var params: [String: JSONValue] = ["sessionId": .string(sessionId)]
         if readOnly { params["readOnly"] = .bool(true) }
+        if !reading { params["reading"] = .bool(false) }
         if let after { params["after"] = .string(after) }
         return try await call("session/open", params, as: OpenedSession.self)
     }
 
     public func unfollow(_ sessionId: String) async throws {
         try await call("session/unfollow", ["sessionId": sessionId])
+    }
+
+    /// Starting to read a session it follows reads it, as opening it does.
+    public func setReading(_ sessionId: String, _ reading: Bool) async throws {
+        try await call("session/setReading", ["sessionId": .string(sessionId), "reading": .bool(reading)] as [String: JSONValue])
     }
 
     /// Deletes the session in its harness, with its attachments. Ask a person to confirm first.

@@ -227,7 +227,7 @@ A session in a list is a summary:
 
 **Read state and archive are Trestle's own,** kept on the runner so every device sees the same (§6 of the plan):
 
-- **`unread`** is `true` when the session's last turn ended after a person last read it, or a person marked it unread. A turn a terminal ran counts. A session is read while a connection that said a person is at it (§3) follows it, and up to when the last such connection stops following it. Opening it from such a connection without `after` (§9) reads it and clears a mark, while reconnecting with `after` leaves the mark, so a session marked unread stays so until someone opens it again. Sessions whose last turn ended before the runner first kept read state count as read. A session's `updatedAt` can move a moment after its turn ends, so the runner allows 10 seconds.
+- **`unread`** is `true` when the session's last turn ended after a person last read it, or a person marked it unread. A turn a terminal ran counts. A session is read while a connection that said a person is at it (§3) follows it reading it (§9), and up to when the last such connection stops following it or reading it. Opening it from such a connection without `after` (§9) reads it and clears a mark, while reconnecting with `after` leaves the mark, so a session marked unread stays so until someone opens it again. Sessions whose last turn ended before the runner first kept read state count as read. A session's `updatedAt` can move a moment after its turn ends, so the runner allows 10 seconds.
 - **`archived`** is `true` once a person archives the session, until anything new happens in it, such as a turn, in Trestle or a terminal, which unarchives it. The same 10 seconds apply, so `updatedAt` moving a moment after archiving doesn't unarchive it.
 
 - **`sessions/list`** takes optional `projectId`, `lineId`, `folderId`, `state`, `archived`, and a `cursor` from an earlier answer, and answers with `sessions`, newest first, and `nextCursor`, which is `null` on the last page. Without `archived`, it lists archived sessions and the rest alike.
@@ -288,6 +288,8 @@ While it follows a `heldByTerminal` session, the runner polls the adapter every 
 ### Opening and following
 
 `session/new` with `lineId` and `cwd` starts a session, and `session/open` with `sessionId` opens one. Both answer the same way, and the connection then follows the session until it sends `session/unfollow` or disconnects.
+
+`session/open` with `"reading": false` follows a session without reading it (§8), for a follower that keeps up with a session while no person looks at it, such as a tab behind another. Opening that way never clears a mark as unread. `reading` is `true` when left out. `session/setReading` with `sessionId` and `reading` changes it for a session the connection already follows, and answers `{}`. Starting to read reads the session and clears a mark, as opening it does, and stopping reads it up to then, as unfollowing does. A session the connection doesn't follow is refused with `-32602`.
 
 `session/open` with `"readOnly": true` follows a session without opening it in the line, as above, for viewing a past session or `trestle show`. It needs the line's `read` capability (§6), and leaves a `closed` session closed. A session that's already open is simply followed. To send to it, a client opens it again without `readOnly`.
 
@@ -488,6 +490,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `session/new` | client | | | §9 |
 | `session/open` | client | | | §9 |
 | `session/unfollow` | client | | | §9 |
+| `session/setReading` | client | | | §9 |
 | `session/prompt` | client | | settings commands | §9 |
 | `session/cancel` | client | | | §9 |
 | `session/setMode` | client | | lowering oversight | §9 |

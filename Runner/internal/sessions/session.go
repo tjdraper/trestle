@@ -303,11 +303,12 @@ func (s *Session) publishLocked(opener Follower, answer func(), reason string) {
 func (s *Session) unfollow(f Follower) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.followers[f] {
+	reads, following := s.followers[f]
+	if !following {
 		return
 	}
 	delete(s.followers, f)
-	if f.Interactive() && !s.entryLocked().watched {
+	if reads && f.Interactive() && !s.entryLocked().watched {
 		// The last person following it read it up to now.
 		if err := s.m.store.ReadSession(s.m.ctx, s.id, time.Now()); err != nil {
 			s.m.log.Warn("couldn't record a session as read", "error", err)

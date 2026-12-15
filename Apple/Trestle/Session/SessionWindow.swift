@@ -1,12 +1,16 @@
 import SwiftUI
 import TrestleKit
 
-/// A session in its own window, read as plain text, until E3 makes it a tab and E4 draws it in the
-/// transcript. A search opens it at the matching message.
+/// A session in its tab, read as plain text until E4 draws it in the transcript. A search opens it at
+/// the matching message.
 struct SessionWindow: View {
     @Environment(RunnersStore.self) private var runners
+    @Environment(SessionTabs.self) private var tabs
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
     let reference: SessionReference
     @State private var follower: SessionFollower?
+    @State private var isSeen = false
 
     var body: some View {
         Group {
@@ -23,9 +27,22 @@ struct SessionWindow: View {
         .navigationSubtitle(subtitle)
         #endif
         .frame(minWidth: 520, minHeight: 400)
+        #if os(macOS)
+        .background(SessionTabWindow(tabs: tabs, reference: reference, status: status) { isSeen = $0 })
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button("Show Dashboard", systemImage: "rectangle.stack") { tabs.showDashboard(with: openWindow) }
+                    .help("Show the dashboard (⌘0)")
+            }
+        }
+        #endif
+        // The runner counts a session read only while a person can see it.
+        .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen) }
+        .onChange(of: follower?.isGone) { _, gone in if gone == true { dismiss() } }
         .task(id: reference) {
             guard let link else { return }
             follower = link.follow(reference.sessionId)
+            link.setReading(reference.sessionId, isSeen)
         }
         // The runner counts a session as read while a window follows it.
         .onDisappear {
@@ -34,6 +51,11 @@ struct SessionWindow: View {
     }
 
     private var link: RunnerLink? { runners.links.first { $0.id == reference.runnerID } }
+
+    private var status: SessionStatus {
+        guard let summary = follower?.summary else { return .none }
+        return SessionStatus(summary, state: follower?.state)
+    }
 
     private var subtitle: String {
         guard let link else { return "" }

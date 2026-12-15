@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// The dashboard and the session windows, which macOS shows as the tabs of one or more windows. The
+/// dashboard is the main window's first tab, and a session opened from the app joins the tabs of
+/// the window in front, whatever "Prefer tabs when opening documents" says. A session gets a window
+/// of its own only when its tab is dragged out. macOS restores the tab groups it saved itself.
+@MainActor
+@Observable
+final class SessionTabs {
+    static let tabbingIdentifier = "SessionWindow"
+    /// The dashboard window's scene.
+    static let dashboard = "dashboard"
+
+    /// Each open session's window, as its tab registers it.
+    private(set) var windows: [String: WindowBox] = [:]
+    /// Sessions opened from the app whose windows haven't appeared yet, to join the front window's tabs.
+    private var joining: Set<String> = []
+    #if os(macOS)
+    private weak var dashboardWindow: NSWindow?
+    #endif
+    /// Whether the dashboard, opened again after it was closed, joins the front window's tabs.
+    private var dashboardJoins = false
+    /// A session whose tabs the dashboard was among at the last quit, to join again once it's back.
+    /// SwiftUI restores the dashboard's window apart from the tab group macOS restores.
+    private var dashboardRejoins = UserDefaults.standard.string(forKey: dashboardGroupKey)
+    private static let dashboardGroupKey = "DashboardTabGroup"
+
+    init() {
+        #if os(macOS)
+        // Delivered at once on the main thread, since the app exits right after.
+        let quitting = NSApplication.willTerminateNotification
+        _ = NotificationCenter.default.addObserver(forName: quitting, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rememberDashboardGroup() }
+        }
+        #endif
+    }
+
+    final class WindowBox {
+        #if os(macOS)
+        weak var window: NSWindow?
+        init(_ window: NSWindow) { self.window = window }
+        #endif
+    }
+
+    /// Opens a session's tab, or brings its tab forward when it's open already.
+    func open(_ reference: SessionReference, with openWindow: OpenWindowAction) {
+        #if os(macOS)
+        if let window = windows[reference.tabKey]?.window {
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        joining.insert(reference.tabKey)
+        #endif
+        openWindow(value: reference)
+    }
+
+    /// Brings the dashboard's tab forward, or opens it again as the first tab of the window in front.
+    func showDashboard(with openWindow: OpenWindowAction) {
+        #if os(macOS)
+        // SwiftUI keeps the dashboard's window once it's closed, and shows the same window again.
+        if let dashboardWindow {
+            if !dashboardWindow.isVisible, !dashboardWindow.isMiniaturized, dashboardWindow.tabbedWindows == nil {
+                joinFront(dashboardWindow)
+            }
+            dashboardWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        dashboardJoins = true
+        #endif
+        openWindow(id: Self.dashboard)
+    }
+
+    #if os(macOS)
+    func register(_ window: NSWindow, for reference: SessionReference) {
+        windows[reference.tabKey] = WindowBox(window)
+        rejoinDashboard()
+        guard joining.remove(reference.tabKey) != nil, let host = frontWindow(besides: window) else { return }
+        // After the last tab rather than the one in front, so several opened at once keep the
+        // order they were chosen in.
+        (host.tabGroup?.windows.last ?? host).addTabbedWindow(window, ordered: .above)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func registerDashboard(_ window: NSWindow) {
+        dashboardWindow = window
+        rejoinDashboard()
+        guard dashboardJoins else { return }
+        dashboardJoins = false
+        joinFront(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Puts the dashboard first among the tabs of the window in front.
+    private func joinFront(_ dashboard: NSWindow) {
+        guard let host = frontWindow(besides: dashboard) else { return }
+        (host.tabGroup?.windows.first ?? host).addTabbedWindow(dashboard, ordered: .below)
+    }
+
+    private func rememberDashboardGroup() {
+        let group = dashboardWindow?.tabbedWindows ?? []
+        let session = windows.first { entry in group.contains { $0 === entry.value.window } }?.key
+        UserDefaults.standard.set(session, forKey: Self.dashboardGroupKey)
+    }
+
+    private func rejoinDashboard() {
+        guard let key = dashboardRejoins, let dashboard = dashboardWindow, let host = windows[key]?.window else { return }
+        dashboardRejoins = nil
+        guard dashboard.tabbedWindows?.contains(host) != true else { return }
+        let selected = host.tabGroup?.selectedWindow ?? host
+        (host.tabGroup?.windows.first ?? host).addTabbedWindow(dashboard, ordered: .below)
+        selected.makeKeyAndOrderFront(nil)
+    }
+
+    private func frontWindow(besides window: NSWindow) -> NSWindow? {
+        NSApp.orderedWindows.first { $0 !== window && $0.tabbingIdentifier == Self.tabbingIdentifier && $0.isVisible }
+    }
+
+    func unregister(_ window: NSWindow) {
+        windows = windows.filter { $0.value.window !== window && $0.value.window != nil }
+    }
+
+    /// The tabs of the window in front, in their order.
+    var frontTabs: [NSWindow] {
+        guard let key = NSApp.keyWindow, key.tabbingIdentifier == Self.tabbingIdentifier else { return [] }
+        return key.tabGroup?.windows ?? [key]
+    }
+    #endif
+}
+
+extension SessionReference {
+    /// One tab per session, whichever message a search opened it at.
+    var tabKey: String { runnerID + " " + sessionId }
+}

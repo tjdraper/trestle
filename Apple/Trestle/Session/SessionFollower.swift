@@ -26,6 +26,12 @@ final class SessionFollower {
     /// The position of the last event it has, to follow again from after reconnecting.
     private(set) var lastPosition: String?
     var failure: String?
+    /// Deleted, or gone since the window last showed it, so the window closes.
+    var isGone = false
+    /// Whether a person looks at the session, as its window last said.
+    var reads = false
+    /// Whether the runner counts this connection as reading it, once it follows the session.
+    var runnerReads: Bool?
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -50,10 +56,12 @@ final class SessionFollower {
             isCaughtUp = true
         case .sessionState(let change):
             state = change.status
+            if change.deleted == true { isGone = true }
         case .sessionReset(let opened):
             begin(opened)
-        case .sessionsChanged(let changed, _):
+        case let .sessionsChanged(changed, removed):
             if let mine = changed.first(where: { $0.sessionId == sessionId }) { summary = mine }
+            if removed.contains(sessionId) { isGone = true }
         default:
             break
         }

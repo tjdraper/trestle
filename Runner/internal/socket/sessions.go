@@ -165,6 +165,15 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 				answer(struct{}{}, nil)
 			})
 		}
+	case "session/setReading":
+		return func(ctx context.Context, c *conn, m request, answer sessions.Answer) bool {
+			type params struct {
+				SessionID string `json:"sessionId"`
+				Reading   *bool  `json:"reading"`
+			}
+			return decode(m, func(p params) bool { return p.SessionID != "" && p.Reading != nil },
+				func(p params) { sm.SetReading(ctx, c, p.SessionID, *p.Reading, answer) })
+		}
 	case "session/prompt":
 		return func(ctx context.Context, c *conn, m request, answer sessions.Answer) bool {
 			return decode(m, func(p sessions.PromptParams) bool { return p.SessionID != "" }, func(p sessions.PromptParams) { sm.Prompt(ctx, c, p, answer) })

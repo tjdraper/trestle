@@ -5,16 +5,13 @@ import TrestleKit
 /// runner, and starting a session (§11 of the plan).
 struct DashboardView: View {
     @Environment(RunnersStore.self) private var runners
+    @Environment(SessionTabs.self) private var tabs
     @Environment(\.openWindow) private var openWindow
     @State private var model = DashboardModel()
     @FocusState private var isSearchFocused: Bool
 
     var body: some View {
-        NavigationSplitView {
-            DashboardSidebar(model: model)
-        } detail: {
-            SessionListView(model: model)
-        }
+        panes
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
         .searchFocused($isSearchFocused)
         .toolbar {
@@ -27,10 +24,13 @@ struct DashboardView: View {
             }
         }
         .focusedSceneValue(
-            \.sessionCommands, SessionCommands(model: model, links: runners.links, ids: model.selection, openWindow: openWindow)
+            \.sessionCommands, SessionCommands(model: model, links: runners.links, ids: model.selection, tabs: tabs, openWindow: openWindow)
         )
         .focusedSceneValue(\.isEditingDashboardText, isSearchFocused || model.renamingSessionID != nil)
         .frame(minWidth: 760, minHeight: 480)
+        #if os(macOS)
+        .background(DashboardTabWindow(tabs: tabs))
+        #endif
         .onChange(of: model.query) { search() }
         .onChange(of: model.place) { search() }
         .onChange(of: model.lineId) { search() }
@@ -42,7 +42,7 @@ struct DashboardView: View {
             model.isSearchFocused = focused
         }
         .sheet(isPresented: $model.isStartingSession) {
-            NewSessionSheet(runnerID: model.placeRunnerID, projectPath: placeProjectPath) { openWindow(value: $0) }
+            NewSessionSheet(runnerID: model.placeRunnerID, projectPath: placeProjectPath) { tabs.open($0, with: openWindow) }
         }
         .confirmationDialog(deleteTitle, isPresented: isPresent($model.deleting), titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -57,6 +57,18 @@ struct DashboardView: View {
         } message: {
             Text(model.failure ?? "")
         }
+    }
+
+    @ViewBuilder private var panes: some View {
+        #if os(macOS)
+        DashboardPanes(model: model)
+        #else
+        NavigationSplitView {
+            DashboardSidebar(model: model)
+        } detail: {
+            SessionListView(model: model)
+        }
+        #endif
     }
 
     private var placeProjectPath: String? {

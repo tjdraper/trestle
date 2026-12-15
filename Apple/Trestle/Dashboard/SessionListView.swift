@@ -5,6 +5,7 @@ import TrestleKit
 /// first, then by day. While searching, the matches from every runner, best first.
 struct SessionListView: View {
     @Environment(RunnersStore.self) private var runners
+    @Environment(SessionTabs.self) private var tabs
     @Environment(\.openWindow) private var openWindow
     @Bindable var model: DashboardModel
 
@@ -28,7 +29,7 @@ struct SessionListView: View {
     }
 
     private func commands(_ ids: Set<String>) -> SessionCommands {
-        SessionCommands(model: model, links: runners.links, ids: ids, openWindow: openWindow)
+        SessionCommands(model: model, links: runners.links, ids: ids, tabs: tabs, openWindow: openWindow)
     }
 
     @ViewBuilder

@@ -66,6 +66,7 @@ var Messages = []Message{
 	{Method: "session/new", Sender: SentByClient},
 	{Method: "session/open", Sender: SentByClient},
 	{Method: "session/unfollow", Sender: SentByClient},
+	{Method: "session/setReading", Sender: SentByClient},
 	{Method: "session/prompt", Sender: SentByClient, Person: NeedsPersonForSettingsCommand},
 	{Method: "session/cancel", Sender: SentByClient},
 	{Method: "session/setMode", Sender: SentByClient, Person: NeedsPersonToLowerOversight},

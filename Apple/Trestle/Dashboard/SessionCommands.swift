@@ -10,20 +10,22 @@ struct SessionCommands {
     let items: [SessionItem]
     /// The project the sidebar points at, for adding it to the favorites.
     let project: (link: RunnerLink, project: Project)?
+    let tabs: SessionTabs
     let openWindow: OpenWindowAction
 
-    init(model: DashboardModel, links: [RunnerLink], ids: Set<String>, openWindow: OpenWindowAction) {
+    init(model: DashboardModel, links: [RunnerLink], ids: Set<String>, tabs: SessionTabs, openWindow: OpenWindowAction) {
         self.model = model
         items = model.items(withIDs: ids, in: links)
         project = model.place.project.flatMap { place in
             links.first { $0.id == place.runnerID }.flatMap { link in link.sessions.project(place.projectId).map { (link, $0) } }
         }
+        self.tabs = tabs
         self.openWindow = openWindow
     }
 
-    /// Opens each session in its own window, at the matching message when it came from a search.
+    /// Opens each session in a tab, at the matching message when it came from a search.
     func open() {
-        for item in items { openWindow(value: model.reference(for: item)) }
+        for item in items { tabs.open(model.reference(for: item), with: openWindow) }
     }
 
     func rename() {
@@ -133,24 +135,35 @@ extension FocusedValues {
 
 /// The menu bar's commands for the dashboard: New Session, Search, and the Session menu.
 struct DashboardMenus: Commands {
+    let tabs: SessionTabs
     @FocusedValue(\.sessionCommands) private var commands
     @FocusedValue(\.isEditingDashboardText) private var isEditingText
+    #if os(macOS)
+    @FocusedValue(\.toggleDashboardSidebar) private var sidebar
+    #endif
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Session") {
-                if let commands { commands.model.isStartingSession = true } else { openWindow(id: "dashboard") }
+                if let commands { commands.model.isStartingSession = true } else { tabs.showDashboard(with: openWindow) }
             }
             .keyboardShortcut("n")
         }
         CommandGroup(after: .pasteboard) {
             Divider()
             Button("Search") {
-                if let commands { commands.model.isSearchFocused = true } else { openWindow(id: "dashboard") }
+                if let commands { commands.model.isSearchFocused = true } else { tabs.showDashboard(with: openWindow) }
             }
             .keyboardShortcut("f")
         }
+        #if os(macOS)
+        CommandGroup(replacing: .sidebar) {
+            Button(sidebar?.isShown == false ? "Show Sidebar" : "Hide Sidebar") { sidebar?.toggle() }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+                .disabled(sidebar == nil)
+        }
+        #endif
         CommandMenu("Session") {
             SessionMenuButtons(commands: commands, isEditingText: isEditingText == true)
             Divider()

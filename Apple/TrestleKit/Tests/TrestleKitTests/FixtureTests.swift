@@ -146,6 +146,28 @@ struct FixtureTests {
         #expect(summaries.map { $0?.archived } == [false, false, true, false])
     }
 
+    @Test func aTabBehindAnotherFollowsWithoutReadingUntilItsSelected() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("17-following-without-reading.json"), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        let id = try await connection.sessions(subscribe: true)[0].sessionId
+
+        // Act
+        let opened = try await connection.openSession(id, readOnly: true, reading: false)
+        try await connection.setReading(id, true)
+        try await connection.setReading(id, false)
+        let refusal = await #expect(throws: ProtocolError.self) {
+            try await connection.setReading("claude:8a1b3c5d-0000-4000-8000-000000000002", true)
+        }
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(opened.session.unread == true)
+        #expect(transport.sent[2]["params"] == .object(["sessionId": .string(id), "readOnly": .bool(true), "reading": .bool(false)]))
+        #expect(transport.sent[3]["params"] == .object(["sessionId": .string(id), "reading": .bool(true)]))
+        #expect(refusal?.code == ProtocolError.invalidParams)
+    }
+
     @Test func takingASessionOutOfItsFolderSendsANullFolder() async throws {
         // Arrange
         let script = """

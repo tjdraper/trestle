@@ -41,6 +41,18 @@ enum SessionStatus: Equatable {
         }
     }
 
+    /// The status in a word or two, and its symbol, shared by the list and the tabs.
+    var name: (title: String, systemImage: String)? {
+        switch self {
+        case .working: ("Working", "ellipsis.circle")
+        case .needsYou: ("Needs You", "hand.raised.fill")
+        case .inTerminal: ("In Terminal", "terminal")
+        case .problem(let problem): (problem, "exclamationmark.triangle.fill")
+        case .unread: ("Unread", "circle.fill")
+        case .none: nil
+        }
+    }
+
     /// Whether it belongs in Needs You: a request, a form, a problem, or unread messages.
     var needsYou: Bool {
         switch self {
@@ -58,23 +70,22 @@ struct SessionStatusLabel: View {
 
     var body: some View {
         Group {
-            switch status {
-            case .working:
-                Label("Working", systemImage: "ellipsis.circle").foregroundStyle(colored(.blue))
-            case .needsYou:
-                Label("Needs You", systemImage: "hand.raised.fill").foregroundStyle(colored(.orange))
-            case .inTerminal:
-                Label("In Terminal", systemImage: "terminal").foregroundStyle(.secondary)
-            case .problem(let problem):
-                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(colored(.red))
-            case .unread:
-                Label("Unread", systemImage: "circle.fill").foregroundStyle(colored(.tint))
-            case .none:
-                EmptyView()
+            if let name = status.name {
+                Label(name.title, systemImage: name.systemImage).foregroundStyle(style)
             }
         }
         .font(.caption)
         .labelStyle(.titleAndIcon)
+    }
+
+    private var style: AnyShapeStyle {
+        switch status {
+        case .working: colored(.blue)
+        case .needsYou: colored(.orange)
+        case .problem: colored(.red)
+        case .unread: colored(.tint)
+        case .inTerminal, .none: AnyShapeStyle(.secondary)
+        }
     }
 
     private func colored(_ style: some ShapeStyle) -> AnyShapeStyle {

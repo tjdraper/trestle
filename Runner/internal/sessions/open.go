@@ -15,7 +15,12 @@ type OpenParams struct {
 	SessionID string `json:"sessionId"`
 	After     string `json:"after"`
 	ReadOnly  bool   `json:"readOnly"`
+	// Reading is false for a follower that keeps up with the session without a person looking
+	// at it, such as a tab behind another.
+	Reading *bool `json:"reading"`
 }
+
+func (p OpenParams) reads() bool { return p.Reading == nil || *p.Reading }
 
 // New starts a session in cwd and has f follow it.
 func (m *Coordinator) New(ctx context.Context, f Follower, lineID, cwd string, answer Answer) {
@@ -75,7 +80,7 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 
 	s.mu.Lock()
 	inLine, attached, held := s.inLine, s.inLine || s.polling, s.held
-	wasFollowing := s.followers[f]
+	_, wasFollowing := s.followers[f]
 	delete(s.followers, f)
 	s.mu.Unlock()
 
@@ -102,13 +107,13 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 	defer s.mu.Unlock()
 	if e != nil {
 		if wasFollowing {
-			s.followers[f] = true
+			s.followers[f] = p.reads()
 		}
 		answer(nil, e)
 		return
 	}
 	// A reconnect opens with after, and leaves a mark as unread for someone to open it again.
-	if f.Interactive() && p.After == "" {
+	if f.Interactive() && p.reads() && p.After == "" {
 		read := true
 		if err := m.store.Organize(ctx, s.id, store.Organizing{Read: &read, At: time.Now()}); err != nil {
 			m.log.Warn("couldn't record a session as read", "error", err)
@@ -119,6 +124,7 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 		s.publishLocked(f, func() {
 			answer(map[string]any{"session": s.summaryLocked(ctx), "replay": "full", "acp": s.acpLocked()}, nil)
 		}, "takenOver")
+		s.followers[f] = p.reads()
 	} else {
 		replay, events := "full", s.stream.events
 		if p.After != "" {
@@ -128,7 +134,7 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 		}
 		answer(map[string]any{"session": s.summaryLocked(ctx), "replay": replay, "acp": s.acpLocked()}, nil)
 		s.sendLocked(f, events)
-		s.followers[f] = true
+		s.followers[f] = p.reads()
 		s.scheduleIdleLocked()
 	}
 	s.startPollingLocked()
@@ -371,6 +377,40 @@ func (m *Coordinator) Unfollow(f Follower, id string) {
 	if s != nil {
 		s.unfollow(f)
 	}
+}
+
+// SetReading changes whether f reads a session it follows. Starting to read it reads it as opening
+// it does, clearing a mark as unread, and stopping reads it up to now, as unfollowing does.
+func (m *Coordinator) SetReading(ctx context.Context, f Follower, id string, reading bool, answer Answer) {
+	m.mu.Lock()
+	s := m.sessions[id]
+	m.mu.Unlock()
+	if s == nil {
+		answer(nil, invalid("The connection doesn't follow this session."))
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was, following := s.followers[f]
+	if !following {
+		answer(nil, invalid("The connection doesn't follow this session."))
+		return
+	}
+	s.followers[f] = reading
+	if was != reading && f.Interactive() {
+		if reading {
+			read := true
+			if err := m.store.Organize(ctx, s.id, store.Organizing{Read: &read, At: time.Now()}); err != nil {
+				m.log.Warn("couldn't record a session as read", "error", err)
+			}
+		} else if !s.entryLocked().watched {
+			if err := m.store.ReadSession(ctx, s.id, time.Now()); err != nil {
+				m.log.Warn("couldn't record a session as read", "error", err)
+			}
+		}
+		m.changed(s.id)
+	}
+	answer(struct{}{}, nil)
 }
 
 // Disconnected stops f following anything, once its connection has closed.

@@ -443,6 +443,67 @@ func TestAPersonFollowingReadsASessionAndAnAgentDoesNot(t *testing.T) {
 	}
 }
 
+func TestAPersonFollowingWithoutReadingLeavesASessionUnread(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "two-sessions.json")
+	ctx := context.Background()
+	anHourAgo := strconv.FormatInt(time.Now().Add(-time.Hour).UnixMilli(), 10)
+	if err := m.store.SetSettings(ctx, map[string]string{"readSince": anHourAgo}); err != nil {
+		t.Fatal(err)
+	}
+	person, agent := newFollower("person", true), newFollower("agent", false)
+	for range 2 {
+		if _, err := call(func(a Answer) { m.New(ctx, agent, "claude", t.TempDir(), a) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pa, pb := prompt("go A"), prompt("go B")
+	pa.SessionID, pb.SessionID = sessionA, sessionB
+	_, _ = call(func(a Answer) { m.Prompt(ctx, agent, pa, a) })
+	_, _ = call(func(a Answer) { m.Prompt(ctx, agent, pb, a) })
+	agent.waitFor(t, "the end of B's turn", isState(sessionB, StateIdle))
+	m.Unfollow(agent, sessionA)
+	unread := func() any {
+		t.Helper()
+		r, err := call(func(a Answer) { m.Open(ctx, agent, OpenParams{SessionID: sessionB}, a) })
+		if err != nil {
+			t.Fatalf("session/open: %v", err)
+		}
+		return r.(map[string]any)["session"].(map[string]any)["unread"]
+	}
+	setReading := func(reading bool) {
+		t.Helper()
+		if _, err := call(func(a Answer) { m.SetReading(ctx, person, sessionB, reading, a) }); err != nil {
+			t.Fatalf("session/setReading: %v", err)
+		}
+	}
+
+	// Act
+	if _, err := call(func(a Answer) { m.Open(ctx, person, OpenParams{SessionID: sessionB, Reading: new(false)}, a) }); err != nil {
+		t.Fatal(err)
+	}
+	inABackgroundTab := unread()
+	setReading(true)
+	onceSelected := unread()
+	setReading(false)
+	if _, err := call(func(a Answer) { m.Organize(ctx, OrganizeParams{SessionID: sessionB, Read: new(false)}, a) }); err != nil {
+		t.Fatal(err)
+	}
+	markedInABackgroundTab := unread()
+	_, notFollowed := call(func(a Answer) { m.SetReading(ctx, person, sessionA, true, a) })
+
+	// Assert
+	if inABackgroundTab != true || onceSelected != false {
+		t.Errorf("unread %v in a background tab and %v once selected, want true and false", inABackgroundTab, onceSelected)
+	}
+	if markedInABackgroundTab != true {
+		t.Errorf("marked unread while followed without reading, it's unread %v, want true", markedInABackgroundTab)
+	}
+	if notFollowed == nil {
+		t.Error("reading a session the connection doesn't follow wasn't refused")
+	}
+}
+
 func TestSubscribersHearOfAFavoriteAfterTheClientThatAddedItLeaves(t *testing.T) {
 	// Arrange
 	m := startCoordinator(t, "idle.json")
