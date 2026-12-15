@@ -54,6 +54,9 @@ struct SessionWindow: View {
                     .labelsHidden()
                     .help("How wide the conversation runs in this window")
             }
+            ToolbarItem(placement: .primaryAction) {
+                TranscriptTextSizeControl()
+            }
         }
         #endif
         // The runner counts a session read only while a person can see it.
@@ -110,6 +113,7 @@ private struct PromptField: View {
     let link: RunnerLink
     let follower: SessionFollower
     let width: TranscriptWidth
+    @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
     @State private var text = ""
     @State private var isSending = false
     @State private var failure: String?
@@ -120,6 +124,7 @@ private struct PromptField: View {
             HStack(alignment: .bottom) {
                 TextField(placeholder, text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
+                    .font(.system(size: CGFloat(textSize)))
                     .lineLimit(1 ... 8)
                     .focused($isFocused)
                     .onSubmit(send)

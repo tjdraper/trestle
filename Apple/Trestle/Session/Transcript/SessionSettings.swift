@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// How sessions show on this device: the conversation's default width, and the hosts whose
-/// Markdown images load without asking, each with a button to stop trusting it (§10 of the plan).
+/// How sessions show on this device: the conversation's default width, its text size, and the
+/// hosts whose Markdown images load without asking, each with a button to stop trusting it (§10 of
+/// the plan).
 struct SessionSettings: View {
     @State private var hosts = TrustedImageHosts.hosts
     @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
@@ -12,8 +13,14 @@ struct SessionSettings: View {
                 LabeledContent("Conversation width: \(defaultWidth.title)") {
                     TranscriptWidthPills(width: $defaultWidth).labelsHidden().fixedSize()
                 }
+                LabeledContent("Text size") {
+                    TranscriptTextSizeControl()
+                }
             } footer: {
-                Text("Each window can choose its own from its toolbar, and go back to this one with View › Conversation Width.")
+                Text("""
+                Each window can choose its own width from its toolbar, and go back to this one with \
+                View › Conversation Width. View › Bigger and Smaller change the text size in every window.
+                """)
                     .foregroundStyle(.secondary)
             }
             Section {

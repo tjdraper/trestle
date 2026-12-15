@@ -17,6 +17,7 @@ struct TrestleApp: App {
                 CommandPaletteMenu(palette: palette, runners: runners, tabs: tabs)
                 SettingsMenu()
                 TranscriptWidthMenu()
+                TranscriptTextSizeMenu()
             }
         #else
         WindowGroup { dashboard }

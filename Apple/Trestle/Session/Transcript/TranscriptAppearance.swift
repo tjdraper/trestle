@@ -11,15 +11,16 @@ import UIKit
 struct TranscriptAppearance: Equatable {
     let colorScheme: ColorScheme
     let width: TranscriptWidth
+    let textSize: Int
 
     var message: JSONValue {
         var properties: [String: JSONValue] = [
             "--font-body": .string("-apple-system, system-ui, sans-serif"),
             "--font-mono": .string("ui-monospace, \"SF Mono\", Menlo, monospace"),
             "--content-width": .string(width.css),
+            "--font-size": .string("\(textSize)px"),
         ]
         #if os(macOS)
-        properties["--font-size"] = .string("\(Int(NSFont.systemFontSize))px")
         let appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         let colors: [String: NSColor] = [
             "--text": .labelColor,

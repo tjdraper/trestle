@@ -7,6 +7,7 @@ struct TranscriptView: View {
     let bridge: TranscriptBridge
     let width: TranscriptWidth
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
 
     var body: some View {
         TranscriptWebView(webView: bridge.webView)
@@ -23,6 +24,7 @@ struct TranscriptView: View {
             .onAppear(perform: sendAppearance)
             .onChange(of: colorScheme, sendAppearance)
             .onChange(of: width, sendAppearance)
+            .onChange(of: textSize, sendAppearance)
             #if os(macOS)
             // The accent color is the system's, and changes without the color scheme changing.
             .onReceive(NotificationCenter.default.publisher(for: NSColor.systemColorsDidChangeNotification)) { _ in
@@ -32,7 +34,7 @@ struct TranscriptView: View {
     }
 
     private func sendAppearance() {
-        bridge.setAppearance(TranscriptAppearance(colorScheme: colorScheme, width: width))
+        bridge.setAppearance(TranscriptAppearance(colorScheme: colorScheme, width: width, textSize: textSize))
     }
 }
 
