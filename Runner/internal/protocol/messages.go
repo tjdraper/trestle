@@ -57,6 +57,7 @@ var Messages = []Message{
 	{Method: "projects/organize", Sender: SentByClient},
 	{Method: "projects/orderFavorites", Sender: SentByClient},
 	{Method: "files/browse", Sender: SentByClient},
+	{Method: "files/search", Sender: SentByClient},
 	{Method: "sessions/list", Sender: SentByClient},
 	{Method: "sessions/search", Sender: SentByClient},
 	{Method: "sessionFolders/list", Sender: SentByClient},

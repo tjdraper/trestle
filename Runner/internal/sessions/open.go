@@ -51,6 +51,7 @@ func (m *Coordinator) New(ctx context.Context, f Follower, lineID, cwd string, a
 		answer(nil, errInternal)
 		return
 	}
+	m.offerACP(l, res, true)
 	if _, err := m.store.ProjectFor(ctx, cwd); err != nil {
 		m.log.Warn("couldn't add a session's project", "error", err)
 	}
@@ -169,6 +170,9 @@ func (m *Coordinator) load(ctx context.Context, s *Session) *Error {
 	s.mu.Unlock()
 	var res map[string]json.RawMessage
 	err := s.line.Call(ctx, "session/load", map[string]any{"sessionId": s.harnessID, "cwd": cwd, "mcpServers": []any{}}, &res)
+	if err == nil {
+		m.offerACP(s.line, res, false)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

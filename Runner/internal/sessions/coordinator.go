@@ -138,6 +138,8 @@ type Coordinator struct {
 
 	wg sync.WaitGroup
 
+	files fileListings
+
 	mu          sync.Mutex
 	sessions    map[string]*Session
 	children    map[harnessKey]*Session
@@ -167,6 +169,7 @@ func New(ctx context.Context, registry *lines.Registry, db *store.Store, keeper 
 		requests:    map[string]*request{},
 		subscribers: map[Follower]*subscription{},
 	}
+	m.restoreOffers()
 	registry.HandleSessions(m)
 	registry.Subscribe(m.lineChanged)
 	return m
@@ -270,6 +273,9 @@ func (m *Coordinator) LineNotified(l *lines.Line, method string, params json.Raw
 		m.mu.Lock()
 		m.children[harnessKey{l, kind.SessionID}] = s
 		m.mu.Unlock()
+	}
+	if kind.SessionUpdate == "available_commands_update" && subagent == "" {
+		m.offerCommands(l, n.Update)
 	}
 	s.updated(kind.SessionUpdate, n.Update, subagent)
 }

@@ -87,6 +87,14 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 			}
 			return decode(m, func(params) bool { return true }, func(p params) { sessions.Browse(p.Path, answer) })
 		}
+	case "files/search":
+		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			type params struct {
+				Path  string `json:"path"`
+				Query string `json:"query"`
+			}
+			return decode(m, func(p params) bool { return p.Path != "" }, func(p params) { sm.SearchFiles(ctx, p.Path, p.Query, answer) })
+		}
 	case "projects/remove":
 		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
 			type params struct {

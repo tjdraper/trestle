@@ -107,6 +107,14 @@ var migrations = []string{
 	ALTER TABLE sessions ADD COLUMN marked_unread INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE sessions ADD COLUMN archived_at INTEGER;
 	INSERT INTO settings (key, value) VALUES ('readSince', CAST(strftime('%s', 'now') AS INTEGER) * 1000);`,
+	// What each line last offered a session, as JSON, so a client can show a session's options
+	// before one is open, even after a restart.
+	`CREATE TABLE line_offers (
+		line_id TEXT PRIMARY KEY,
+		acp TEXT,
+		acp_from_new INTEGER NOT NULL DEFAULT 0,
+		commands TEXT
+	);`,
 }
 
 // Store is the open database.

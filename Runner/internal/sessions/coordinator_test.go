@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -645,5 +646,29 @@ func TestLoweringOversightOrChangingSettingsNeedsAPerson(t *testing.T) {
 	}
 	if plan != nil {
 		t.Errorf("switching to plan, which raises oversight, got %v", plan)
+	}
+}
+
+func TestANewSessionsOptionsAreOfferedForTheNextAndKept(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "set-mode.json")
+	ctx := context.Background()
+
+	// Act
+	if _, err := call(func(a Answer) { m.New(ctx, newFollower("mac", true), "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	offered := m.lines.Line("claude").Info().Offered
+	if offered == nil || !strings.Contains(string(offered.ACP), `"bypassPermissions"`) || strings.Contains(string(offered.ACP), "sessionId") {
+		t.Fatalf("the line offers %+v, want the new session's modes without its ID", offered)
+	}
+	kept, err := m.store.LineOffers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := kept["claude"]; string(got.ACP) != string(offered.ACP) || !got.ACPFromNew {
+		t.Errorf("the store keeps %+v, want what the line offers, from session/new", got)
 	}
 }

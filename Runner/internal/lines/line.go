@@ -52,6 +52,18 @@ type Info struct {
 	Harness      *HarnessInfo  `json:"harness,omitempty"`
 	Capabilities *Capabilities `json:"capabilities,omitempty"`
 	Login        LoginStatus   `json:"login"`
+	Offered      *Offered      `json:"offered,omitempty"`
+}
+
+// Offered is what the line last offered a session, for clients to show before a session is open
+// in it (Protocol/spec.md §6).
+type Offered struct {
+	// ACP is the line's answer to opening a session, without its sessionId.
+	ACP json.RawMessage `json:"acp,omitempty"`
+	// Commands is the availableCommands of the line's last available_commands_update.
+	Commands json.RawMessage `json:"commands,omitempty"`
+	// ACPFromNew is whether ACP came from session/new, whose values are a new session's.
+	ACPFromNew bool `json:"-"`
 }
 
 // HarnessInfo is the harness's version, left out when the runner can't tell, and the manifest's
@@ -109,6 +121,7 @@ type Line struct {
 	// reportsLogin is whether the line answers auth/status and sends auth/status_update.
 	reportsLogin bool
 	login        LoginStatus
+	offered      Offered
 	conn         *acp.Conn
 }
 
@@ -129,10 +142,50 @@ func (l *Line) Info() Info {
 		Capabilities: l.caps,
 		Login:        l.login,
 	}
+	if len(l.offered.ACP) > 0 || len(l.offered.Commands) > 0 {
+		offered := l.offered
+		info.Offered = &offered
+	}
 	if h := l.manifest.Harness; h != nil {
 		info.Harness = &HarnessInfo{Version: l.harness.version, Minimum: h.Minimum}
 	}
 	return info
+}
+
+// Restore sets what the line offered before the runner last stopped.
+func (l *Line) Restore(o Offered) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.offered = o
+}
+
+// OfferACP records the line's answer to opening a session, fromNew when it was session/new. A
+// load's answer doesn't replace a new session's, since a client shows a new session's values
+// before one starts. It answers what the line now offers, and whether that changed.
+func (l *Line) OfferACP(answer json.RawMessage, fromNew bool) (Offered, bool) {
+	return l.offer(func(o *Offered) {
+		if fromNew || !o.ACPFromNew {
+			o.ACP, o.ACPFromNew = answer, fromNew
+		}
+	})
+}
+
+// OfferCommands records the commands of the line's last available_commands_update.
+func (l *Line) OfferCommands(commands json.RawMessage) (Offered, bool) {
+	return l.offer(func(o *Offered) { o.Commands = commands })
+}
+
+func (l *Line) offer(change func(*Offered)) (Offered, bool) {
+	l.mu.Lock()
+	was := l.offered
+	change(&l.offered)
+	now := l.offered
+	l.mu.Unlock()
+	changed := !bytes.Equal(was.ACP, now.ACP) || was.ACPFromNew != now.ACPFromNew || !bytes.Equal(was.Commands, now.Commands)
+	if changed {
+		l.registry.publish(l)
+	}
+	return now, changed
 }
 
 // Manifest is the line's manifest.
@@ -362,6 +415,8 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 				"notices":    map[string]any{},
 				"compaction": map[string]any{},
 				"cursors":    map[string]any{},
+				// The harness's prediction of the next prompt, which clients offer in the prompt box.
+				"promptSuggestions": map[string]any{},
 			},
 		},
 		"clientInfo": map[string]any{"name": "trestle", "title": "Trestle", "version": l.registry.version},

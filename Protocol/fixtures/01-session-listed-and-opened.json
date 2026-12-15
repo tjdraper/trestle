@@ -1,5 +1,5 @@
 {
-  "description": "The Mac app on the runner's own computer connects, lists the runner's lines, projects, folders, and sessions, searches them, organizes a session, and opens it. The runner replays the session's content, then says it has caught up.",
+  "description": "The Mac app on the runner's own computer connects, lists the runner's lines, with what each last offered a session, its projects, folders, and sessions, searches them, organizes a session, and opens it, then searches a project's files for a mention. The runner replays the session's content, then says it has caught up.",
   "connections": {
     "mac": {"transport": "local", "interactive": true}
   },
@@ -14,7 +14,7 @@
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"runner": {"name": "Ivy", "version": "0.1.0", "os": "macOS", "arch": "arm64"}}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "lines/list", "params": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"lines": [{"lineId": "claude", "name": "Claude", "icon": {"mimeType": "image/svg+xml", "data": "PHN2Zy8+"}, "state": "running", "harness": {"version": "2.1.330", "minimum": "2.1.328"}, "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true}, "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}}]}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"lines": [{"lineId": "claude", "name": "Claude", "icon": {"mimeType": "image/svg+xml", "data": "PHN2Zy8+"}, "state": "running", "harness": {"version": "2.1.330", "minimum": "2.1.328"}, "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true}, "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}, "offered": {"acp": {"modes": {"currentModeId": "default", "availableModes": [{"id": "plan", "name": "Plan"}, {"id": "default", "name": "Default"}, {"id": "acceptEdits", "name": "Accept edits"}, {"id": "bypassPermissions", "name": "Bypass permissions"}]}, "configOptions": [{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "default", "options": [{"value": "default", "name": "Default"}, {"value": "opus", "name": "Opus"}]}]}, "commands": [{"name": "review", "description": "Review a pull request", "input": {"hint": "PR number"}}]}}]}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "projects/list", "params": {}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"projects": [{"projectId": "p_3", "path": "/Users/example/Scratch/notes-app", "name": "notes-app", "sessionCount": 2, "updatedAt": "2026-12-11T14:58:00Z", "favorite": false}]}}},
@@ -57,6 +57,9 @@
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 16, "result": {}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 17, "method": "ping", "params": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 17, "result": {}}}
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 17, "result": {}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 18, "method": "files/search", "params": {"path": "/Users/example/Scratch/notes-app", "query": "notmd"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 18, "result": {"files": [{"path": "notes.md", "folder": false}, {"path": "docs/notes/format.md", "folder": false}]}}}
   ]
 }

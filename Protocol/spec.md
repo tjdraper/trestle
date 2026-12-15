@@ -155,13 +155,18 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
   "state": "running",
   "harness": {"version": "2.1.330", "minimum": "2.1.328"},
   "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true},
-  "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}
+  "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]},
+  "offered": {
+    "acp": {"modes": {"currentModeId": "auto", "availableModes": [ ]}, "configOptions": [ ]},
+    "commands": [{"name": "review", "description": "Review a pull request", "input": {"hint": "PR number"}}]
+  }
 }
 ```
 
 - **`capabilities`** says what the line offers, from its ACP `initialize` answer: `prompt` is ACP's prompt capabilities, so a client knows which content it can attach, and `setTitle`, `delete`, and `read` say whether `session/setTitle` reaches the harness, `session/delete` works, and a session can be read without opening it (§9). It's left out until the line has started.
 - **`state`** is `starting`, `running`, `restarting` after a crash, `crashed` when it keeps crashing and the runner has stopped restarting it, `harnessMissing` when the harness isn't installed, or `harnessTooOld` when it's older than `harness.minimum`. `harness.version` is left out when the runner can't tell.
 - **`login`** is ACP's authentication status, passed through with ACP's own values: `state` is `authenticated`, `unauthenticated`, `not_required`, or `unknown`, and a client treats any other value as `unknown`. `accounts` is for display only, and clients never log it. ACP's `auth/status` is still unstable, so the runner uses it only when the line advertises it. Otherwise the line reports `unknown` until a request fails with ACP's `auth_required`, then `unauthenticated` until a login succeeds.
+- **`offered`** is what the line last offered a session, so a client can show a session's options and commands before the session is open in its line, such as in a draft of a new one. `acp` is the line's last answer to `session/new` as `session/open` passes it (§9): its modes, models, and config options, with their values in a new session. Until a session starts, it's the last answer to `session/load` or `session/resume`. `commands` is the `availableCommands` of the line's last `available_commands_update` from any session. The runner keeps both in its store, across restarts, and leaves out `offered` until it has either. They're the lists the harness offered, never its settings, and a session's own come in its events once it's open.
 - **`line/changed`** carries a whole line whenever any of it changes, to every signed-in connection.
 
 ### Settings
@@ -199,6 +204,7 @@ A project is a folder on the runner's computer where sessions run (§6 of the pl
 - `projects/orderFavorites` with `projectIds` puts those favorites first, in that order, with any it leaves out after them in their order, and answers `{}`. An ID that isn't a favorite is ignored, so two devices reordering at once never fail.
 - **`projects/changed`** comes to every connection subscribed to the session list (§8) when a project is added, removed, or organized, or the favorites' order changes, with the whole list in `projects`, as `projects/list` answers it.
 - `files/browse` with `path`, or without it for the home folder, answers with `path`, `parent` (`null` at the root), and `folders`, each `{"name", "path"}`. It lists folders only, so a client can choose a project folder on another computer.
+- `files/search` with `path`, an absolute folder, and `query` answers with up to 50 `files`, each `{"path", "folder"}`, its path relative to `path` and whether it's a folder, best match first, for mentioning a project's files in a prompt. A match has the query's characters in order, ignoring case, and ranks higher the more of them start one of the path's parts, follow one another, or fall in its last part, then shorter paths first. An empty query answers with the shortest paths first. In a Git repository it searches what `git ls-files --cached --others --exclude-standard` lists, and the folders holding them, and otherwise every file and folder below `path` except hidden ones, up to 20,000 entries either way. It keeps a folder's listing for a few seconds, since a client searches again with each keystroke. A `path` that isn't an absolute folder is refused with `-32602`.
 
 ## 8. The session list
 
@@ -321,7 +327,7 @@ While it follows a `heldByTerminal` session, the runner polls the adapter every 
 
 ### What the runner advertises to the line
 
-ACP sends some updates only to a client that advertised them, so the runner's `initialize` advertises everything the apps draw: `elicitation` with `form` and `url`, `plan`, `subagents`, `session.notices`, `session.compaction`, and `session.cursors` for reading stored sessions. It also declares two of the Claude adapter's extensions in `_meta.jetbrains.air`, which other agents ignore: `sessionIndex`, for each session's state in the session list, and `sessionWriterGuard`, so the adapter refuses a session a terminal holds instead of letting two programs write it (§9, States). It never advertises `fs`, `terminal`, or `auth.terminal`, so the harness uses its own tools and the runner logs a line in through its manifest (§6). Supporting a new ACP feature of this kind means adding it here and to the runner.
+ACP sends some updates only to a client that advertised them, so the runner's `initialize` advertises everything the apps draw: `elicitation` with `form` and `url`, `plan`, `subagents`, `session.notices`, `session.compaction`, `session.cursors` for reading stored sessions, and `session.promptSuggestions`, for ACP's `prompt_suggestions_update` with the prompt the harness predicts you'll send next, which clients offer in the prompt box. It also declares two of the Claude adapter's extensions in `_meta.jetbrains.air`, which other agents ignore: `sessionIndex`, for each session's state in the session list, and `sessionWriterGuard`, so the adapter refuses a session a terminal holds instead of letting two programs write it (§9, States). It never advertises `fs`, `terminal`, or `auth.terminal`, so the harness uses its own tools and the runner logs a line in through its manifest (§6). Supporting a new ACP feature of this kind means adding it here and to the runner.
 
 ### Positions and reconnecting
 
@@ -481,6 +487,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `projects/organize` | client | | | §7 |
 | `projects/orderFavorites` | client | | | §7 |
 | `files/browse` | client | | | §7 |
+| `files/search` | client | | | §7 |
 | `sessions/list` | client | | | §8 |
 | `sessions/search` | client | | | §8 |
 | `sessionFolders/list` | client | | | §8 |
@@ -566,5 +573,4 @@ They don't check each message's fields yet. A JSON Schema for each message would
 
 ## Left to later slices
 
-- **E5** adds listing a project's files for @-mentions, since `files/browse` lists only folders.
 - **F4** adds registering a device for push notifications, and the per-device settings for them.

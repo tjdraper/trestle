@@ -244,7 +244,7 @@ func (w *watcher) printUpdate(raw json.RawMessage) {
 	case "_trestle_too_large":
 		w.line("tooLarge", fmt.Sprintf("[%s too large to show: %d bytes]", u.Kind, u.Size))
 	case "agent_thought_chunk", "available_commands_update", "current_mode_update", "config_option_update",
-		"usage_update", "session_info_update", "subagent_update":
+		"usage_update", "session_info_update", "subagent_update", "prompt_suggestions_update":
 		// The CLI prints the conversation itself. The TUI shows the rest (H1).
 	default:
 		w.line("unknown", "["+u.SessionUpdate+"]")
