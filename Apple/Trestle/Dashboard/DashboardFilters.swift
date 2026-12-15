@@ -1,8 +1,8 @@
 import SwiftUI
 import TrestleKit
 
-/// The toolbar's filters: line, status, and day or range of days. Runner, project, and folder are
-/// the sidebar's.
+/// The toolbar's filters: line, status, and day or range of days. Runner and project are the
+/// sidebar's.
 struct DashboardFilters: View {
     @Environment(RunnersStore.self) private var runners
     @Bindable var model: DashboardModel

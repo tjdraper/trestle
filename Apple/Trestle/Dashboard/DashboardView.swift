@@ -10,7 +10,6 @@ struct DashboardView: View {
     @State private var selection: Set<String> = []
     @State private var isStartingSession = false
     @State private var renaming: (item: SessionItem, title: String)?
-    @State private var newFolder: (items: [SessionItem], name: String)?
     @FocusState private var isSearchFocused: Bool
 
     init(seen: SeenSessions) {
@@ -19,13 +18,12 @@ struct DashboardView: View {
 
     var body: some View {
         NavigationSplitView {
-            DashboardSidebar(model: model, items: items)
+            DashboardSidebar(model: model)
         } detail: {
             SessionListView(
                 model: model,
                 selection: $selection,
-                onRename: { renaming = ($0, $0.summary.title ?? "") },
-                onNewFolder: { newFolder = ($0, "") }
+                onRename: { renaming = ($0, $0.summary.title ?? "") }
             )
         }
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
@@ -62,11 +60,6 @@ struct DashboardView: View {
         } message: {
             Text("The title is the harness's own, so a terminal shows it too.")
         }
-        .alert("New Folder", isPresented: isPresent($newFolder)) {
-            TextField("Name", text: Binding(get: { newFolder?.name ?? "" }, set: { newFolder?.name = $0 }))
-            Button("Create") { moveToNewFolder() }
-            Button("Cancel", role: .cancel) { newFolder = nil }
-        }
         .alert("Something Went Wrong", isPresented: isPresent($model.failure)) {
             Button("OK") { model.failure = nil }
         } message: {
@@ -83,27 +76,11 @@ struct DashboardView: View {
         model.search.run(model.query, in: runners.links) { model.searchFilter(for: $0) }
     }
 
-    /// The sessions with these IDs, from every runner's list.
-    private func items(_ ids: Set<String>) -> [SessionItem] {
-        runners.links.flatMap { link in
-            link.sessions.byID.values
-                .filter { ids.contains(SessionItem.id(runnerID: link.id, sessionId: $0.sessionId)) }
-                .map { SessionItem(link: link, summary: $0) }
-        }
-    }
-
     private func rename() {
         guard let renaming else { return }
         let title = renaming.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, title != renaming.item.summary.title else { return }
         model.perform { try await SessionOrganizer.rename(renaming.item, to: title) }
-    }
-
-    private func moveToNewFolder() {
-        guard let newFolder else { return }
-        let name = newFolder.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        model.perform { try await SessionOrganizer.move(newFolder.items, toFolderNamed: name) }
     }
 
     private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {

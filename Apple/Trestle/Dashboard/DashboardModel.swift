@@ -10,7 +10,6 @@ struct SessionItem: Identifiable {
     var id: String { Self.id(runnerID: link.id, sessionId: summary.sessionId) }
     var reference: SessionReference { SessionReference(runnerID: link.id, sessionId: summary.sessionId) }
     var project: Project? { link.sessions.project(summary.projectId) }
-    var folder: SessionFolder? { link.sessions.folder(summary.folderId) }
 
     /// A harness titles a session from its first prompt, which can run to a paragraph.
     var title: String {
@@ -26,9 +25,6 @@ enum SidebarPlace: Hashable {
     case all
     case needsYou
     case pinned
-    /// Folders are matched by name across runners, so a folder reads as one place wherever its
-    /// sessions run.
-    case folder(String)
     case runner(String)
     case project(runnerID: String, projectId: String)
 }
@@ -138,7 +134,6 @@ final class DashboardModel {
         case .all: true
         case .needsYou: needsYou(item)
         case .pinned: item.summary.pinned
-        case .folder(let name): item.folder.map { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame } ?? false
         case .runner(let runnerID): item.link.id == runnerID
         case let .project(runnerID, projectId): item.link.id == runnerID && item.summary.projectId == projectId
         }
@@ -192,9 +187,6 @@ final class DashboardModel {
         case let .project(runnerID, projectId):
             guard link.id == runnerID else { return nil }
             filter.projectId = projectId
-        case .folder(let name):
-            guard let folder = link.sessions.folder(named: name) else { return nil }
-            filter.folderId = folder.folderId
         case .all, .needsYou, .pinned:
             break
         }

@@ -9,7 +9,6 @@ struct SessionListView: View {
     @Bindable var model: DashboardModel
     @Binding var selection: Set<String>
     let onRename: (SessionItem) -> Void
-    let onNewFolder: ([SessionItem]) -> Void
 
     var body: some View {
         List(selection: $selection) {
@@ -63,7 +62,6 @@ struct SessionListView: View {
             ForEach(results) { result in
                 SessionRow(item: result.item, isUnseenFinish: model.isUnseenFinish(result.item), snippet: result.hit.snippet)
                     .tag(result.id)
-                    .draggable(result.id)
             }
         } header: {
             searchHeader(count: results.count)
@@ -85,7 +83,6 @@ struct SessionListView: View {
         ForEach(items) { item in
             SessionRow(item: item, isUnseenFinish: model.isUnseenFinish(item))
                 .tag(item.id)
-                .draggable(item.id)
         }
     }
 
@@ -106,16 +103,6 @@ struct SessionListView: View {
             if items.count == 1, let item = items.first {
                 Button("Rename…") { onRename(item) }
             }
-            Menu("Move to Folder") {
-                ForEach(folderNames, id: \.self) { name in
-                    Button(name) { model.perform { try await SessionOrganizer.move(items, toFolderNamed: name) } }
-                }
-                if !folderNames.isEmpty { Divider() }
-                Button("New Folder…") { onNewFolder(items) }
-            }
-            if items.contains(where: { $0.summary.folderId != nil }) {
-                Button("Remove from Folder") { model.perform { try await SessionOrganizer.move(items, toFolderNamed: nil) } }
-            }
             if items.contains(where: { model.isUnseenFinish($0) }) {
                 Button("Mark as Seen") {
                     for item in items { model.seen.markSeen(item.summary, on: item.link.id) }
@@ -126,15 +113,6 @@ struct SessionListView: View {
                 Button("Copy Resume Command") { Clipboard.copy(command) }
             }
         }
-    }
-
-    private var folderNames: [String] {
-        var names: [String] = []
-        for folder in runners.links.flatMap(\.sessions.folders)
-        where !names.contains(where: { $0.localizedCaseInsensitiveCompare(folder.name) == .orderedSame }) {
-            names.append(folder.name)
-        }
-        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     private func items(_ ids: Set<String>) -> [SessionItem] {
@@ -161,7 +139,6 @@ struct SessionListView: View {
         case .all: "All Sessions"
         case .needsYou: "Needs You"
         case .pinned: "Pinned"
-        case .folder(let name): name
         case .runner(let runnerID): runners.links.first { $0.id == runnerID }?.name ?? "Runner"
         case let .project(runnerID, projectId):
             runners.links.first { $0.id == runnerID }?.sessions.project(projectId)?.name ?? "Project"
@@ -193,7 +170,6 @@ struct SessionListView: View {
         switch model.place {
         case .needsYou: "Nothing Needs You"
         case .pinned: "No Pinned Sessions"
-        case .folder: "No Sessions in This Folder"
         default: "No Sessions"
         }
     }

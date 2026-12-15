@@ -6,8 +6,8 @@ References like §11 point to [00-Info.md](00-Info.md).
 
 - **Every runner's projects and sessions** in one place (§11), worked out with you, with Locus Git Gui's dashboard as a starting point.
 - **What needs you first:** permission requests, forms, finished sessions, and login problems.
-- **Organizing:** folders, pins, renaming (through the harness's title, §6), and moving sessions between folders.
-- **Narrowing:** by runner, project, folder, line, status, and day or range of days.
+- **Organizing:** pins, and renaming (through the harness's title, §6).
+- **Narrowing:** by runner, project, line, status, and day or range of days.
 - **Search** across every runner at once, merging results, and opening a session at the matching message (B5).
 - **Starting a session:** choosing a runner, a project or a new folder (browsing the runner's folders, B6), and a line.
 
@@ -15,9 +15,9 @@ References like §11 point to [00-Info.md](00-Info.md).
 
 **What E2 found:**
 
-- The dashboard is a sidebar of Needs You, Pinned, folders, and each runner with its projects, beside a list grouped by day. It's the app's main window, and E1's runners moved to Settings.
-- Folders belong to each runner, so the dashboard matches them by name: a folder shows once, and is made on a runner the first time one of its sessions moves there.
-- Which finished sessions you've seen is kept on each device, since the runner keeps only folders and pins. A session's `updatedAt` can move a fraction of a second after its turn ends, so the record allows 10 seconds.
+- The dashboard is a sidebar of Needs You, Pinned, and each runner with its projects, beside a list grouped by day. It's the app's main window, and E1's runners moved to Settings.
+- Folders for grouping sessions were built, then dropped from the app, since "folder" already means a project's directory (§16).
+- Which finished sessions you've seen is kept on each device, since the runner keeps only pins. A session's `updatedAt` can move a fraction of a second after its turn ends, so the record allows 10 seconds.
 - The apps call a line an agent, and show a choice of agent only once a runner has more than one. "Line" stays the word in the code, the protocol, and the CLI.
 - Search runs on every runner at once, and runners' ranks don't compare, so results interleave each runner's best, then each one's second best.
 - After a new signed build, the CLI's first `--runner` call waits on a keychain prompt for the runner's device key, and hangs with nobody at the screen until someone answers it.
@@ -26,4 +26,4 @@ References like §11 point to [00-Info.md](00-Info.md).
 
 - Sessions open in a plain window of their messages' text. E3 makes them tabs, and E4 draws them in the transcript.
 - A runner lists projects with no sessions, and two projects can share a folder name, such as Ivy's two `scratch` projects, which the sidebar shows alike apart from the path in their help tag.
-- Pinning, renaming, folders, dragging onto a folder, and the filters were built and tested against the fixtures, but not yet clicked through by hand.
+- Pinning, renaming, and the filters were built and tested against the fixtures, but not yet clicked through by hand.

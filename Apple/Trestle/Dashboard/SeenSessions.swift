@@ -3,8 +3,8 @@ import Observation
 import TrestleKit
 
 /// Which finished turns this device has seen, so the dashboard shows a session as finished until
-/// someone opens it here. Kept on the device, since the runner holds only folders and pins (§6 of
-/// the plan).
+/// someone opens it here. Kept on the device, since the runner holds only Trestle's own organizing,
+/// such as pins (§6 of the plan).
 @MainActor
 @Observable
 final class SeenSessions {

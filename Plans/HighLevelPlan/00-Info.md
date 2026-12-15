@@ -156,7 +156,7 @@ Phase G can start once E5 is done, in parallel with Phase F.
 
 - **The harness owns the session.** For Claude, sessions are Claude Code's own transcripts under `~/.claude/projects`. Sessions started in a terminal show in Trestle, and sessions started in Trestle continue with `claude --resume <id>` in their folder. Claude's `--resume` picker lists only sessions an interactive `claude` started, so it never shows Trestle's, and the CLI prints the command instead (B4). Trestle reads them through ACP and the adapter's extensions, and never parses a harness's files itself.
 - **Titles are the harness's,** set with ACP's `session/set_title` when the line offers it, so a title you set is Claude's own and stays with the transcript. Trestle keeps a title of its own only for a line without it.
-- **Trestle adds only its own data:** folders, pins, and which project a session belongs to.
+- **Trestle adds only its own data:** pins, and which project a session belongs to. The runner also keeps folders for grouping sessions, which the apps don't show for now (§16).
 - **Projects** are folders on a runner, added from the app, the CLI, or the first time a session starts in one. A session's project is the folder it runs in.
 - **One session open in two programs corrupts its transcript,** whichever way round:
   - **Trestle closes sessions it isn't using.** After a session has been idle for a while with no client following it, the runner closes it with `session/close`, so `claude --resume` in a terminal is safe. Opening it in Trestle again resumes it.
@@ -223,7 +223,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 
 ## §11. The apps
 
-- **A dashboard** of every runner's projects and sessions, which can be organized and searched: by runner, project, or folder, by day, by status (running, waiting on you, finished), and by text across every runner at once (B5).
+- **A dashboard** of every runner's projects and sessions, which can be organized and searched: by runner or project, by day, by status (running, waiting on you, finished), and by text across every runner at once (B5).
 - **Sessions open in tabs** to the chat view. Tabs can be dragged out to new windows, as in Locus Git Gui on the Mac.
 - **On iPad, tabs; on iPhone, a quick switcher** in the title toolbar, as the iOS version of Locus Git Gui does.
 - **The composer** is a Markdown editor with syntax highlighting. It handles slash commands, @-mentions of files, attachments, and the session's model and mode pickers.
@@ -271,6 +271,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - **Git worktrees per session,** if the harness's own support isn't enough.
 - **Finding runners on the LAN** with Bonjour, if typing or scanning their addresses gets tedious.
 - **Links between commits and sessions,** as Amp's thread ID in a commit message: a session link, and a trailer naming the session that made a commit, so a session reading `git log` can open the session behind a change.
+- **Folders for grouping sessions in the apps.** The runner keeps them (`sessionFolders/*` in the spec) and TrestleKit calls them, but E2 dropped them from the app: the word collided with a project's folder, and projects, pins, and search may cover how sessions are found. Bring them back under another name if they turn out to be missed.
 - **A skill that tells agents about Trestle,** which you install in Claude yourself, saying how to search and read past sessions with `trestle search` and `trestle show`, and how to start a session on another runner and have it report back (C2).
 
 ## §17. Open questions

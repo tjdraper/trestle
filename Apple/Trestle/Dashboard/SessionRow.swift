@@ -49,7 +49,7 @@ struct SessionRow: View {
     }
 
     private var location: String {
-        [item.link.name, item.project?.name ?? item.summary.cwd, item.folder?.name].compactMap(\.self).joined(separator: " · ")
+        "\(item.link.name) · \(item.project?.name ?? item.summary.cwd)"
     }
 
     private func highlighted(_ parts: [SearchHit.Part]) -> AttributedString {
