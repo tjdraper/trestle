@@ -466,7 +466,7 @@ pre.code {
     color: var(--text-secondary);
 }
 
-/* Plans, usage, notes, and records */
+/* Plans, notes, and records */
 
 .plan-entries {
     list-style: none;
@@ -491,27 +491,6 @@ pre.code {
 
 .plan-in_progress .plan-mark {
     color: var(--accent);
-}
-
-.usage {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--text-secondary);
-    font-size: 0.88em;
-}
-
-.usage-meter {
-    width: 80px;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--surface-strong);
-    overflow: hidden;
-}
-
-.usage-fill {
-    height: 100%;
-    background: var(--accent);
 }
 
 .note {

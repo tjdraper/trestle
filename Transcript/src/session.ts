@@ -27,7 +27,6 @@ export type Item = Base &
               rawInput: unknown;
           }
         | { kind: "plan"; entries: JsonRecord[]; markdown: string | undefined }
-        | { kind: "usage"; used: number; size: number; cost: JsonRecord | undefined }
         | { kind: "note"; text: string; tone: "info" | "warning" | "error" }
         | { kind: "compaction"; compactionId: string; status: string; summary: Part[]; error: string | undefined }
         | { kind: "subagent"; sessionId: string; title: string | undefined; state: string | undefined }
@@ -163,7 +162,7 @@ export class Session {
         this.changed.add(item);
     }
 
-    // The last item since the person's latest prompt, so a turn's plan and usage update in place.
+    // The last item since the person's latest prompt, so a turn's plan updates in place.
     private inTurn<K extends Item["kind"]>(kind: K, subagent: string | undefined): ItemOf<K> | undefined {
         for (let index = this.items.length - 1; index >= 0; index--) {
             const item = this.items[index];
@@ -209,17 +208,10 @@ export class Session {
                 }
                 return;
             }
-            case "usage_update": {
-                const fields = { used: Number(update.used) || 0, size: Number(update.size) || 0, cost: asRecord(update.cost) };
-                const usage = this.inTurn("usage", subagent);
-                if (usage && this.items[this.items.length - 1] === usage) {
-                    Object.assign(usage, fields);
-                    this.touch(usage);
-                } else {
-                    this.push({ kind: "usage", ...fields, subagent });
-                }
+            // The app shows the context window by its prompt box, so the conversation stays the
+            // conversation.
+            case "usage_update":
                 return;
-            }
             case "session_info_update": {
                 const title = asString(update.title);
                 if (title) {

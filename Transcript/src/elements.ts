@@ -37,8 +37,6 @@ function drawItem(item: Item): Node[] {
             return drawTool(item);
         case "plan":
             return drawPlan(item);
-        case "usage":
-            return drawUsage(item);
         case "note":
             return [h("div", `note note-${item.tone}`, item.text)];
         case "compaction":
@@ -360,23 +358,6 @@ function drawPlan(item: ItemOf<"plan">): Node[] {
               }),
           );
     return [header("Plan", () => text), body];
-}
-
-function drawUsage(item: ItemOf<"usage">): Node[] {
-    const parts = [`${item.used.toLocaleString()} of ${item.size.toLocaleString()} tokens`];
-    const amount = asNumber(item.cost?.amount);
-    const currency = asString(item.cost?.currency);
-    if (amount !== undefined && currency) {
-        try {
-            parts.push(amount.toLocaleString(undefined, { style: "currency", currency, maximumFractionDigits: 4 }));
-        } catch {
-            parts.push(`${amount} ${currency}`);
-        }
-    }
-    const percent = item.size > 0 ? Math.min(100, (item.used / item.size) * 100) : 0;
-    const fill = h("div", "usage-fill");
-    fill.style.width = `${percent}%`;
-    return [h("div", "usage", h("div", "usage-meter", fill), h("span", undefined, parts.join(" · ")))];
 }
 
 function drawCompaction(item: ItemOf<"compaction">): Node[] {

@@ -154,11 +154,14 @@ describe("fixtures", async () => {
 test("the showcase draws every kind of item", () => {
     const page = openTranscript();
     page.events(showcase());
-    for (const kind of ["message", "tool", "plan", "usage", "note", "subagent", "permission", "form", "unknown"]) {
+    for (const kind of ["message", "tool", "plan", "note", "subagent", "permission", "form", "unknown"]) {
         assert.ok(page.root.querySelector(`.item-${kind}`), `no ${kind} drawn`);
     }
     assert.ok(page.root.querySelector(".diff-added"), "no diff drawn");
     assert.ok(page.root.querySelector(".code-block .hl-keyword"), "no highlighted code");
+    // The showcase has usage updates, which the app shows by its prompt box instead.
+    assert.equal(page.root.querySelector(".item-usage"), null);
+    assert.ok(!page.root.textContent?.includes("usage_update"), "usage drawn as an unknown element");
 });
 
 describe("hostile content", () => {

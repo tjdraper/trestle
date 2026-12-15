@@ -206,7 +206,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 ## §10. The transcript
 
 - **A web view, on every platform:** `WKWebView` on Apple devices and Qt WebEngine on Linux. A long, streaming chat with Markdown and highlighted code is where native text views get slow. One renderer, in HTML, CSS, and JavaScript, also draws every element the same way on every platform, written once. This is a deliberate exception to "fully native", which you approved.
-- **It draws:** Markdown, code with highlighting and a copy button, a copy action on every message and element, tool calls, diffs, plans, usage, a record of each permission request and form and how it was answered, and the fallback for unknown elements (§5).
+- **It draws:** Markdown, code with highlighting and a copy button, a copy action on every message and element, tool calls, diffs, plans, a record of each permission request and form and how it was answered, and the fallback for unknown elements (§5).
 - **It can't act for you.** Agent output can carry text from anywhere, such as a web page the agent fetched, so:
   - Markdown is rendered with no raw HTML, and every element is built as text, never as markup from content.
   - The page runs under a content security policy of `default-src 'self'; img-src blob:`, with no inline script. Images, such as a screenshot a tool read, are drawn from the bytes the session already holds.
