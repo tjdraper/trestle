@@ -15,10 +15,13 @@ References like §11 point to [00-Info.md](00-Info.md).
 
 **What E2 found:**
 
-- The dashboard is a sidebar of Needs You, Pinned, and each runner with its projects, beside a list grouped by day. Renaming a session edits its title in place in the list. It's the app's main window, and E1's runners moved to Settings.
+- The dashboard is a sidebar of favorite projects, Needs You, Pinned, Archived, and each runner with its projects, beside a list grouped by day. Renaming a session edits its title in place in the list. It's the app's main window, and E1's runners moved to Settings.
 - Choosing a folder on a runner works as Locus Git Gui's Open over SSH does: a path field with `~` for the runner's home folder, the folders in the typed part listed below and filtered by what follows its last `/`, and Return choosing the path as typed.
 - Folders for grouping sessions were built, then dropped from the app, since "folder" already means a project's directory (§16).
-- Which finished sessions you've seen is kept on each device, since the runner keeps only pins. A session's `updatedAt` can move a fraction of a second after its turn ends, so the record allows 10 seconds.
+- Read state, archive, and favorite projects with their order live on the runner, so every device sees the same. The runner works out `unread` and `archived` for each session itself. A session is read while a connection that said a person is at it follows it, so an agent or another runner following it never reads it. Opening a session clears Mark as Unread, while a window following it again after a reconnect sends `after` and leaves the mark. A session's `updatedAt` can move a moment after its turn ends, so unread and archive allow 10 seconds.
+- A problem names itself in the list: Failed, Needs Login, Token Limit, or Turn Limit. A session's last failed turn comes in its summary's `error`, as `session/state` carries it.
+- Session shortcuts are off while the search field or a rename has the cursor, since ⌘⌫ there deletes text, not the session.
+- The CLI marks sessions with `trestle mark` and favorites projects with `trestle projects favorite`, and `trestle sessions` leaves archived sessions out unless given `--archived`.
 - The apps call a line an agent, and show a choice of agent only once a runner has more than one. "Line" stays the word in the code, the protocol, and the CLI.
 - Search runs on every runner at once, and runners' ranks don't compare, so results interleave each runner's best, then each one's second best.
 - After a new signed build, the CLI's first `--runner` call waits on a keychain prompt for the runner's device key, and hangs with nobody at the screen until someone answers it.
@@ -28,7 +31,8 @@ References like §11 point to [00-Info.md](00-Info.md).
 - Sessions open in a plain window of their messages' text. E3 makes them tabs, and E4 draws them in the transcript.
 - New Session is a sheet with a plain text box for the prompt. E5 replaces it with a draft tab.
 - A runner lists projects with no sessions, and two projects can share a folder name, such as Ivy's two `scratch` projects, which the sidebar shows alike apart from the path in their help tag.
-- Pinning and the filters were built and tested against the fixtures, but not yet clicked through by hand.
+- Favorites, their order, Mark as Read and Unread, Archive, Open, the Session menu, and the status filter's choices were checked by hand between the Mac app and Clu's CLI acting on Ivy. Pin, Rename, Copy Resume Command, Delete, and the problem labels weren't clicked through, since no turn failed while checking.
+- The iPad and iPhone show the same read state once F2 and F3 build their dashboards.
 
 ## Session 2
 

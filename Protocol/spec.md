@@ -190,11 +190,14 @@ The runner runs the manifest's login command, such as `claude auth login`, in a 
 
 ## 7. Projects and folders on disk
 
-A project is a folder on the runner's computer where sessions run (§6 of the plan). Each project is `{"projectId", "path", "name", "sessionCount", "updatedAt"}`, where `name` is the folder's name.
+A project is a folder on the runner's computer where sessions run (§6 of the plan). Each project is `{"projectId", "path", "name", "sessionCount", "updatedAt", "favorite"}`, where `name` is the folder's name and `favorite` is whether it's one of the runner's favorite projects.
 
-- `projects/list` answers with `projects`.
+- `projects/list` answers with `projects`: the favorites first, in their order, then the rest by path.
 - `projects/add` with `path` answers with `project`. Starting a session in a folder adds it too.
 - `projects/remove` with `projectId` forgets the project in Trestle. Its sessions stay in the harness, and the project comes back when one is listed again.
+- `projects/organize` with `projectId` and `favorite` adds the project to the favorites, at the end, or takes it out, and answers `{}`.
+- `projects/orderFavorites` with `projectIds` puts those favorites first, in that order, with any it leaves out after them in their order, and answers `{}`. An ID that isn't a favorite is ignored, so two devices reordering at once never fail.
+- **`projects/changed`** comes to every connection subscribed to the session list (§8) when a project is added, removed, or organized, or the favorites' order changes, with the whole list in `projects`, as `projects/list` answers it.
 - `files/browse` with `path`, or without it for the home folder, answers with `path`, `parent` (`null` at the root), and `folders`, each `{"name", "path"}`. It lists folders only, so a client can choose a project folder on another computer.
 
 ## 8. The session list
@@ -211,19 +214,27 @@ A session in a list is a summary:
   "updatedAt": "2026-12-11T14:58:00Z",
   "state": "idle",
   "stopReason": "end_turn",
+  "error": null,
   "folderId": "f_1",
   "pinned": false,
+  "unread": true,
+  "archived": false,
   "imported": false
 }
 ```
 
-`state` is the session's state (§9), `stopReason` is how its last turn ended, if it's ended one since it was opened, and `title` is the harness's title (§6 of the plan). `folderId` is `null` outside a folder.
+`state` is the session's state (§9), `stopReason` is how its last turn ended, if it's ended one since it was opened, `error` is `{"code", "message"}` when that turn failed instead, as `session/state` carries it, and `title` is the harness's title (§6 of the plan). `folderId` is `null` outside a folder.
 
-- **`sessions/list`** takes optional `projectId`, `lineId`, `folderId`, `state`, and a `cursor` from an earlier answer, and answers with `sessions`, newest first, and `nextCursor`, which is `null` on the last page.
+**Read state and archive are Trestle's own,** kept on the runner so every device sees the same (§6 of the plan):
+
+- **`unread`** is `true` when the session's last turn ended after a person last read it, or a person marked it unread. A turn a terminal ran counts. A session is read while a connection that said a person is at it (§3) follows it, and up to when the last such connection stops following it. Opening it from such a connection without `after` (§9) reads it and clears a mark, while reconnecting with `after` leaves the mark, so a session marked unread stays so until someone opens it again. Sessions whose last turn ended before the runner first kept read state count as read. A session's `updatedAt` can move a moment after its turn ends, so the runner allows 10 seconds.
+- **`archived`** is `true` once a person archives the session, until anything new happens in it, such as a turn, in Trestle or a terminal, which unarchives it. The same 10 seconds apply, so `updatedAt` moving a moment after archiving doesn't unarchive it.
+
+- **`sessions/list`** takes optional `projectId`, `lineId`, `folderId`, `state`, `archived`, and a `cursor` from an earlier answer, and answers with `sessions`, newest first, and `nextCursor`, which is `null` on the last page. Without `archived`, it lists archived sessions and the rest alike.
 - **With `"subscribe": true`,** the runner also sends `sessions/changed` to this connection from then on, with summaries that changed in `changed` and session IDs that went away in `removed`, for every session, whatever the filters were. The runner sends at most one a second per connection, merging what changed in between, so a streaming reply doesn't send one per chunk.
 - **`sessions/search`** finds sessions by what was said in them (below).
 - **Folders** are Trestle's own, for organizing sessions (§6 of the plan). `sessionFolders/list` answers with `folders`, each `{"folderId", "name"}`. `sessionFolders/save` with `name`, and `folderId` to rename one, answers with `folder`. `sessionFolders/delete` with `folderId` deletes the folder, and its sessions go back to no folder.
-- **`session/organize`** with `sessionId` and either or both of `folderId` (`null` for none) and `pinned` changes where the session shows.
+- **`session/organize`** with `sessionId` and any of `folderId` (`null` for none), `pinned`, `read`, and `archived` changes where the session shows. `read: true` marks it read, clearing a mark, without opening it, and `read: false` marks it unread until someone opens it again.
 
 ### Search
 
@@ -465,6 +476,8 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `projects/list` | client | | | §7 |
 | `projects/add` | client | | | §7 |
 | `projects/remove` | client | | | §7 |
+| `projects/organize` | client | | | §7 |
+| `projects/orderFavorites` | client | | | §7 |
 | `files/browse` | client | | | §7 |
 | `sessions/list` | client | | | §8 |
 | `sessions/search` | client | | | §8 |
@@ -503,6 +516,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `line/login/prompt` | runner | | | §6 |
 | `line/login/finished` | runner | | | §6 |
 | `settings/changed` | runner | | | §6 |
+| `projects/changed` | runner | | | §7 |
 | `sessions/changed` | runner | | | §8 |
 | `session/event` | runner | | | §9 |
 | `session/caughtUp` | runner | | | §9 |

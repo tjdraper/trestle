@@ -108,6 +108,22 @@ func (m *Coordinator) indexRow(ctx context.Context, l *lines.Line, harnessID str
 // entry is what a summary is made from.
 type entry struct {
 	harnessID, cwd, title, updatedAt, state, stopReason string
+	// failure is how the last turn failed, as session/state carries it.
+	failure map[string]any
+	// watched is whether a person follows the session, which keeps it read.
+	watched bool
+}
+
+// entryLocked is the session as the runner has it.
+func (s *Session) entryLocked() entry {
+	watched := false
+	for f := range s.followers {
+		watched = watched || f.Interactive()
+	}
+	return entry{
+		harnessID: s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt,
+		state: s.state, stopReason: s.stopReason, failure: s.failure, watched: watched,
+	}
 }
 
 // entryOf is the session as the runner has it, when it has it open or follows it, or as the
@@ -123,7 +139,8 @@ func (m *Coordinator) entryOf(l *lines.Line, r row) entry {
 	if s != nil {
 		s.mu.Lock()
 		if s.inLine || len(s.followers) > 0 {
-			e.state, e.stopReason = s.state, s.stopReason
+			held := s.entryLocked()
+			e.state, e.stopReason, e.failure, e.watched = held.state, held.stopReason, held.failure, held.watched
 		}
 		s.mu.Unlock()
 	}
@@ -144,6 +161,10 @@ func (m *Coordinator) summaries(ctx context.Context, l *lines.Line, entries []en
 	if err != nil {
 		m.log.Warn("couldn't read what the store keeps about sessions", "error", err)
 	}
+	readSince, err := m.store.ReadSince(ctx)
+	if err != nil {
+		m.log.Warn("couldn't read when the runner started keeping read state", "error", err)
+	}
 	caps, _, _ := l.Capabilities()
 	projects := map[string]any{}
 	out := make([]map[string]any, len(entries))
@@ -153,12 +174,15 @@ func (m *Coordinator) summaries(ctx context.Context, l *lines.Line, entries []en
 		if !caps.SetTitle && meta.Title != "" {
 			title = meta.Title
 		}
-		var folder, project, stopReason any
+		var folder, project, stopReason, failure any
 		if meta.FolderID != nil {
 			folder = "f_" + strconv.FormatInt(*meta.FolderID, 10)
 		}
 		if e.stopReason != "" {
 			stopReason = e.stopReason
+		}
+		if e.failure != nil {
+			failure = e.failure
 		}
 		if e.cwd != "" {
 			if p, ok := projects[e.cwd]; ok {
@@ -170,11 +194,45 @@ func (m *Coordinator) summaries(ctx context.Context, l *lines.Line, entries []en
 		}
 		out[i] = map[string]any{
 			"sessionId": ids[i], "lineId": l.ID(), "projectId": project, "cwd": e.cwd, "title": title,
-			"updatedAt": e.updatedAt, "state": e.state, "stopReason": stopReason,
-			"folderId": folder, "pinned": meta.Pinned, "imported": false,
+			"updatedAt": e.updatedAt, "state": e.state, "stopReason": stopReason, "error": failure,
+			"folderId": folder, "pinned": meta.Pinned, "unread": unread(e, meta, readSince),
+			"archived": archived(e, meta), "imported": false,
 		}
 	}
 	return out
+}
+
+// slack is how far a session's updatedAt can move after its turn ends, such as when the harness
+// writes its transcript, without the session counting as having something new.
+const slack = 10 * time.Second
+
+// unread is whether the session's last turn ended after a person last read it, or a person
+// marked it unread. A person following it reads it as it goes.
+func unread(e entry, meta store.SessionMeta, readSince time.Time) bool {
+	if meta.MarkedUnread {
+		return true
+	}
+	if e.watched || e.state == StateRunning || e.state == StateWaitingOnPerson || e.state == StateHeldByTerminal {
+		return false
+	}
+	updatedAt, err := time.Parse(time.RFC3339Nano, e.updatedAt)
+	if err != nil {
+		return false
+	}
+	readAt := readSince
+	if meta.ReadAt.After(readAt) {
+		readAt = meta.ReadAt
+	}
+	return updatedAt.After(readAt.Add(slack))
+}
+
+// archived is whether a person archived the session and nothing has happened in it since.
+func archived(e entry, meta store.SessionMeta) bool {
+	if meta.ArchivedAt.IsZero() {
+		return false
+	}
+	updatedAt, err := time.Parse(time.RFC3339Nano, e.updatedAt)
+	return err != nil || !updatedAt.After(meta.ArchivedAt.Add(slack))
 }
 
 // ListParams are sessions/list's parameters.
@@ -183,6 +241,7 @@ type ListParams struct {
 	LineID    string `json:"lineId"`
 	FolderID  string `json:"folderId"`
 	State     string `json:"state"`
+	Archived  *bool  `json:"archived"`
 	Cursor    string `json:"cursor"`
 	Subscribe bool   `json:"subscribe"`
 }
@@ -225,7 +284,7 @@ func (m *Coordinator) all(ctx context.Context, lineID string) []map[string]any {
 		for _, s := range started {
 			s.mu.Lock()
 			if s.inLine {
-				entries = append(entries, entry{s.harnessID, s.cwd, s.title, s.updatedAt, s.state, s.stopReason})
+				entries = append(entries, s.entryLocked())
 			}
 			s.mu.Unlock()
 		}
@@ -304,6 +363,7 @@ func (m *Coordinator) Matching(ctx context.Context, p ListParams) ([]map[string]
 	for _, summary := range m.all(ctx, p.LineID) {
 		if p.ProjectID != "" && summary["projectId"] != p.ProjectID ||
 			p.State != "" && summary["state"] != p.State ||
+			p.Archived != nil && summary["archived"] != *p.Archived ||
 			inFolder != nil && !inFolder[summary["sessionId"].(string)] {
 			continue
 		}
@@ -396,7 +456,7 @@ func (sub *subscription) flush() {
 			}
 		}
 		s.mu.Lock()
-		e := entry{s.harnessID, s.cwd, s.title, s.updatedAt, s.state, s.stopReason}
+		e := s.entryLocked()
 		deleted := s.deleted
 		s.mu.Unlock()
 		if !deleted {
@@ -412,17 +472,26 @@ func (sub *subscription) flush() {
 	}
 }
 
-// Projects answers projects/list, counting each project's sessions across every line.
+// Projects answers projects/list.
 func (m *Coordinator) Projects(ctx context.Context, answer Answer) {
+	projects, e := m.projectList(ctx)
+	if e != nil {
+		answer(nil, e)
+		return
+	}
+	answer(map[string]any{"projects": projects}, nil)
+}
+
+// projectList is every project, favorites first, counting each one's sessions across every line.
+func (m *Coordinator) projectList(ctx context.Context) ([]map[string]any, *Error) {
 	all := m.all(ctx, "")
 	projects, err := m.store.Projects(ctx)
 	if err != nil {
-		answer(nil, errInternal)
-		return
+		return nil, errInternal
 	}
 	out := []map[string]any{}
 	for _, p := range projects {
-		id := "p_" + strconv.FormatInt(p.ID, 10)
+		id := projectID(p)
 		count, latest := 0, any(nil)
 		for _, summary := range all {
 			if summary["projectId"] == id {
@@ -432,9 +501,43 @@ func (m *Coordinator) Projects(ctx context.Context, answer Answer) {
 				count++
 			}
 		}
-		out = append(out, map[string]any{"projectId": id, "path": p.Path, "name": filepath.Base(p.Path), "sessionCount": count, "updatedAt": latest})
+		out = append(out, projectJSON(p, count, latest))
 	}
-	answer(map[string]any{"projects": out}, nil)
+	return out, nil
+}
+
+func projectID(p store.Project) string {
+	return "p_" + strconv.FormatInt(p.ID, 10)
+}
+
+func projectJSON(p store.Project, count int, latest any) map[string]any {
+	return map[string]any{
+		"projectId": projectID(p), "path": p.Path, "name": filepath.Base(p.Path),
+		"sessionCount": count, "updatedAt": latest, "favorite": p.Favorite,
+	}
+}
+
+// projectsChanged sends the project list to every connection subscribed to the session list. It
+// runs after the request is answered, and a client such as the CLI closes its connection then, so
+// it uses the runner's context instead of the request's.
+func (m *Coordinator) projectsChanged() {
+	ctx := m.ctx
+	m.mu.Lock()
+	var to []Follower
+	for f := range m.subscribers {
+		to = append(to, f)
+	}
+	m.mu.Unlock()
+	if len(to) == 0 {
+		return
+	}
+	projects, e := m.projectList(ctx)
+	if e != nil {
+		return
+	}
+	for _, f := range to {
+		f.Notify("projects/changed", map[string]any{"projects": projects})
+	}
 }
 
 // AddProject answers projects/add.
@@ -453,9 +556,8 @@ func (m *Coordinator) AddProject(ctx context.Context, path string, answer Answer
 		answer(nil, errInternal)
 		return
 	}
-	answer(map[string]any{"project": map[string]any{
-		"projectId": "p_" + strconv.FormatInt(p.ID, 10), "path": p.Path, "name": filepath.Base(p.Path), "sessionCount": 0, "updatedAt": nil,
-	}}, nil)
+	answer(map[string]any{"project": projectJSON(p, 0, nil)}, nil)
+	m.projectsChanged()
 }
 
 // RemoveProject answers projects/remove.
@@ -473,7 +575,44 @@ func (m *Coordinator) RemoveProject(ctx context.Context, projectID string, answe
 		answer(nil, notFound("project"))
 	default:
 		answer(struct{}{}, nil)
+		m.projectsChanged()
 	}
+}
+
+// OrganizeProject answers projects/organize.
+func (m *Coordinator) OrganizeProject(ctx context.Context, projectID string, favorite bool, answer Answer) {
+	id, ok := storeID(projectID, "p_")
+	if !ok {
+		answer(nil, notFound("project"))
+		return
+	}
+	found, err := m.store.SetFavorite(ctx, id, favorite)
+	switch {
+	case err != nil:
+		answer(nil, errInternal)
+	case !found:
+		answer(nil, notFound("project"))
+	default:
+		answer(struct{}{}, nil)
+		m.projectsChanged()
+	}
+}
+
+// OrderFavorites answers projects/orderFavorites. IDs that aren't favorites are ignored, so two
+// devices reordering at once never fail.
+func (m *Coordinator) OrderFavorites(ctx context.Context, projectIDs []string, answer Answer) {
+	var ids []int64
+	for _, projectID := range projectIDs {
+		if id, ok := storeID(projectID, "p_"); ok {
+			ids = append(ids, id)
+		}
+	}
+	if err := m.store.OrderFavorites(ctx, ids); err != nil {
+		answer(nil, errInternal)
+		return
+	}
+	answer(struct{}{}, nil)
+	m.projectsChanged()
 }
 
 // Folders answers sessionFolders/list.
@@ -547,6 +686,8 @@ type OrganizeParams struct {
 	SessionID string          `json:"sessionId"`
 	FolderID  json.RawMessage `json:"folderId"`
 	Pinned    *bool           `json:"pinned"`
+	Read      *bool           `json:"read"`
+	Archived  *bool           `json:"archived"`
 }
 
 // Organize answers session/organize.
@@ -556,9 +697,8 @@ func (m *Coordinator) Organize(ctx context.Context, p OrganizeParams, answer Ans
 		answer(nil, e)
 		return
 	}
-	move := len(p.FolderID) > 0
-	var folder *int64
-	if move && string(p.FolderID) != "null" {
+	o := store.Organizing{MoveFolder: len(p.FolderID) > 0, Pinned: p.Pinned, Read: p.Read, Archived: p.Archived, At: time.Now()}
+	if o.MoveFolder && string(p.FolderID) != "null" {
 		var fid string
 		if json.Unmarshal(p.FolderID, &fid) != nil {
 			answer(nil, notFound("folder"))
@@ -569,13 +709,13 @@ func (m *Coordinator) Organize(ctx context.Context, p OrganizeParams, answer Ans
 			answer(nil, notFound("folder"))
 			return
 		}
-		folder = &n
+		o.FolderID = &n
 	}
-	if !move && p.Pinned == nil {
-		answer(nil, invalid("session/organize needs folderId or pinned."))
+	if !o.MoveFolder && p.Pinned == nil && p.Read == nil && p.Archived == nil {
+		answer(nil, invalid("session/organize needs folderId, pinned, read, or archived."))
 		return
 	}
-	switch err := m.store.Organize(ctx, s.id, move, folder, p.Pinned); {
+	switch err := m.store.Organize(ctx, s.id, o); {
 	case errors.Is(err, store.ErrNoFolder):
 		answer(nil, notFound("folder"))
 	case err != nil:

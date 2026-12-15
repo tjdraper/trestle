@@ -45,15 +45,22 @@ extension RunnerConnection {
     }
 
     /// Follows a session. `readOnly` follows it without opening it in its line, so a terminal can
-    /// still resume it.
-    public func openSession(_ sessionId: String, readOnly: Bool = false) async throws -> OpenedSession {
+    /// still resume it. `after` is the last position a follower has, when it follows again after
+    /// reconnecting, which sends only what it missed and leaves a mark as unread.
+    public func openSession(_ sessionId: String, readOnly: Bool = false, after: String? = nil) async throws -> OpenedSession {
         var params: [String: JSONValue] = ["sessionId": .string(sessionId)]
         if readOnly { params["readOnly"] = .bool(true) }
+        if let after { params["after"] = .string(after) }
         return try await call("session/open", params, as: OpenedSession.self)
     }
 
     public func unfollow(_ sessionId: String) async throws {
         try await call("session/unfollow", ["sessionId": sessionId])
+    }
+
+    /// Deletes the session in its harness, with its attachments. Ask a person to confirm first.
+    public func deleteSession(_ sessionId: String) async throws {
+        try await call("session/delete", ["sessionId": sessionId])
     }
 
     /// Sends a text prompt. The runner drops one sent again with the same key, such as after the

@@ -5,16 +5,20 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// SessionMeta is Trestle's own data about a session: where it shows, and its title for a line
-// that can't keep one.
+// SessionMeta is Trestle's own data about a session: where it shows, whether a person has read
+// it or archived it, and its title for a line that can't keep one.
 type SessionMeta struct {
-	FolderID *int64
-	Pinned   bool
-	Title    string
+	FolderID     *int64
+	Pinned       bool
+	Title        string
+	ReadAt       time.Time
+	MarkedUnread bool
+	ArchivedAt   time.Time
 }
 
 // Folder is one of Trestle's own folders for organizing sessions.
@@ -34,7 +38,7 @@ func (s *Store) SessionMetas(ctx context.Context, ids []string) (map[string]Sess
 		args[i] = id
 	}
 	placeholders := "?" + strings.Repeat(", ?", len(ids)-1)
-	query := "SELECT session_id, folder_id, pinned, coalesce(title, '') FROM sessions WHERE session_id IN (" + placeholders + ")" //nolint:gosec // G202: only placeholders are joined in, one per ID.
+	query := "SELECT session_id, folder_id, pinned, coalesce(title, ''), read_at, marked_unread, archived_at FROM sessions WHERE session_id IN (" + placeholders + ")" //nolint:gosec // G202: only placeholders are joined in, one per ID.
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: reading sessions: %w", err)
@@ -43,13 +47,14 @@ func (s *Store) SessionMetas(ctx context.Context, ids []string) (map[string]Sess
 	for rows.Next() {
 		var id string
 		var m SessionMeta
-		var folder sql.NullInt64
-		if err := rows.Scan(&id, &folder, &m.Pinned, &m.Title); err != nil {
+		var folder, readAt, archivedAt sql.NullInt64
+		if err := rows.Scan(&id, &folder, &m.Pinned, &m.Title, &readAt, &m.MarkedUnread, &archivedAt); err != nil {
 			return nil, fmt.Errorf("store: reading sessions: %w", err)
 		}
 		if folder.Valid {
 			m.FolderID = &folder.Int64
 		}
+		m.ReadAt, m.ArchivedAt = fromMillis(readAt), fromMillis(archivedAt)
 		metas[id] = m
 	}
 	return metas, rows.Err()
@@ -81,14 +86,25 @@ func (s *Store) OrganizedSessions(ctx context.Context, folderID *int64) ([]strin
 // ErrNoFolder is returned for a folder the store doesn't have.
 var ErrNoFolder = errors.New("store: no such folder")
 
-// Organize moves the session to folderID, or to no folder when it's nil, when moveFolder is set,
-// and pins or unpins it when pinned isn't nil.
-func (s *Store) Organize(ctx context.Context, sessionID string, moveFolder bool, folderID *int64, pinned *bool) error {
+// Organizing is what session/organize changes about a session. Each field left nil, and the folder
+// unless MoveFolder is set, stays as it is.
+type Organizing struct {
+	MoveFolder bool
+	FolderID   *int64
+	Pinned     *bool
+	// Read true reads the session at At, clearing a mark, and false marks it unread.
+	Read     *bool
+	Archived *bool
+	At       time.Time
+}
+
+// Organize changes where the session shows, and whether it's read or archived.
+func (s *Store) Organize(ctx context.Context, sessionID string, o Organizing) error {
 	if _, err := s.db.ExecContext(ctx, "INSERT INTO sessions (session_id) VALUES (?) ON CONFLICT DO NOTHING", sessionID); err != nil {
 		return fmt.Errorf("store: organizing a session: %w", err)
 	}
-	if moveFolder {
-		_, err := s.db.ExecContext(ctx, "UPDATE sessions SET folder_id = ? WHERE session_id = ?", folderID, sessionID)
+	if o.MoveFolder {
+		_, err := s.db.ExecContext(ctx, "UPDATE sessions SET folder_id = ? WHERE session_id = ?", o.FolderID, sessionID)
 		if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
 			return ErrNoFolder
 		}
@@ -96,12 +112,64 @@ func (s *Store) Organize(ctx context.Context, sessionID string, moveFolder bool,
 			return fmt.Errorf("store: organizing a session: %w", err)
 		}
 	}
-	if pinned != nil {
-		if _, err := s.db.ExecContext(ctx, "UPDATE sessions SET pinned = ? WHERE session_id = ?", *pinned, sessionID); err != nil {
-			return fmt.Errorf("store: organizing a session: %w", err)
+	var updates []string
+	var args []any
+	if o.Pinned != nil {
+		updates, args = append(updates, "pinned = ?"), append(args, *o.Pinned)
+	}
+	if o.Read != nil && *o.Read {
+		updates, args = append(updates, "read_at = ?", "marked_unread = 0"), append(args, o.At.UnixMilli())
+	}
+	if o.Read != nil && !*o.Read {
+		updates = append(updates, "marked_unread = 1")
+	}
+	if o.Archived != nil {
+		var at any
+		if *o.Archived {
+			at = o.At.UnixMilli()
 		}
+		updates, args = append(updates, "archived_at = ?"), append(args, at)
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	query := "UPDATE sessions SET " + strings.Join(updates, ", ") + " WHERE session_id = ?" //nolint:gosec // G202: only fixed column assignments are joined in.
+	if _, err := s.db.ExecContext(ctx, query, append(args, sessionID)...); err != nil {
+		return fmt.Errorf("store: organizing a session: %w", err)
 	}
 	return nil
+}
+
+// ReadSession records that a person read the session up to at, leaving a mark as unread alone.
+func (s *Store) ReadSession(ctx context.Context, sessionID string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		"INSERT INTO sessions (session_id, read_at) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET read_at = max(coalesce(read_at, 0), excluded.read_at)",
+		sessionID, at.UnixMilli())
+	if err != nil {
+		return fmt.Errorf("store: reading a session: %w", err)
+	}
+	return nil
+}
+
+// ReadSince is when the runner started keeping read state. A turn that ended before it counts as
+// read.
+func (s *Store) ReadSince(ctx context.Context) (time.Time, error) {
+	value, ok, err := s.Setting(ctx, "readSince")
+	if err != nil || !ok {
+		return time.Time{}, err
+	}
+	ms, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("store: reading readSince: %w", err)
+	}
+	return time.UnixMilli(ms), nil
+}
+
+func fromMillis(ms sql.NullInt64) time.Time {
+	if !ms.Valid {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms.Int64)
 }
 
 // SetSessionTitle keeps Trestle's own title for a session whose line can't keep one.

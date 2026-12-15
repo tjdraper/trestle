@@ -38,6 +38,7 @@ type Session struct {
 	updatedAt   string
 	state       string
 	stopReason  string
+	failure     map[string]any
 	inLine      bool
 	held        bool
 	canTakeOver bool
@@ -236,6 +237,9 @@ func (s *Session) setACPLocked(answer map[string]json.RawMessage) {
 // stopReason.
 func (s *Session) setStateLocked(state string, extra map[string]any) {
 	s.state = state
+	if failure, ok := extra["error"].(map[string]any); ok {
+		s.failure = failure
+	}
 	params := map[string]any{"sessionId": s.id, "state": state}
 	for k, v := range extra {
 		params[k] = v
@@ -255,10 +259,7 @@ func (s *Session) setStateLocked(state string, extra map[string]any) {
 
 // summaryLocked is the session as a list has it (Protocol/spec.md §8).
 func (s *Session) summaryLocked(ctx context.Context) map[string]any {
-	return s.m.summarize(ctx, s.line, entry{
-		harnessID: s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt,
-		state: s.state, stopReason: s.stopReason,
-	})
+	return s.m.summarize(ctx, s.line, s.entryLocked())
 }
 
 func (s *Session) acpLocked() map[string]json.RawMessage {
@@ -306,6 +307,12 @@ func (s *Session) unfollow(f Follower) {
 		return
 	}
 	delete(s.followers, f)
+	if f.Interactive() && !s.entryLocked().watched {
+		// The last person following it read it up to now.
+		if err := s.m.store.ReadSession(s.m.ctx, s.id, time.Now()); err != nil {
+			s.m.log.Warn("couldn't record a session as read", "error", err)
+		}
+	}
 	if len(s.followers) == 0 && !s.inLine {
 		s.dropLocked()
 	}

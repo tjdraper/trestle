@@ -35,6 +35,8 @@ public enum RunnerNotification: Sendable {
     case loginPrompt(LoginPrompt)
     case loginFinished(LoginFinished)
     case pairingCompleted(pairingId: String, device: Device)
+    /// The runner's whole project list, favorites first, after a project or the favorites changed.
+    case projectsChanged([Project])
     case sessionsChanged(changed: [SessionSummary], removed: [String])
     case sessionEvent(SessionEvent)
     case sessionCaughtUp(sessionId: String)
@@ -65,10 +67,12 @@ public enum RunnerNotification: Sendable {
 
     private static func session(method: String, params: JSONValue) -> Self? {
         struct Changed: Decodable { let changed: [SessionSummary]; let removed: [String] }
+        struct Projects: Decodable { let projects: [Project] }
         struct CaughtUp: Decodable { let sessionId: String }
         struct Reset: Decodable { let session: SessionSummary; let acp: JSONValue? }
 
         return switch method {
+        case "projects/changed": (try? params.decode(as: Projects.self)).map { .projectsChanged($0.projects) }
         case "sessions/changed": (try? params.decode(as: Changed.self)).map { .sessionsChanged(changed: $0.changed, removed: $0.removed) }
         case "session/event": (try? params.decode(as: SessionEvent.self)).map { .sessionEvent($0) }
         case "session/caughtUp": (try? params.decode(as: CaughtUp.self)).map { .sessionCaughtUp(sessionId: $0.sessionId) }

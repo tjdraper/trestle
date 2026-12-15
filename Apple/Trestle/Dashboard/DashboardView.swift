@@ -6,47 +6,51 @@ import TrestleKit
 struct DashboardView: View {
     @Environment(RunnersStore.self) private var runners
     @Environment(\.openWindow) private var openWindow
-    @State private var model: DashboardModel
-    @State private var selection: Set<String> = []
-    @State private var isStartingSession = false
+    @State private var model = DashboardModel()
     @FocusState private var isSearchFocused: Bool
-
-    init(seen: SeenSessions) {
-        _model = State(initialValue: DashboardModel(seen: seen))
-    }
 
     var body: some View {
         NavigationSplitView {
             DashboardSidebar(model: model)
         } detail: {
-            SessionListView(model: model, selection: $selection)
+            SessionListView(model: model)
         }
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
         .searchFocused($isSearchFocused)
-        .background {
-            // A toolbar search field takes no shortcut of its own.
-            Button("Find") { isSearchFocused = true }
-                .keyboardShortcut("f")
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
         .toolbar {
             ToolbarItem {
                 DashboardFilters(model: model)
             }
             ToolbarItem {
-                Button("New Session", systemImage: "square.and.pencil") { isStartingSession = true }
-                    .help("Start a session")
-                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("New Session", systemImage: "square.and.pencil") { model.isStartingSession = true }
+                    .help("Start a session (⌘N)")
             }
         }
+        .focusedSceneValue(
+            \.sessionCommands, SessionCommands(model: model, links: runners.links, ids: model.selection, openWindow: openWindow)
+        )
+        .focusedSceneValue(\.isEditingDashboardText, isSearchFocused || model.renamingSessionID != nil)
         .frame(minWidth: 760, minHeight: 480)
         .onChange(of: model.query) { search() }
         .onChange(of: model.place) { search() }
         .onChange(of: model.lineId) { search() }
         .onChange(of: model.days) { search() }
-        .sheet(isPresented: $isStartingSession) {
+        .onChange(of: model.isSearchFocused) { _, focused in
+            if focused { isSearchFocused = true }
+        }
+        .onChange(of: isSearchFocused) { _, focused in
+            model.isSearchFocused = focused
+        }
+        .sheet(isPresented: $model.isStartingSession) {
             NewSessionSheet(runnerID: model.placeRunnerID, projectPath: placeProjectPath) { openWindow(value: $0) }
+        }
+        .confirmationDialog(deleteTitle, isPresented: isPresent($model.deleting), titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                let items = model.deleting
+                model.perform { try await SessionOrganizer.delete(items) }
+            }
+        } message: {
+            Text("This deletes it in its harness too, and can't be undone.")
         }
         .alert("Something Went Wrong", isPresented: isPresent($model.failure)) {
             Button("OK") { model.failure = nil }
@@ -56,8 +60,12 @@ struct DashboardView: View {
     }
 
     private var placeProjectPath: String? {
-        guard case let .project(runnerID, projectId) = model.place else { return nil }
+        guard let (runnerID, projectId) = model.place.project else { return nil }
         return runners.links.first { $0.id == runnerID }?.sessions.project(projectId)?.path
+    }
+
+    private var deleteTitle: String {
+        model.deleting.count == 1 ? "Delete “\(model.deleting[0].title)”?" : "Delete \(model.deleting.count) Sessions?"
     }
 
     private func search() {
@@ -66,5 +74,9 @@ struct DashboardView: View {
 
     private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
         Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
+    }
+
+    private func isPresent(_ items: Binding<[SessionItem]>) -> Binding<Bool> {
+        Binding(get: { !items.wrappedValue.isEmpty }, set: { if !$0 { items.wrappedValue = [] } })
     }
 }

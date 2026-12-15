@@ -1,27 +1,51 @@
 import SwiftUI
 import TrestleKit
 
-/// What needs you, pins, and each runner with its projects.
+/// Favorite projects, what needs you, pins, the archive, and each runner with its projects.
 struct DashboardSidebar: View {
     @Environment(RunnersStore.self) private var runners
     @Bindable var model: DashboardModel
 
     var body: some View {
         List(selection: Binding<SidebarPlace?>(get: { model.place }, set: { model.place = $0 ?? .all })) {
+            if !withFavorites.isEmpty {
+                Section("Favorites") {
+                    ForEach(withFavorites) { link in
+                        if runners.links.count > 1 {
+                            Text(link.name)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        // Each runner keeps its favorites' order, so a drag moves them within one runner.
+                        ForEach(link.sessions.favorites) { project in
+                            ProjectSidebarRow(model: model, link: link, project: project)
+                                .tag(SidebarPlace.favorite(runnerID: link.id, projectId: project.projectId))
+                        }
+                        .onMove { source, destination in
+                            model.perform { try await SessionOrganizer.moveFavorites(on: link, from: source, to: destination) }
+                        }
+                    }
+                }
+            }
             Section {
                 Label("All Sessions", systemImage: "tray.full").tag(SidebarPlace.all)
                 Label("Needs You", systemImage: "bell")
                     .badge(needsYouCount)
                     .tag(SidebarPlace.needsYou)
                 Label("Pinned", systemImage: "pin").tag(SidebarPlace.pinned)
+                Label("Archived", systemImage: "archivebox").tag(SidebarPlace.archived)
             }
             Section("Runners") {
                 ForEach(runners.links) { link in
-                    RunnerSidebarItem(link: link)
+                    RunnerSidebarItem(model: model, link: link)
                 }
             }
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+    }
+
+    private var withFavorites: [RunnerLink] {
+        runners.links.filter { !$0.sessions.favorites.isEmpty }
     }
 
     private var needsYouCount: Int {
@@ -31,8 +55,9 @@ struct DashboardSidebar: View {
     }
 }
 
-/// A runner, its connection's state, and its projects, most recently used first.
+/// A runner, its connection's state, and every one of its projects, most recently used first.
 private struct RunnerSidebarItem: View {
+    let model: DashboardModel
     let link: RunnerLink
     @State private var isExpanded = true
     #if os(macOS)
@@ -42,9 +67,7 @@ private struct RunnerSidebarItem: View {
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
             ForEach(projects) { project in
-                Label(project.name, systemImage: "folder")
-                    .badge(count(in: project))
-                    .help(project.path)
+                ProjectSidebarRow(model: model, link: link, project: project)
                     .tag(SidebarPlace.project(runnerID: link.id, projectId: project.projectId))
             }
         } label: {
@@ -68,8 +91,23 @@ private struct RunnerSidebarItem: View {
     private var projects: [Project] {
         link.sessions.projects.sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
     }
+}
 
-    private func count(in project: Project) -> Int {
-        link.sessions.byID.values.count { $0.projectId == project.projectId }
+/// A project, with how many of its sessions aren't archived.
+private struct ProjectSidebarRow: View {
+    let model: DashboardModel
+    let link: RunnerLink
+    let project: Project
+
+    var body: some View {
+        Label(project.name, systemImage: "folder")
+            .badge(link.sessions.byID.values.count { $0.projectId == project.projectId && $0.archived != true })
+            .help(project.path)
+            .contextMenu {
+                let favorite = project.favorite != true
+                Button(favorite ? "Add to Favorites" : "Remove from Favorites") {
+                    model.perform { try await SessionOrganizer.favorite(project, on: link, favorite) }
+                }
+            }
     }
 }

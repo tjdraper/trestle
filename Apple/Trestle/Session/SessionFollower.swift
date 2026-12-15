@@ -23,6 +23,8 @@ final class SessionFollower {
     private(set) var state = SessionState.unknown
     private(set) var messages: [Message] = []
     private(set) var isCaughtUp = false
+    /// The position of the last event it has, to follow again from after reconnecting.
+    private(set) var lastPosition: String?
     var failure: String?
 
     init(sessionId: String) {
@@ -33,7 +35,10 @@ final class SessionFollower {
     func begin(_ opened: OpenedSession) {
         summary = opened.session
         state = opened.session.status
-        if opened.replay == "full" { messages = [] }
+        if opened.replay == "full" {
+            messages = []
+            lastPosition = nil
+        }
         isCaughtUp = false
     }
 
@@ -55,6 +60,7 @@ final class SessionFollower {
     }
 
     private func add(_ event: SessionEvent) {
+        lastPosition = event.position
         guard event.subagent == nil else { return }
         let update = event.update
         let messageId = if case .string(let id) = update["messageId"] { id } else { String?.none }

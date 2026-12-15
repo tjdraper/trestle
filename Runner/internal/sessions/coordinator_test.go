@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -364,6 +365,106 @@ func TestReconnectGetsOnlyWhatItMissed(t *testing.T) {
 	caughtUp := again.waitFor(t, "caughtUp", func(m message) bool { return m.Method == "session/caughtUp" })
 	if caughtUp.Params["position"] != positions[len(positions)-1] {
 		t.Errorf("caughtUp is at %v, want the last event %v", caughtUp.Params["position"], positions[len(positions)-1])
+	}
+}
+
+func TestAPersonFollowingReadsASessionAndAnAgentDoesNot(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "two-sessions.json")
+	ctx := context.Background()
+	anHourAgo := strconv.FormatInt(time.Now().Add(-time.Hour).UnixMilli(), 10)
+	if err := m.store.SetSettings(ctx, map[string]string{"readSince": anHourAgo}); err != nil {
+		t.Fatal(err)
+	}
+	person, agent := newFollower("person", true), newFollower("agent", false)
+	for _, f := range []*follower{person, agent} {
+		if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pa, pb := prompt("go A"), prompt("go B")
+	pa.SessionID, pb.SessionID = sessionA, sessionB
+	_, _ = call(func(a Answer) { m.Prompt(ctx, person, pa, a) })
+	_, _ = call(func(a Answer) { m.Prompt(ctx, agent, pb, a) })
+	person.waitFor(t, "the end of A's turn", isState(sessionA, StateIdle))
+	agent.waitFor(t, "the end of B's turn", isState(sessionB, StateIdle))
+	// The agent opening a session shows it as it is, since an agent never reads one.
+	asTheAgentSees := func(id string) map[string]any {
+		t.Helper()
+		r, err := call(func(a Answer) { m.Open(ctx, agent, OpenParams{SessionID: id}, a) })
+		if err != nil {
+			t.Fatalf("session/open: %v", err)
+		}
+		return r.(map[string]any)["session"].(map[string]any)
+	}
+	organize := func(p OrganizeParams) {
+		t.Helper()
+		if _, err := call(func(a Answer) { m.Organize(ctx, p, a) }); err != nil {
+			t.Fatalf("session/organize: %v", err)
+		}
+	}
+	open := func(p OpenParams) {
+		t.Helper()
+		if _, err := call(func(a Answer) { m.Open(ctx, person, p, a) }); err != nil {
+			t.Fatalf("session/open: %v", err)
+		}
+	}
+
+	// Act
+	whileThePersonFollows := asTheAgentSees(sessionA)["unread"]
+	followedOnlyByTheAgent := asTheAgentSees(sessionB)["unread"]
+	m.Unfollow(person, sessionA)
+	onceThePersonLeft := asTheAgentSees(sessionA)["unread"]
+	organize(OrganizeParams{SessionID: sessionA, Read: new(false)})
+	open(OpenParams{SessionID: sessionA, After: "s0000000000:1"})
+	markedThenReconnected := asTheAgentSees(sessionA)["unread"]
+	open(OpenParams{SessionID: sessionA})
+	markedThenOpened := asTheAgentSees(sessionA)["unread"]
+
+	organize(OrganizeParams{SessionID: sessionB, Archived: new(true)})
+	justArchived := asTheAgentSees(sessionB)["archived"]
+	if err := m.store.Organize(ctx, sessionB, store.Organizing{Archived: new(true), At: time.Now().Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	archivedBeforeItsTurn := asTheAgentSees(sessionB)["archived"]
+
+	// Assert
+	if whileThePersonFollows != false || onceThePersonLeft != false {
+		t.Errorf("unread while a person followed %v and once they left %v, want false and false", whileThePersonFollows, onceThePersonLeft)
+	}
+	if followedOnlyByTheAgent != true {
+		t.Errorf("a turn only an agent followed is unread %v, want true", followedOnlyByTheAgent)
+	}
+	if markedThenReconnected != true || markedThenOpened != false {
+		t.Errorf("marked unread, it's unread %v after a reconnect and %v after opening, want true and false", markedThenReconnected, markedThenOpened)
+	}
+	if justArchived != true || archivedBeforeItsTurn != false {
+		t.Errorf("archived %v when just archived and %v when archived before its last turn, want true and false", justArchived, archivedBeforeItsTurn)
+	}
+}
+
+func TestSubscribersHearOfAFavoriteAfterTheClientThatAddedItLeaves(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "idle.json")
+	p, err := m.store.ProjectFor(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	subscriber := newFollower("subscriber", true)
+	m.mu.Lock()
+	m.subscribers[subscriber] = &subscription{m: m, f: subscriber, changed: map[string]bool{}, removed: map[string]bool{}}
+	m.mu.Unlock()
+	// The CLI closes its connection once it has its answer, which cancels the request's context.
+	ctx, leave := context.WithCancel(context.Background())
+
+	// Act
+	m.OrganizeProject(ctx, "p_"+strconv.FormatInt(p.ID, 10), true, func(any, *Error) { leave() })
+
+	// Assert
+	changed := subscriber.waitFor(t, "projects/changed", func(msg message) bool { return msg.Method == "projects/changed" })
+	projects, _ := changed.Params["projects"].([]any)
+	if len(projects) != 1 || projects[0].(map[string]any)["favorite"] != true {
+		t.Errorf("projects/changed carried %v, want the one project as a favorite", changed.Params["projects"])
 	}
 }
 

@@ -38,7 +38,7 @@ Check off a slice here when its "done when" is true.
 ### Phase E: The Mac app
 
 - [x] [E1. The app and its runners](16-E1-TheAppAndItsRunners.md): Mixed, 1–2 sessions, installed build
-- [ ] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
+- [x] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
 - [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [ ] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
 - [ ] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
@@ -126,7 +126,7 @@ Phase G can start once E5 is done, in parallel with Phase F.
 - **Go for the runner, CLI, and TUI.** The runner has no interface, so its language matters only for the TUI, and Go has the best terminal UI tools: Bubble Tea for the interface, and Glamour to render Markdown in a terminal. Its performance is far beyond what a runner needs: the time a session takes is the harness's and the model's.
 - **The Linux binary is static,** with a pure-Go SQLite driver and no cgo. **The Mac binary uses cgo** for the Keychain and LocalAuthentication, which is fine, since it ships inside `Trestle.app`.
 - **Three clients implement the protocol:** TrestleKit in Swift, the Linux app in C++, and the CLI and TUI in Go. They stay in step through the spec and its shared fixtures, which every client's tests run against.
-- **The runner's store is SQLite,** holding Trestle's own data: projects, folders, pins, devices, the search index, and imported sessions. It never holds a copy of a harness's transcripts or anything else the harness keeps (§6).
+- **The runner's store is SQLite,** holding Trestle's own data: projects and favorites, folders, pins, read state, archive, devices, the search index, and imported sessions. It never holds a copy of a harness's transcripts or anything else the harness keeps (§6).
 - **Each app's store is a small file on each device,** never synced: the runners it knows and their addresses. Device keys live in secure storage (§8).
 - **Lint and formatting:** `gofmt` and `golangci-lint` for Go, SwiftLint for Swift, `clang-format`, `clang-tidy`, and `qmllint` for the Linux app, as in Locus Git Gui, and a linter and formatter for the transcript's code. Every build has zero warnings.
 

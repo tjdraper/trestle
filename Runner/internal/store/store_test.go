@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -103,5 +105,54 @@ func TestOpenCreatesDatabaseOnlyItsUserCanRead(t *testing.T) {
 	}
 	if mode := info.Mode().Perm(); mode != 0o600 {
 		t.Errorf("database mode %o, want 600", mode)
+	}
+}
+
+func TestFavoritesKeepTheOrderTheyAreGiven(t *testing.T) {
+	// Arrange
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "trestle.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	ids := map[string]int64{}
+	for _, path := range []string{"/a", "/b", "/c", "/d"} {
+		p, err := s.ProjectFor(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[path] = p.ID
+	}
+	for _, path := range []string{"/c", "/a", "/b"} {
+		if _, err := s.SetFavorite(ctx, ids[path], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act
+	// Another device's order names /b, /d, which isn't a favorite, and /c, and leaves /a out.
+	if err := s.OrderFavorites(ctx, []int64{ids["/b"], ids["/d"], ids["/c"]}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetFavorite(ctx, ids["/c"], false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetFavorite(ctx, ids["/c"], true); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := s.Projects(ctx)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range projects {
+		got = append(got, fmt.Sprintf("%s %t", p.Path, p.Favorite))
+	}
+	want := []string{"/b true", "/a true", "/c true", "/d false"}
+	if !slices.Equal(got, want) {
+		t.Errorf("projects %q, want %q", got, want)
 	}
 }

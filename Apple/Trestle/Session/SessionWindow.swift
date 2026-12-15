@@ -5,7 +5,6 @@ import TrestleKit
 /// transcript. A search opens it at the matching message.
 struct SessionWindow: View {
     @Environment(RunnersStore.self) private var runners
-    @Environment(SeenSessions.self) private var seen
     let reference: SessionReference
     @State private var follower: SessionFollower?
 
@@ -28,12 +27,9 @@ struct SessionWindow: View {
             guard let link else { return }
             follower = link.follow(reference.sessionId)
         }
+        // The runner counts a session as read while a window follows it.
         .onDisappear {
-            if let summary = link?.sessions.byID[reference.sessionId], let link { seen.markSeen(summary, on: link.id) }
             link?.unfollow(reference.sessionId)
-        }
-        .onChange(of: follower?.summary) { _, summary in
-            if let summary, let link { seen.markSeen(summary, on: link.id) }
         }
     }
 
@@ -78,7 +74,9 @@ private struct SessionTranscriptText: View {
         }
         .safeAreaInset(edge: .bottom) {
             HStack {
-                SessionStatusLabel(state: follower.state, isUnseenFinish: false)
+                if let summary = follower.summary {
+                    SessionStatusLabel(status: SessionStatus(summary, state: follower.state))
+                }
                 Spacer()
             }
             .padding(8)

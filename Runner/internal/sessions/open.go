@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
 // OpenParams are session/open's parameters.
@@ -105,6 +107,14 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 		answer(nil, e)
 		return
 	}
+	// A reconnect opens with after, and leaves a mark as unread for someone to open it again.
+	if f.Interactive() && p.After == "" {
+		read := true
+		if err := m.store.Organize(ctx, s.id, store.Organizing{Read: &read, At: time.Now()}); err != nil {
+			m.log.Warn("couldn't record a session as read", "error", err)
+		}
+		m.changed(s.id)
+	}
 	if fresh {
 		s.publishLocked(f, func() {
 			answer(map[string]any{"session": s.summaryLocked(ctx), "replay": "full", "acp": s.acpLocked()}, nil)
@@ -167,7 +177,7 @@ func (m *Coordinator) load(ctx context.Context, s *Session) *Error {
 	}
 	s.inLine, s.held, s.canTakeOver, s.reload = true, false, false, false
 	s.cursor = ""
-	s.state, s.stopReason = StateIdle, ""
+	s.state, s.stopReason, s.failure = StateIdle, "", nil
 	s.setACPLocked(res)
 	m.changed(s.id)
 	return nil

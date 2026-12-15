@@ -76,8 +76,8 @@ type command struct {
 func commandList() []command {
 	return []command{
 		{name: "status", usage: "[--json]", summary: "Show the runner and its lines", run: runStatus},
-		{name: "projects", usage: "[--json]", summary: "List the runner's projects", run: runProjects},
-		{name: "sessions", usage: "[--state <state>] [--line <line>] [--json]", summary: "List sessions, and how to continue each in a terminal", run: runSessions},
+		{name: "projects", usage: "[--json] [favorite | unfavorite <folder>]", summary: "List the runner's projects, or add one to its favorites or take it out", run: runProjects, choices: []string{"favorite", "unfavorite"}},
+		{name: "sessions", usage: "[--state <state>] [--line <line>] [--archived] [--json]", summary: "List sessions, or with --archived the archived ones, and how to continue each in a terminal", run: runSessions},
 		{name: "search", usage: "[--all | --project <folder>] [--folder <name>] [--line <line>] [--state <state>] [--since <day>] [--until <day>] [--json] <words>...", summary: "Find sessions by what was said in them, on this runner or, with --all, every runner", run: runSearch},
 		{name: "show", usage: "[--json] <session>", summary: "Print a session, without starting its harness", run: runShow},
 		{name: "new", usage: "[--line <line>] [--cwd <folder>] [--attach <file>]... [--follow] [--json] [<prompt>...]", summary: "Start a session, and send it a prompt", run: runNew},
@@ -85,6 +85,7 @@ func commandList() []command {
 		{name: "follow", usage: "[--live] [--json] <session>", summary: "Show a session, and follow it until its turn ends", run: runFollow},
 		{name: "answer", usage: "<session>", summary: "Answer what a session is waiting on, at a terminal", run: runAnswer},
 		{name: "mode", usage: "[--json] <session> [<mode>]", summary: "List a session's modes, or switch to one", run: runMode},
+		{name: "mark", usage: "[--json] <session> read|unread|pinned|unpinned|archived|unarchived", summary: "Mark a session read or unread, pin it, or archive it", run: runMark},
 		{name: "cancel", usage: "[--json] <session>", summary: "Cancel a session's turn", run: runCancel},
 		{name: "delete", usage: "[--yes] [--json] <session>", summary: "Delete a session in its harness", run: runDelete},
 		{name: "login", usage: "[<line>]", summary: "Log a line in to its harness", run: runLogin},

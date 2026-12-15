@@ -7,27 +7,28 @@ struct SessionListView: View {
     @Environment(RunnersStore.self) private var runners
     @Environment(\.openWindow) private var openWindow
     @Bindable var model: DashboardModel
-    @Binding var selection: Set<String>
 
     var body: some View {
-        List(selection: $selection) {
-            if isSearching {
+        List(selection: $model.selection) {
+            if model.isSearching {
                 searchResults
             } else {
                 sections
             }
         }
         .contextMenu(forSelectionType: String.self) { ids in
-            menu(for: items(ids))
+            if !ids.isEmpty {
+                SessionMenuButtons(commands: commands(ids))
+            }
         } primaryAction: { ids in
-            open(items(ids))
+            commands(ids).open()
         }
         .overlay { emptyState }
         .navigationTitle(title)
     }
 
-    private var isSearching: Bool {
-        !model.query.trimmingCharacters(in: .whitespaces).isEmpty
+    private func commands(_ ids: Set<String>) -> SessionCommands {
+        SessionCommands(model: model, links: runners.links, ids: ids, openWindow: openWindow)
     }
 
     @ViewBuilder
@@ -59,10 +60,7 @@ struct SessionListView: View {
         let results = model.search.results.filter { model.isInPlace($0.item) && model.passesFilters($0.item, interval: interval) }
         Section {
             ForEach(results) { result in
-                SessionRow(
-                    item: result.item, isUnseenFinish: model.isUnseenFinish(result.item), snippet: result.hit.snippet,
-                    onRename: renameAction(result.item)
-                )
+                SessionRow(item: result.item, snippet: result.hit.snippet, onRename: renameAction(result.item))
                     .tag(result.id)
             }
         } header: {
@@ -83,7 +81,7 @@ struct SessionListView: View {
 
     private func rows(_ items: [SessionItem]) -> some View {
         ForEach(items) { item in
-            SessionRow(item: item, isUnseenFinish: model.isUnseenFinish(item), onRename: renameAction(item))
+            SessionRow(item: item, onRename: renameAction(item))
                 .tag(item.id)
         }
     }
@@ -104,61 +102,21 @@ struct SessionListView: View {
         }
     }
 
-    @ViewBuilder
-    private func menu(for items: [SessionItem]) -> some View {
-        if !items.isEmpty {
-            Button(items.count == 1 ? "Open" : "Open \(items.count) Sessions") { open(items) }
-            Divider()
-            let pin = items.contains { !$0.summary.pinned }
-            Button(pin ? "Pin" : "Unpin") { model.perform { try await SessionOrganizer.pin(items, pin) } }
-            if items.count == 1, let item = items.first {
-                Button("Rename") { model.renamingSessionID = item.id }
-            }
-            if items.contains(where: { model.isUnseenFinish($0) }) {
-                Button("Mark as Seen") {
-                    for item in items { model.seen.markSeen(item.summary, on: item.link.id) }
-                }
-            }
-            Divider()
-            if items.count == 1, let command = items.first?.resumeCommand {
-                Button("Copy Resume Command") { Clipboard.copy(command) }
-            }
-        }
-    }
-
-    private func items(_ ids: Set<String>) -> [SessionItem] {
-        let results = isSearching ? model.search.results.map(\.item) : []
-        return ids.compactMap { id in
-            results.first { $0.id == id } ?? runners.links.lazy.compactMap { link in
-                link.sessions.byID.values.first { SessionItem.id(runnerID: link.id, sessionId: $0.sessionId) == id }
-                    .map { SessionItem(link: link, summary: $0) }
-            }.first
-        }
-    }
-
-    /// Opens each session in its own window, at the matching message when it came from a search.
-    private func open(_ items: [SessionItem]) {
-        for item in items {
-            var reference = item.reference
-            if isSearching { reference.messageId = model.search.results.first { $0.id == item.id }?.hit.messageId }
-            openWindow(value: reference)
-        }
-    }
-
     private var title: String {
         switch model.place {
         case .all: "All Sessions"
         case .needsYou: "Needs You"
         case .pinned: "Pinned"
+        case .archived: "Archived"
         case .runner(let runnerID): runners.links.first { $0.id == runnerID }?.name ?? "Runner"
-        case let .project(runnerID, projectId):
+        case let .favorite(runnerID, projectId), let .project(runnerID, projectId):
             runners.links.first { $0.id == runnerID }?.sessions.project(projectId)?.name ?? "Project"
         }
     }
 
     @ViewBuilder
     private var emptyState: some View {
-        if isSearching {
+        if model.isSearching {
             if !model.search.isSearching, model.search.results.isEmpty {
                 ContentUnavailableView.search(text: model.query)
             }
@@ -181,6 +139,7 @@ struct SessionListView: View {
         switch model.place {
         case .needsYou: "Nothing Needs You"
         case .pinned: "No Pinned Sessions"
+        case .archived: "No Archived Sessions"
         default: "No Sessions"
         }
     }

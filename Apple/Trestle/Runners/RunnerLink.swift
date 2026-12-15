@@ -166,6 +166,9 @@ final class RunnerLink: Identifiable {
     private func receiveSessionNotification(_ notification: RunnerNotification, on connection: RunnerConnection) async {
         let sessionId: String
         switch notification {
+        case .projectsChanged(let projects):
+            sessions.replaceProjects(projects)
+            return
         case let .sessionsChanged(changed, removed):
             if sessions.apply(changed: changed, removed: removed) {
                 try? await sessions.reloadProjects(from: connection)
@@ -234,7 +237,9 @@ final class RunnerLink: Identifiable {
     private func open(_ follower: SessionFollower, on connection: RunnerConnection) async {
         do {
             follower.failure = nil
-            follower.begin(try await connection.openSession(follower.sessionId, readOnly: true))
+            // Following again after reconnecting sends only what it missed, and leaves a mark as
+            // unread, which only opening the session clears.
+            follower.begin(try await connection.openSession(follower.sessionId, readOnly: true, after: follower.lastPosition))
         } catch {
             follower.failure = FailureText.describe(error)
         }

@@ -128,7 +128,7 @@ func (m *Coordinator) startTurnLocked(s *Session, prompt []json.RawMessage, inli
 	for _, block := range prompt {
 		s.emitLocked("session/event", map[string]any{"update": map[string]any{"sessionUpdate": "user_message_chunk", "content": block}})
 	}
-	s.updatedAt, s.stopReason = now(), ""
+	s.updatedAt, s.stopReason, s.failure = now(), "", nil
 	s.setStateLocked(StateRunning, nil)
 }
 
@@ -419,6 +419,10 @@ func (m *Coordinator) SetTitle(ctx context.Context, id, title string, answer Ans
 		answer(nil, e)
 		return
 	}
+	// The harness can move updatedAt when it keeps a title, which isn't something new to read.
+	s.mu.Lock()
+	wasUnread := s.summaryLocked(ctx)["unread"] == true
+	s.mu.Unlock()
 	if caps, _, _ := s.line.Capabilities(); caps.SetTitle {
 		var res struct {
 			Title string `json:"title"`
@@ -433,6 +437,11 @@ func (m *Coordinator) SetTitle(ctx context.Context, id, title string, answer Ans
 	} else if err := m.store.SetSessionTitle(ctx, s.id, title); err != nil {
 		answer(nil, errInternal)
 		return
+	}
+	if !wasUnread {
+		if err := m.store.ReadSession(ctx, s.id, time.Now()); err != nil {
+			m.log.Warn("couldn't record a session as read", "error", err)
+		}
 	}
 	s.mu.Lock()
 	s.title = title

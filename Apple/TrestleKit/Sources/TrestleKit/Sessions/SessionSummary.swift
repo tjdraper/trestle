@@ -14,8 +14,15 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable {
     public let state: String
     /// How its last turn ended, when it has ended one since the runner opened it.
     public let stopReason: String?
+    /// How its last turn failed instead, when it did.
+    public let error: ProtocolError?
     public let folderId: String?
     public let pinned: Bool
+    /// Its last turn ended after a person last read it, or a person marked it unread. Nil from a
+    /// runner older than read state.
+    public let unread: Bool?
+    /// A person archived it, and nothing has happened in it since.
+    public let archived: Bool?
     public let imported: Bool?
 
     public var id: String { sessionId }
@@ -46,6 +53,8 @@ public struct Project: Codable, Sendable, Equatable, Identifiable {
     public let name: String
     public let sessionCount: Int
     public let updatedAt: Date?
+    /// One of the runner's favorites, which `projects/list` gives first, in their order.
+    public let favorite: Bool?
 
     public var id: String { projectId }
 }
@@ -133,6 +142,16 @@ extension RunnerConnection {
         return try await call("projects/add", ["path": path], as: Answer.self).project
     }
 
+    /// Adds a project to the end of the runner's favorites, or takes it out.
+    public func organizeProject(_ projectId: String, favorite: Bool) async throws {
+        try await call("projects/organize", ["projectId": JSONValue.string(projectId), "favorite": .bool(favorite)])
+    }
+
+    /// Puts the favorites in this order. The runner ignores any that isn't a favorite.
+    public func orderFavorites(_ projectIds: [String]) async throws {
+        try await call("projects/orderFavorites", ["projectIds": projectIds])
+    }
+
     /// Every session the runner lists, reading every page. With `subscribe`, the runner sends this
     /// connection `sessions/changed` from then on, for every session.
     public func sessions(subscribe: Bool = false) async throws -> [SessionSummary] {
@@ -178,12 +197,16 @@ extension RunnerConnection {
         try await call("sessionFolders/delete", ["folderId": folderId])
     }
 
-    /// Moves a session to a folder, or out of every folder with `.some(nil)`, and pins or unpins it.
-    /// Whatever is left nil stays as it is.
-    public func organize(sessionId: String, folderId: String?? = nil, pinned: Bool? = nil) async throws {
+    /// Moves a session to a folder, or out of every folder with `.some(nil)`, pins or unpins it,
+    /// marks it read or unread, and archives or unarchives it. Whatever is left nil stays as it is.
+    public func organize(
+        sessionId: String, folderId: String?? = nil, pinned: Bool? = nil, read: Bool? = nil, archived: Bool? = nil
+    ) async throws {
         var params: [String: JSONValue] = ["sessionId": .string(sessionId)]
         if let folderId { params["folderId"] = folderId.map(JSONValue.string) ?? .null }
         if let pinned { params["pinned"] = .bool(pinned) }
+        if let read { params["read"] = .bool(read) }
+        if let archived { params["archived"] = .bool(archived) }
         try await call("session/organize", params)
     }
 

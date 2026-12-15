@@ -5,7 +5,6 @@ import TrestleKit
 /// state.
 struct SessionRow: View {
     let item: SessionItem
-    let isUnseenFinish: Bool
     var snippet: [SearchHit.Part]?
     /// Set while the title is being edited, to end editing.
     var onRename: ((String?) -> Void)?
@@ -42,7 +41,7 @@ struct SessionRow: View {
             }
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 2) {
-                SessionStatusLabel(state: item.summary.status, isUnseenFinish: isUnseenFinish)
+                SessionStatusLabel(status: item.status)
                 if let updatedAt = item.summary.updatedAt {
                     Text(Self.time(updatedAt))
                         .font(.caption)
@@ -74,32 +73,5 @@ struct SessionRow: View {
         Calendar.current.isDateInToday(date)
             ? date.formatted(date: .omitted, time: .shortened)
             : date.formatted(.dateTime.month(.abbreviated).day())
-    }
-}
-
-/// A session's state as a short label, or nothing for a closed session with nothing new.
-struct SessionStatusLabel: View {
-    let state: SessionState
-    let isUnseenFinish: Bool
-
-    var body: some View {
-        Group {
-            switch state {
-            case .waitingOnPerson:
-                Label("Needs You", systemImage: "hand.raised.fill").foregroundStyle(.orange)
-            case .running:
-                Label("Working", systemImage: "ellipsis.circle").foregroundStyle(.blue)
-            case .heldByTerminal:
-                Label("In Terminal", systemImage: "terminal").foregroundStyle(.secondary)
-            case .idle, .closed, .unknown:
-                if isUnseenFinish {
-                    Label("Finished", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                } else if state == .idle {
-                    Label("Open", systemImage: "circle").foregroundStyle(.secondary)
-                }
-            }
-        }
-        .font(.caption)
-        .labelStyle(.titleAndIcon)
     }
 }

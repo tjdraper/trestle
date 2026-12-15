@@ -100,6 +100,13 @@ var migrations = []string{
 		device_id TEXT NOT NULL,
 		paired_at INTEGER NOT NULL
 	);`,
+	// Favorites, read state, and archive. Times are Unix milliseconds. readSince is when the
+	// runner started keeping read state, so a turn that ended before it doesn't count as unread.
+	`ALTER TABLE projects ADD COLUMN favorite_order INTEGER;
+	ALTER TABLE sessions ADD COLUMN read_at INTEGER;
+	ALTER TABLE sessions ADD COLUMN marked_unread INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE sessions ADD COLUMN archived_at INTEGER;
+	INSERT INTO settings (key, value) VALUES ('readSince', CAST(strftime('%s', 'now') AS INTEGER) * 1000);`,
 }
 
 // Store is the open database.

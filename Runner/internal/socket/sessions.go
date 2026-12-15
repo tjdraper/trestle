@@ -94,6 +94,22 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 			}
 			return decode(m, func(p params) bool { return p.ProjectID != "" }, func(p params) { sm.RemoveProject(ctx, p.ProjectID, answer) })
 		}
+	case "projects/organize":
+		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			type params struct {
+				ProjectID string `json:"projectId"`
+				Favorite  *bool  `json:"favorite"`
+			}
+			return decode(m, func(p params) bool { return p.ProjectID != "" && p.Favorite != nil },
+				func(p params) { sm.OrganizeProject(ctx, p.ProjectID, *p.Favorite, answer) })
+		}
+	case "projects/orderFavorites":
+		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			type params struct {
+				ProjectIDs []string `json:"projectIds"`
+			}
+			return decode(m, func(p params) bool { return p.ProjectIDs != nil }, func(p params) { sm.OrderFavorites(ctx, p.ProjectIDs, answer) })
+		}
 	case "sessions/list":
 		return func(ctx context.Context, c *conn, m request, answer sessions.Answer) bool {
 			return decode(m, func(sessions.ListParams) bool { return true }, func(p sessions.ListParams) { sm.List(ctx, c, p, answer) })

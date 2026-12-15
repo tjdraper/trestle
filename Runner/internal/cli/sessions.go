@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"strings"
 	"time"
@@ -21,6 +22,8 @@ type summary struct {
 	Title     string `json:"title"`
 	UpdatedAt string `json:"updatedAt"`
 	State     string `json:"state"`
+	Unread    bool   `json:"unread"`
+	Archived  bool   `json:"archived"`
 }
 
 // resumeCommand is the command that continues a session in a terminal, or "" when there's none.
@@ -122,14 +125,25 @@ func runStatus(inv *invocation, args []string) error {
 }
 
 func runProjects(inv *invocation, args []string) error {
-	if _, err := inv.parse(inv.flags(true), args, 0, 0); err != nil {
+	pos, err := inv.parse(inv.flags(true), args, 0, 2)
+	if err != nil {
 		return err
+	}
+	if len(pos) > 0 && (len(pos) != 2 || pos[0] != "favorite" && pos[0] != "unfavorite") {
+		return usageError("say favorite or unfavorite, and a project")
 	}
 	c, err := inv.connect()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = c.Close() }()
+	if len(pos) == 2 {
+		id, err := inv.projectID(c, pos[1])
+		if err != nil {
+			return err
+		}
+		return c.Call(inv.ctx, "projects/organize", map[string]any{"projectId": id, "favorite": pos[0] == "favorite"}, nil)
+	}
 	var list struct {
 		Projects []json.RawMessage `json:"projects"`
 	}
@@ -146,9 +160,14 @@ func runProjects(inv *invocation, args []string) error {
 		var p struct {
 			Path         string `json:"path"`
 			SessionCount int    `json:"sessionCount"`
+			Favorite     bool   `json:"favorite"`
 		}
 		_ = json.Unmarshal(raw, &p)
-		inv.printf("%s (%d sessions)\n", p.Path, p.SessionCount)
+		favorite := ""
+		if p.Favorite {
+			favorite = ", favorite"
+		}
+		inv.printf("%s (%d sessions%s)\n", p.Path, p.SessionCount, favorite)
 	}
 	return nil
 }
@@ -184,6 +203,7 @@ func runSessions(inv *invocation, args []string) error {
 	fs := inv.flags(true)
 	state := fs.String("state", "", "")
 	line := fs.String("line", "", "")
+	archived := fs.Bool("archived", false, "")
 	if _, err := inv.parse(fs, args, 0, 0); err != nil {
 		return err
 	}
@@ -192,7 +212,7 @@ func runSessions(inv *invocation, args []string) error {
 		return err
 	}
 	defer func() { _ = c.Close() }()
-	filters := map[string]any{}
+	filters := map[string]any{"archived": *archived}
 	if *state != "" {
 		filters["state"] = *state
 	}
@@ -218,7 +238,11 @@ func runSessions(inv *invocation, args []string) error {
 		if title == "" {
 			title = "(no title)"
 		}
-		inv.printf("%s  %s  %s  %s\n", s.SessionID, s.State, localTime(s.UpdatedAt), title)
+		status := s.State
+		if s.Unread {
+			status += ", unread"
+		}
+		inv.printf("%s  %s  %s  %s\n", s.SessionID, status, localTime(s.UpdatedAt), title)
 		if cmd := resumeCommand(s); cmd != "" {
 			inv.printf("    %s\n", cmd)
 		} else if s.Cwd != "" {
@@ -378,10 +402,10 @@ func sessionCommand(inv *invocation, args []string, method string) error {
 	if err != nil {
 		return err
 	}
-	return inv.onSession(pos[0], method)
+	return inv.onSession(pos[0], method, nil)
 }
 
-func (inv *invocation) onSession(name, method string) error {
+func (inv *invocation) onSession(name, method string, params map[string]any) error {
 	c, err := inv.connect()
 	if err != nil {
 		return err
@@ -391,7 +415,30 @@ func (inv *invocation) onSession(name, method string) error {
 	if err != nil {
 		return err
 	}
-	return c.Call(inv.ctx, method, map[string]any{"sessionId": id}, nil)
+	if params == nil {
+		params = map[string]any{}
+	}
+	params["sessionId"] = id
+	return c.Call(inv.ctx, method, params, nil)
+}
+
+// marks are what trestle mark can say about a session, as session/organize takes them.
+var marks = map[string]map[string]any{
+	"read": {"read": true}, "unread": {"read": false},
+	"pinned": {"pinned": true}, "unpinned": {"pinned": false},
+	"archived": {"archived": true}, "unarchived": {"archived": false},
+}
+
+func runMark(inv *invocation, args []string) error {
+	pos, err := inv.parse(inv.flags(true), args, 2, 2)
+	if err != nil {
+		return err
+	}
+	params, ok := marks[pos[1]]
+	if !ok {
+		return usageError("a session can be marked read, unread, pinned, unpinned, archived, or unarchived")
+	}
+	return inv.onSession(pos[0], "session/organize", maps.Clone(params))
 }
 
 func runCancel(inv *invocation, args []string) error {
@@ -414,5 +461,5 @@ func runDelete(inv *invocation, args []string) error {
 			return err
 		}
 	}
-	return inv.onSession(pos[0], "session/delete")
+	return inv.onSession(pos[0], "session/delete", nil)
 }

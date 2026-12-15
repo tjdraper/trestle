@@ -3,11 +3,11 @@ import SwiftUI
 @main
 struct TrestleApp: App {
     @State private var runners = RunnersStore()
-    @State private var seen = SeenSessions()
 
     var body: some Scene {
         #if os(macOS)
         Window("Trestle", id: "dashboard") { dashboard }
+            .commands { DashboardMenus() }
         #else
         WindowGroup { dashboard }
         #endif
@@ -16,7 +16,6 @@ struct TrestleApp: App {
             if let reference = reference.wrappedValue {
                 SessionWindow(reference: reference)
                     .environment(runners)
-                    .environment(seen)
                     .task { runners.start() }
             }
         }
@@ -32,7 +31,7 @@ struct TrestleApp: App {
     }
 
     private var dashboard: some View {
-        DashboardView(seen: seen)
+        DashboardView()
             .environment(runners)
             .task { runners.start() }
     }

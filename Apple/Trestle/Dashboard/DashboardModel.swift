@@ -10,6 +10,8 @@ struct SessionItem: Identifiable {
     var id: String { Self.id(runnerID: link.id, sessionId: summary.sessionId) }
     var reference: SessionReference { SessionReference(runnerID: link.id, sessionId: summary.sessionId) }
     var project: Project? { link.sessions.project(summary.projectId) }
+    var status: SessionStatus { SessionStatus(summary) }
+    var isArchived: Bool { summary.archived == true }
 
     /// A harness titles a session from its first prompt, which can run to a paragraph.
     var title: String {
@@ -25,24 +27,44 @@ enum SidebarPlace: Hashable {
     case all
     case needsYou
     case pinned
+    case archived
+    /// A project in the Favorites section, which shows the same sessions as the project under its
+    /// runner, without both rows showing as selected.
+    case favorite(runnerID: String, projectId: String)
     case runner(String)
     case project(runnerID: String, projectId: String)
+
+    /// The project it points at, from Favorites or a runner's list.
+    var project: (runnerID: String, projectId: String)? {
+        switch self {
+        case let .favorite(runnerID, projectId), let .project(runnerID, projectId): (runnerID, projectId)
+        default: nil
+        }
+    }
 }
 
 enum StatusFilter: String, CaseIterable, Identifiable {
-    case any, waiting, working, finished, inTerminal, open, closed
+    case any, needsYou, working, unread, inTerminal, problem
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .any: "Any Status"
-        case .waiting: "Waiting on You"
+        case .needsYou: "Needs You"
         case .working: "Working"
-        case .finished: "Finished"
-        case .inTerminal: "In a Terminal"
-        case .open: "Open"
-        case .closed: "Closed"
+        case .unread: "Unread"
+        case .inTerminal: "In Terminal"
+        case .problem: "Problem"
+        }
+    }
+
+    func matches(_ status: SessionStatus) -> Bool {
+        switch (self, status) {
+        case (.any, _), (.needsYou, .needsYou), (.working, .working), (.unread, .unread), (.inTerminal, .inTerminal), (.problem, .problem):
+            true
+        default:
+            false
         }
     }
 }
@@ -92,16 +114,18 @@ final class DashboardModel {
     var status = StatusFilter.any
     var days = DayRange.any
     var query = ""
-    let seen: SeenSessions
     let search = DashboardSearch()
+    /// The selected sessions in the list, by `SessionItem.id`.
+    var selection: Set<String> = []
     /// The last thing that failed, for an alert.
     var failure: String?
     /// The session whose title is being edited in the list.
     var renamingSessionID: String?
-
-    init(seen: SeenSessions) {
-        self.seen = seen
-    }
+    /// The sessions waiting on a person to confirm deleting them.
+    var deleting: [SessionItem] = []
+    var isStartingSession = false
+    /// Set to put the cursor in the search field.
+    var isSearchFocused = false
 
     /// Runs a change on a runner, showing why if it fails.
     func perform(_ work: @escaping () async throws -> Void) {
@@ -122,22 +146,26 @@ final class DashboardModel {
         days = .any
     }
 
-    /// Every session the sidebar and filters let through, newest first.
+    /// Every session the sidebar and filters let through, newest first. Archived sessions show only
+    /// in Archived, and in search.
     func items(in links: [RunnerLink]) -> [SessionItem] {
         let interval = days.interval()
         return links
             .flatMap { link in link.sessions.byID.values.map { SessionItem(link: link, summary: $0) } }
-            .filter { isInPlace($0) && passesFilters($0, interval: interval) }
+            .filter { $0.isArchived == (place == .archived) && isInPlace($0) && passesFilters($0, interval: interval) }
             .sorted { ($0.summary.updatedAt ?? .distantPast) > ($1.summary.updatedAt ?? .distantPast) }
     }
 
     func isInPlace(_ item: SessionItem) -> Bool {
-        switch place {
-        case .all: true
+        if let (runnerID, projectId) = place.project {
+            return item.link.id == runnerID && item.summary.projectId == projectId
+        }
+        return switch place {
         case .needsYou: needsYou(item)
         case .pinned: item.summary.pinned
+        case .archived: item.isArchived
         case .runner(let runnerID): item.link.id == runnerID
-        case let .project(runnerID, projectId): item.link.id == runnerID && item.summary.projectId == projectId
+        case .all, .favorite, .project: true
         }
     }
 
@@ -146,34 +174,41 @@ final class DashboardModel {
         if let interval {
             guard let updatedAt = item.summary.updatedAt, updatedAt >= interval.since, updatedAt < interval.until else { return false }
         }
-        return switch status {
-        case .any: true
-        case .waiting: item.summary.status == .waitingOnPerson
-        case .working: item.summary.status == .running
-        case .finished: isUnseenFinish(item)
-        case .inTerminal: item.summary.status == .heldByTerminal
-        case .open: item.summary.status == .idle
-        case .closed: item.summary.status == .closed
+        return status.matches(item.status)
+    }
+
+    /// The sessions with these IDs, from the search's results while searching, since a result can
+    /// be one the list doesn't show.
+    func items(withIDs ids: Set<String>, in links: [RunnerLink]) -> [SessionItem] {
+        let results = isSearching ? search.results.map(\.item) : []
+        return ids.compactMap { id in
+            results.first { $0.id == id } ?? links.lazy.compactMap { link in
+                link.sessions.byID.values.first { SessionItem.id(runnerID: link.id, sessionId: $0.sessionId) == id }
+                    .map { SessionItem(link: link, summary: $0) }
+            }.first
         }
     }
 
-    /// Waiting on a permission request or a form, or finished since this device last looked.
-    func needsYou(_ item: SessionItem) -> Bool {
-        item.summary.status == .waitingOnPerson || isUnseenFinish(item)
+    var isSearching: Bool {
+        !query.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    func isUnseenFinish(_ item: SessionItem) -> Bool {
-        seen.isUnseenFinish(
-            item.summary, on: item.link.id, stopped: item.link.sessions.stoppedWhileWatched.contains(item.summary.sessionId)
-        )
+    /// The session's window, at the message a search matched in it.
+    func reference(for item: SessionItem) -> SessionReference {
+        var reference = item.reference
+        if isSearching { reference.messageId = search.results.first { $0.id == item.id }?.hit.messageId }
+        return reference
+    }
+
+    /// A request, a form, a problem, or unread messages, in a session that isn't archived.
+    func needsYou(_ item: SessionItem) -> Bool {
+        !item.isArchived && item.status.needsYou
     }
 
     /// The runner a new session starts on, and its project, from where the sidebar points.
     var placeRunnerID: String? {
-        switch place {
-        case .runner(let runnerID), .project(let runnerID, _): runnerID
-        default: nil
-        }
+        if case .runner(let runnerID) = place { return runnerID }
+        return place.project?.runnerID
     }
 
     /// The filters search sends to one runner, or nil when nothing on it can match.
@@ -183,14 +218,10 @@ final class DashboardModel {
             filter.since = interval.since
             filter.until = interval.until
         }
-        switch place {
-        case .runner(let runnerID):
-            guard link.id == runnerID else { return nil }
-        case let .project(runnerID, projectId):
+        if case .runner(let runnerID) = place, link.id != runnerID { return nil }
+        if let (runnerID, projectId) = place.project {
             guard link.id == runnerID else { return nil }
             filter.projectId = projectId
-        case .all, .needsYou, .pinned:
-            break
         }
         return filter
     }

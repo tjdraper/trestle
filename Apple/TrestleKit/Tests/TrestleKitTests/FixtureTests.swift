@@ -10,7 +10,7 @@ struct FixtureTests {
         // Arrange
         let decodedMethods = [
             "connection/closing", "line/changed", "settings/changed", "line/login/prompt", "line/login/finished", "pairing/completed",
-            "sessions/changed", "session/event", "session/caughtUp", "session/state", "session/reset",
+            "projects/changed", "sessions/changed", "session/event", "session/caughtUp", "session/state", "session/reset",
         ]
         var checked = 0
 
@@ -105,6 +105,45 @@ struct FixtureTests {
         #expect(changedSessions.first?.pinned == true)
         #expect(opened.session.status == .idle)
         #expect(events.map(\.kind) == ["user_message_chunk", "agent_message_chunk"])
+    }
+
+    @Test func favoritesReadStateAndArchiveComeBackFromTheRunner() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("16-favorites-read-state-and-archive.json"), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        let sessions = try await connection.sessions(subscribe: true)
+        var notifications = connection.notifications.makeAsyncIterator()
+
+        // Act
+        try await connection.organizeProject("p_3", favorite: true)
+        _ = await notifications.next()
+        try await connection.organizeProject("p_4", favorite: true)
+        _ = await notifications.next()
+        let reordered = await notifications.next()
+        try await connection.organize(sessionId: sessions[0].sessionId, read: true)
+        let read = await notifications.next()
+        let markedElsewhere = await notifications.next()
+        try await connection.organize(sessionId: sessions[1].sessionId, archived: true)
+        let archived = await notifications.next()
+        _ = await notifications.next()
+        let unarchivedByATerminal = await notifications.next()
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(sessions.map(\.unread) == [true, false])
+        #expect(transport.sent[4]["params"] == .object(["sessionId": .string(sessions[0].sessionId), "read": .bool(true)]))
+        guard case .projectsChanged(let projects) = reordered else {
+            Issue.record("expected projects/changed, got \(String(describing: reordered))")
+            return
+        }
+        #expect(projects.map(\.projectId) == ["p_4", "p_3"])
+        #expect(projects.map(\.favorite) == [true, true])
+        let summaries = [read, markedElsewhere, archived, unarchivedByATerminal].map { notification -> SessionSummary? in
+            guard case .sessionsChanged(let changed, _) = notification else { return nil }
+            return changed.first
+        }
+        #expect(summaries.map { $0?.unread } == [false, true, false, false])
+        #expect(summaries.map { $0?.archived } == [false, false, true, false])
     }
 
     @Test func takingASessionOutOfItsFolderSendsANullFolder() async throws {
