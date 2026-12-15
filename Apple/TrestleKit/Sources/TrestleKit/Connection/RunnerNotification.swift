@@ -78,7 +78,7 @@ public enum RunnerNotification: Sendable {
         return switch method {
         case "projects/changed": (try? params.decode(as: Projects.self)).map { .projectsChanged($0.projects) }
         case "sessions/changed": (try? params.decode(as: Changed.self)).map { .sessionsChanged(changed: $0.changed, removed: $0.removed) }
-        case "session/event": (try? params.decode(as: SessionEvent.self)).map { .sessionEvent($0) }
+        case "session/event": SessionEvent(params).map { .sessionEvent($0) }
         case "session/caughtUp": (try? params.decode(as: CaughtUp.self)).map { .sessionCaughtUp(sessionId: $0.sessionId) }
         case "session/state": (try? params.decode(as: SessionStateChange.self)).map { .sessionState($0) }
         case "session/reset":

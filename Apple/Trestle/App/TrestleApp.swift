@@ -52,6 +52,9 @@ struct TrestleApp: App {
         DashboardView()
             .environment(runners)
             .environment(tabs)
-            .task { runners.start() }
+            .task {
+                runners.start()
+                PreloadedTranscriptPage.preload()
+            }
     }
 }

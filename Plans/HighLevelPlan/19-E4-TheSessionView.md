@@ -54,7 +54,15 @@ The protocol already carries everything E4 needs: permission requests and forms 
 - Opening: from the tab appearing to the first paint at the end, with signposts in the app and the page.
 - Scrolling and streaming: Safari's Web Inspector timeline on the Debug build, at 120 Hz.
 
-If opening misses 300 ms, the likely cost is the replay crossing the socket and the bridge, and the fix is to draw the end of the session first, before the rest has arrived.
+**Measured on Ivy** with a 5,000-message copy of a scratch session (3,751 events, 4 MB), in `/private/tmp/trestle-perf`: opening takes 230 to 250 ms, in the Debug build and an optimized one. Before the work below it took about 500 ms.
+
+- Each message is parsed once, with `JSONSerialization`, and an event passes to the page as the runner sent it. Decoding it as types and encoding it again took about 300 ms of the replay.
+- Messages that arrive together reach the main thread as one batch.
+- A transcript page waits, loaded, for the next tab, and the content rules compile once per launch.
+- The tab draws the session's last turn once the replay has arrived, and swaps in the whole session behind it in the same frame (`clear` with `deferred`, and `events` with `hold`). A search result still draws the whole session at once, to open at its message.
+- What's left is about 165 ms before the first event arrives, while the window is built, and 60 ms of reading the replay.
+
+Scrolling and streaming at 120 Hz weren't measured, since Ivy's display runs at 60 Hz. They're left to check on a 120 Hz Mac in everyday use, and E4 is done without them.
 
 **The order of the work:**
 

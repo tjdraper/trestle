@@ -20,11 +20,12 @@ The app calls `window.trestle.receive(message)` with one object at a time, throu
 
 | `type` | Fields | What it does |
 | --- | --- | --- |
-| `events` | `messages: [{method, params}]` | Draws the protocol's session notifications as the runner sent them: `session/event`, `session/reset`, `permission/requested`, `permission/resolved`, `form/requested`, and `form/resolved`. Others are ignored. |
-| `clear` | | Throws away the session, for another session or a full replay after reconnecting. |
+| `events` | `messages: [{method, params}]`, `hold` | Draws the protocol's session notifications as the runner sent them: `session/event`, `session/reset`, `permission/requested`, `permission/resolved`, `form/requested`, and `form/resolved`. Others are ignored. With `hold: true`, applies them without drawing yet. |
+| `clear` | `deferred` | Throws away the session, for another session or a full replay after reconnecting. With `deferred: true`, what's on screen stays until the next `events` without `hold` replaces it in the same frame, so a session drawn end first can be swapped for the whole of it. |
 | `appearance` | `colorScheme`, `properties` | `light` or `dark`, and CSS custom properties for the platform's fonts and colors, such as `--font-body`, `--font-size`, `--text`, `--background`, `--accent`, and `--content-width`, how wide the conversation runs, or `none` for the whole window. `src/transcript.css` lists them all. Only names starting with `--` are applied. |
 | `scrollTo` | `messageId` | Shows the message with that ACP `messageId`, as a search result opens it (`Protocol/spec.md` §8). |
 | `scroll` | `to` | `end`, `top`, `pageUp`, or `pageDown`, for the app's keyboard commands. |
+| `caughtUp` | | The whole replay has arrived. Answered with `painted` once it's drawn, for timing how long a session takes to open. |
 | `trustedImageHosts` | `hosts` | The hosts the person trusts on this device, whose Markdown images load without asking. |
 | `imageLoaded` | `requestId`, `data`, `mimeType` | The bytes of an image the transcript asked for, in base64. PNG, JPEG, GIF, and WebP are drawn. |
 | `imageFailed` | `requestId`, `message` | The image couldn't be fetched, with a message to show. |
@@ -41,6 +42,7 @@ The transcript posts objects to WebKit's `trestle` message handler, or as JSON s
 | `loadImage` | `requestId`, `url` | Fetches the image over HTTPS only, following no redirect to another host, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image", or the host is trusted. |
 | `trustImageHost` | `host` | Adds the host to the device's trusted image hosts, listed in settings to remove. |
 | `scrolled` | `atEnd` | Whether the end of the session is in view, such as to show a button that jumps to it. |
+| `painted` | | The page has drawn everything that arrived before `caughtUp`. The app ends its measure of opening the session. |
 
 ## Working on it
 

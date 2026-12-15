@@ -9,10 +9,13 @@ import { Session } from "./session.ts";
 //
 // - `{type: "events", messages: [{method, params}]}`: the protocol's session notifications, as the
 //   runner sent them (`session/event`, `session/reset`, `permission/requested`, and so on).
-// - `{type: "clear"}`: a new session, or a full replay after reconnecting.
+// - `{type: "clear"}`: a new session, or a full replay after reconnecting. With `deferred: true`,
+//   the list keeps showing what it had until the next `events` without `hold: true`, which
+//   replaces it. `hold: true` applies events without drawing them yet.
 // - `{type: "appearance", colorScheme, properties}`: `light` or `dark`, and CSS custom properties
 //   for the platform's fonts and colors, such as `--text` or `--font-body`.
 // - `{type: "scrollTo", messageId}`, `{type: "scroll", to: "end" | "top" | "pageUp" | "pageDown"}`.
+// - `{type: "caughtUp"}`: the whole replay has arrived; answered with `painted` once it's drawn.
 // - `{type: "trustedImageHosts", hosts}`, `{type: "imageLoaded", requestId, data, mimeType}`, and
 //   `{type: "imageFailed", requestId, message}`, for Markdown images a person chose to load.
 
@@ -29,7 +32,15 @@ function apply(method: string, params: unknown): void {
     session.apply(method, params);
 }
 
+// Set by a `clear` that waits for the events replacing the session, so the list keeps showing
+// what it had until they're all applied, with no frame drawn in between.
+let clearListAtCommit = false;
+
 function commit(): void {
+    if (clearListAtCommit) {
+        clearListAtCommit = false;
+        list?.clear();
+    }
     list?.setItems(session.items, session.changed, session.added);
     session.changed.clear();
     session.added = false;
@@ -58,11 +69,17 @@ function receive(raw: unknown): void {
                 const record = asRecord(event);
                 apply(asString(record?.method) ?? "", record?.params);
             }
-            commit();
+            if (message?.hold !== true) {
+                commit();
+            }
             break;
         case "clear":
             session.reset();
             releaseImages();
+            if (message?.deferred === true) {
+                clearListAtCommit = true;
+                break;
+            }
             list?.clear();
             commit();
             break;
@@ -94,6 +111,10 @@ function receive(raw: unknown): void {
                     list?.scrollBy(1);
                     break;
             }
+            break;
+        case "caughtUp":
+            // After the frame that draws what has arrived, once it's on screen.
+            requestAnimationFrame(() => setTimeout(() => post({ type: "painted" })));
             break;
         case "trustedImageHosts":
             setTrustedImageHosts(asArray(message?.hosts).filter((host): host is string => typeof host === "string"));

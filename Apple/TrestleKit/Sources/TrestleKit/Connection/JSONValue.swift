@@ -27,6 +27,24 @@ public enum JSONValue: Codable, Sendable, Hashable {
         }
     }
 
+    /// Parses JSON with `JSONSerialization`, several times faster than `JSONDecoder`, which tries
+    /// each kind of value in turn and throws for every one that doesn't fit. A long session's replay
+    /// is thousands of messages, so this decides how quickly it opens (§10 of the plan).
+    public init(parsing data: Data) throws {
+        self.init(serialized: try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed))
+    }
+
+    private init(serialized value: Any) {
+        switch value {
+        case let number as NSNumber:
+            self = CFGetTypeID(number) == CFBooleanGetTypeID() ? .bool(number.boolValue) : .number(number.doubleValue)
+        case let string as String: self = .string(string)
+        case let array as [Any]: self = .array(array.map(Self.init(serialized:)))
+        case let object as [String: Any]: self = .object(object.mapValues(Self.init(serialized:)))
+        default: self = .null
+        }
+    }
+
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {

@@ -80,9 +80,10 @@ final class SessionFollower {
         switch notification {
         case .sessionEvent(let event):
             lastPosition = event.position
-            draw("session/event", event)
+            draw("session/event", params: event.params)
         case .sessionCaughtUp:
             isCaughtUp = true
+            onTranscriptChange?()
         case .sessionState(let change):
             state = change.status
             canTakeOver = change.canTakeOver == true
@@ -163,6 +164,10 @@ final class SessionFollower {
 
     private func draw(_ method: String, _ params: some Encodable) {
         guard let params = try? JSONValue(encoding: params) else { return }
+        draw(method, params: params)
+    }
+
+    private func draw(_ method: String, params: JSONValue) {
         transcript.append(.object(["method": .string(method), "params": params]))
         onTranscriptChange?()
     }

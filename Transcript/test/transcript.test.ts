@@ -336,6 +336,27 @@ test("a streaming reply keeps the blocks it already drew", () => {
     assert.equal(paragraphs[1]?.textContent, "Second paragraph.");
 });
 
+test("a session drawn end first is swapped for the whole of it with nothing in between", () => {
+    // Arrange
+    const page = openTranscript();
+    page.events([agentText("m2", "The end.")]);
+
+    // Act
+    page.receive({ type: "clear", deferred: true });
+    const afterClear = page.text();
+    page.receive({ type: "events", messages: [agentText("m1", "The start.")], hold: true });
+    const whileHeld = page.text();
+    page.receive({ type: "events", messages: [agentText("m2", "The end.")] });
+
+    // Assert
+    assert.match(afterClear, /The end\./);
+    assert.doesNotMatch(afterClear, /The start\./);
+    assert.match(whileHeld, /The end\./);
+    assert.doesNotMatch(whileHeld, /The start\./);
+    assert.match(page.text(), /The start\..*The end\./);
+    assert.equal(page.root.querySelectorAll(".item-message").length, 2);
+});
+
 test("copying a message sends its text to the app", () => {
     const page = openTranscript();
     page.events([agentText("m", "I added `--version`, "), agentText("m", "and the tests pass.")]);

@@ -29,8 +29,10 @@ public actor RunnerConnection {
     /// The protocol version this client speaks.
     public static let protocolVersion = 1
 
-    public nonisolated let notifications: AsyncStream<RunnerNotification>
-    private let notify: AsyncStream<RunnerNotification>.Continuation
+    /// The notifications that arrived together, together, so a long replay reaches the main
+    /// thread in a few hops rather than one per message.
+    public nonisolated let notificationBatches: AsyncStream<[RunnerNotification]>
+    private let notify: AsyncStream<[RunnerNotification]>.Continuation
     private let transport: any MessageTransport
     /// Requests waiting to be written, in the order they were made.
     private let outbox: AsyncStream<(id: Int, body: Data)>.Continuation
@@ -46,12 +48,27 @@ public actor RunnerConnection {
 
     private var nextID = 0
     private var pending: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
+    /// Notifications read from the current batch, not yet passed on.
+    private var arrived: [RunnerNotification] = []
     private var keepAlive: Task<Void, Never>?
 
     private init(transport: any MessageTransport) {
         self.transport = transport
-        (notifications, notify) = AsyncStream.makeStream()
+        (notificationBatches, notify) = AsyncStream.makeStream()
         (outgoing, outbox) = AsyncStream.makeStream()
+    }
+
+    /// The same notifications one at a time. Read either this or `notificationBatches`, not both.
+    public nonisolated var notifications: AsyncStream<RunnerNotification> {
+        AsyncStream { continuation in
+            let task = Task { [notificationBatches] in
+                for await batch in notificationBatches {
+                    for notification in batch { continuation.yield(notification) }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     /// Says hello over `transport`, closing it if the runner refuses.
@@ -79,8 +96,8 @@ public actor RunnerConnection {
         }
         Task { [transport] in
             do {
-                for try await body in transport.messages {
-                    self.receive(body)
+                for try await bodies in transport.messages {
+                    self.receive(bodies)
                 }
             } catch {
                 // A malformed stream ends the connection the same as a closed one.
@@ -156,22 +173,53 @@ public actor RunnerConnection {
         notify.finish()
     }
 
+    /// Messages from the runner: answers to requests, and notifications, which go on together.
+    /// Anything that isn't one means the other side isn't speaking the protocol.
+    private func receive(_ bodies: [Data]) {
+        for body in bodies where !isClosed {
+            receive(body)
+        }
+        flushNotifications()
+    }
+
     private func receive(_ body: Data) {
-        guard let message = try? ProtocolCoding.decoder.decode(IncomingMessage.self, from: body) else {
+        guard let message = try? JSONValue(parsing: body), case .object = message else {
+            flushNotifications()
             close()
             return
         }
-        if let method = message.method {
-            let notification = RunnerNotification(method: method, params: message.params ?? .object([:]))
+        switch message["method"] ?? .null {
+        case .string(let method):
+            let notification = RunnerNotification(method: method, params: message["params"].present ?? .object([:]))
             if case .closing(let reason) = notification { closingReason = reason }
-            notify.yield(notification)
-        } else if case .number(let number) = message.id, let answered = pending.removeValue(forKey: Int(number)) {
-            if let error = message.error {
+            arrived.append(notification)
+        case .null:
+            // What arrived before an answer reaches the app before the caller does, as it was sent.
+            flushNotifications()
+            var error: ProtocolError?
+            if let value = message["error"].present {
+                guard let decoded = try? value.decode(as: ProtocolError.self) else {
+                    close()
+                    return
+                }
+                error = decoded
+            }
+            guard case .number(let number) = message["id"], let answered = pending.removeValue(forKey: Int(number)) else { return }
+            if let error {
                 answered.resume(throwing: error)
             } else {
-                answered.resume(returning: message.result ?? .null)
+                answered.resume(returning: message["result"] ?? .null)
             }
+        default:
+            flushNotifications()
+            close()
         }
+    }
+
+    private func flushNotifications() {
+        guard !arrived.isEmpty else { return }
+        notify.yield(arrived)
+        arrived = []
     }
 
     func signedIn(as runner: RunnerIdentity) {
@@ -203,11 +251,7 @@ private struct Request<Params: Encodable>: Encodable {
     let params: Params
 }
 
-/// A message from the runner: an answer to a request, or a notification.
-private struct IncomingMessage: Decodable {
-    let id: JSONValue?
-    let method: String?
-    let params: JSONValue?
-    let result: JSONValue?
-    let error: ProtocolError?
+private extension JSONValue? {
+    /// The value, or nil for a missing one or JSON's `null`, as an optional field decodes.
+    var present: JSONValue? { self == .null ? nil : self }
 }

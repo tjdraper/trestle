@@ -38,8 +38,8 @@ final class FixtureTransport: MessageTransport {
         case runner(JSONValue)
     }
 
-    let messages: AsyncThrowingStream<Data, any Error>
-    private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+    let messages: AsyncThrowingStream<[Data], any Error>
+    private let continuation: AsyncThrowingStream<[Data], any Error>.Continuation
     private struct Progress {
         var steps: [Step]
         var sent: [JSONValue] = []
@@ -102,7 +102,7 @@ final class FixtureTransport: MessageTransport {
                 message = .object(fields)
             }
             // swiftlint:disable:next force_try
-            continuation.yield(try! JSONEncoder().encode(message))
+            continuation.yield([try! JSONEncoder().encode(message)])
         }
     }
 }

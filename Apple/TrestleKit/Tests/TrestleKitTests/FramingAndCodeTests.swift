@@ -71,4 +71,18 @@ struct FramingAndCodeTests {
         #expect(NetworkTransport.endpoint(":4485") == nil)
         #expect(NetworkTransport.endpoint("host:99999") == nil)
     }
+
+    @Test func parsedJSONKeepsBooleansApartFromOneAndZero() throws {
+        // Arrange
+        let json = Data(#"{"yes": true, "no": false, "one": 1, "zero": 0, "half": 1.5, "none": null, "list": ["1", [true]]}"#.utf8)
+
+        // Act
+        let value = try JSONValue(parsing: json)
+
+        // Assert
+        #expect(value == .object([
+            "yes": .bool(true), "no": .bool(false), "one": .number(1), "zero": .number(0), "half": .number(1.5),
+            "none": .null, "list": .array([.string("1"), .array([.bool(true)])]),
+        ]))
+    }
 }

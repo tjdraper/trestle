@@ -12,7 +12,8 @@ export type Outbound =
     | { type: "openLink"; url: string }
     | { type: "loadImage"; requestId: string; url: string }
     | { type: "trustImageHost"; host: string }
-    | { type: "scrolled"; atEnd: boolean };
+    | { type: "scrolled"; atEnd: boolean }
+    | { type: "painted" };
 
 interface MessageHandler {
     postMessage(message: unknown): void;

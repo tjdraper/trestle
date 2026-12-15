@@ -5,16 +5,18 @@ import Synchronization
 /// Carries whole messages to and from a runner. `NetworkTransport` is the real one, and tests play
 /// fixtures through their own.
 public protocol MessageTransport: Sendable {
-    /// Each message the runner sends, in order, ending when the connection closes.
-    var messages: AsyncThrowingStream<Data, any Error> { get }
+    /// The messages the runner sends, in order, ending when the connection closes. Those that arrive
+    /// together come together, so a long replay crosses to the main thread in a few hops rather than
+    /// one per message.
+    var messages: AsyncThrowingStream<[Data], any Error> { get }
     func send(_ message: Data) async throws
     func close()
 }
 
 /// A connection to a runner's Unix socket, or over TLS to one of its addresses.
 public final class NetworkTransport: MessageTransport {
-    public let messages: AsyncThrowingStream<Data, any Error>
-    private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+    public let messages: AsyncThrowingStream<[Data], any Error>
+    private let continuation: AsyncThrowingStream<[Data], any Error>.Continuation
     private let connection: NWConnection
     private let reader = Mutex(Frame.Reader())
 
@@ -110,7 +112,7 @@ public final class NetworkTransport: MessageTransport {
             if let data, !data.isEmpty {
                 do {
                     let bodies = try reader.withLock { try $0.append(data) }
-                    for body in bodies { continuation.yield(body) }
+                    if !bodies.isEmpty { continuation.yield(bodies) }
                 } catch {
                     // A message too large or empty means the other side isn't speaking the protocol.
                     connection.cancel()

@@ -25,6 +25,29 @@ public struct SessionEvent: Codable, Sendable, Equatable {
     }
 }
 
+extension SessionEvent {
+    /// Read straight from a notification's parameters, since a replay holds thousands of them and
+    /// decoding each again with `JSONDecoder` would cost more than the rest of opening a session.
+    init?(_ params: JSONValue) {
+        guard case .string(let sessionId) = params["sessionId"], case .string(let position) = params["position"],
+              let update = params["update"] else { return nil }
+        let subagent: String?
+        switch params["subagent"] {
+        case .string(let value): subagent = value
+        case nil, .null: subagent = nil
+        default: return nil
+        }
+        self.init(sessionId: sessionId, position: position, update: update, subagent: subagent)
+    }
+
+    /// The event as the runner sent it, to pass along without encoding it again.
+    public var params: JSONValue {
+        var fields: [String: JSONValue] = ["sessionId": .string(sessionId), "position": .string(position), "update": update]
+        if let subagent { fields["subagent"] = .string(subagent) }
+        return .object(fields)
+    }
+}
+
 /// A session's state changing, from `session/state` (spec §9).
 public struct SessionStateChange: Decodable, Sendable, Equatable {
     public let sessionId: String

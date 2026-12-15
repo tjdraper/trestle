@@ -142,24 +142,28 @@ final class RunnerLink: Identifiable {
             Task { await open(follower, on: connection) }
         }
 
-        for await notification in connection.notifications {
-            switch notification {
-            case .lineChanged(let line):
-                if let index = lines.firstIndex(where: { $0.lineId == line.lineId }) { lines[index] = line } else { lines.append(line) }
-            case .settingsChanged(let changed):
-                settings = changed
-            case .loginPrompt(let prompt):
-                login?.receive(prompt)
-            case .loginFinished(let finished):
-                login?.finish(finished)
-            case let .pairingCompleted(pairingId, device):
-                pairedDevice = (pairingId, device)
-                devices = (try? await connection.devices()) ?? devices
-            default:
-                await receiveSessionNotification(notification, on: connection)
-            }
+        for await batch in connection.notificationBatches {
+            for notification in batch { await receive(notification, on: connection) }
         }
         self.connection = nil
+    }
+
+    private func receive(_ notification: RunnerNotification, on connection: RunnerConnection) async {
+        switch notification {
+        case .lineChanged(let line):
+            if let index = lines.firstIndex(where: { $0.lineId == line.lineId }) { lines[index] = line } else { lines.append(line) }
+        case .settingsChanged(let changed):
+            settings = changed
+        case .loginPrompt(let prompt):
+            login?.receive(prompt)
+        case .loginFinished(let finished):
+            login?.finish(finished)
+        case let .pairingCompleted(pairingId, device):
+            pairedDevice = (pairingId, device)
+            devices = (try? await connection.devices()) ?? devices
+        default:
+            await receiveSessionNotification(notification, on: connection)
+        }
     }
 
     /// Keeps the session list current, and passes each session's content to the window following it.
