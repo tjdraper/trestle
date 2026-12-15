@@ -156,6 +156,8 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
   "harness": {"version": "2.1.330", "minimum": "2.1.328"},
   "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true},
   "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]},
+  "oversight": {"modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"], "configOptions": {"mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]}},
+  "settingsCommands": ["plugin", "mcp", "permissions"],
   "offered": {
     "acp": {"modes": {"currentModeId": "auto", "availableModes": [ ]}, "configOptions": [ ]},
     "commands": [{"name": "review", "description": "Review a pull request", "input": {"hint": "PR number"}}]
@@ -166,6 +168,7 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 - **`capabilities`** says what the line offers, from its ACP `initialize` answer: `prompt` is ACP's prompt capabilities, so a client knows which content it can attach, and `setTitle`, `delete`, and `read` say whether `session/setTitle` reaches the harness, `session/delete` works, and a session can be read without opening it (§9). It's left out until the line has started.
 - **`state`** is `starting`, `running`, `restarting` after a crash, `crashed` when it keeps crashing and the runner has stopped restarting it, `harnessMissing` when the harness isn't installed, or `harnessTooOld` when it's older than `harness.minimum`. `harness.version` is left out when the runner can't tell.
 - **`login`** is ACP's authentication status, passed through with ACP's own values: `state` is `authenticated`, `unauthenticated`, `not_required`, or `unknown`, and a client treats any other value as `unknown`. `accounts` is for display only, and clients never log it. ACP's `auth/status` is still unstable, so the runner uses it only when the line advertises it. Otherwise the line reports `unknown` until a request fails with ACP's `auth_required`, then `unauthenticated` until a login succeeds.
+- **`oversight`** and **`settingsCommands`** are the manifest's (§5 and `Lines/README.md`): its modes and the values of each config option that changes oversight, from most oversight to least, and the slash commands that change settings. A client uses them to ask a person before sending a change that needs one, rather than after the runner refuses it. The runner decides with its own copy either way.
 - **`offered`** is what the line last offered a session, so a client can show a session's options and commands before the session is open in its line, such as in a draft of a new one. `acp` is the line's last answer to `session/new` as `session/open` passes it (§9): its modes, models, and config options, with their values in a new session. Until a session starts, it's the last answer to `session/load` or `session/resume`. `commands` is the `availableCommands` of the line's last `available_commands_update` from any session. The runner keeps both in its store, across restarts, and leaves out `offered` until it has either. They're the lists the harness offered, never its settings, and a session's own come in its events once it's open.
 - **`line/changed`** carries a whole line whenever any of it changes, to every signed-in connection.
 

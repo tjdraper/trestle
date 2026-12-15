@@ -41,8 +41,21 @@ public struct Line: Codable, Sendable, Equatable, Identifiable {
     public let harness: Harness?
     public let capabilities: JSONValue?
     public let login: Login?
+    public let oversight: Oversight?
+    /// Slash commands, without the `/`, that change settings, so a prompt starting with one needs a
+    /// person (spec §5).
+    public let settingsCommands: [String]?
+    public let offered: LineOffers?
 
     public var id: String { lineId }
+
+    /// Whether the runner needs a person to send this prompt, by its first text.
+    public func needsPerson(toSend text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("/") else { return false }
+        let name = trimmed.dropFirst().prefix { $0 != " " && $0 != "\n" }
+        return settingsCommands?.contains(String(name)) ?? false
+    }
 
     public var status: State {
         switch state {

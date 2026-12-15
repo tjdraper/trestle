@@ -113,7 +113,22 @@ public struct BrowsedFolder: Codable, Sendable, Equatable {
     public let folders: [Entry]
 }
 
+/// A file or folder in a project, from `files/search` (spec §7).
+public struct ProjectFile: Codable, Sendable, Equatable, Identifiable {
+    /// Relative to the folder searched.
+    public let path: String
+    public let folder: Bool
+
+    public var id: String { path }
+}
+
 extension RunnerConnection {
+    /// Up to 50 files and folders in the folder `path` whose relative paths match `query`, best first.
+    public func searchFiles(in path: String, matching query: String) async throws -> [ProjectFile] {
+        struct Answer: Decodable { let files: [ProjectFile] }
+        return try await call("files/search", ["path": path, "query": query], as: Answer.self).files
+    }
+
     /// Lists the folders in `path` on the runner's computer, or in its home folder without one.
     public func browse(_ path: String? = nil) async throws -> BrowsedFolder {
         try await call("files/browse", path.map { ["path": $0] } ?? [:], as: BrowsedFolder.self)

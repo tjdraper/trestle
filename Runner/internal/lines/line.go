@@ -52,7 +52,11 @@ type Info struct {
 	Harness      *HarnessInfo  `json:"harness,omitempty"`
 	Capabilities *Capabilities `json:"capabilities,omitempty"`
 	Login        LoginStatus   `json:"login"`
-	Offered      *Offered      `json:"offered,omitempty"`
+	// Oversight and SettingsCommands are the manifest's, so a client asks a person before a change
+	// the runner would refuse without one.
+	Oversight        Oversight `json:"oversight"`
+	SettingsCommands []string  `json:"settingsCommands,omitempty"`
+	Offered          *Offered  `json:"offered,omitempty"`
 }
 
 // Offered is what the line last offered a session, for clients to show before a session is open
@@ -141,6 +145,9 @@ func (l *Line) Info() Info {
 		State:        l.state,
 		Capabilities: l.caps,
 		Login:        l.login,
+
+		Oversight:        l.manifest.Oversight,
+		SettingsCommands: l.manifest.Settings,
 	}
 	if len(l.offered.ACP) > 0 || len(l.offered.Commands) > 0 {
 		offered := l.offered

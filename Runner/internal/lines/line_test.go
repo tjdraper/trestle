@@ -127,6 +127,9 @@ func TestLineStartsAndReportsItsLogin(t *testing.T) {
 	if want := []State{StateStarting, StateRunning}; !slices.Equal(c.states(), want) {
 		t.Errorf("states %v, want %v", c.states(), want)
 	}
+	if want := []string{"plan", "default"}; !slices.Equal(got.Oversight.Modes, want) {
+		t.Errorf("oversight %+v, want the manifest's modes %v", got.Oversight, want)
+	}
 }
 
 func TestLineRestartsAfterACrash(t *testing.T) {

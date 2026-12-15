@@ -32,6 +32,7 @@ public struct ProtocolError: Error, Codable, Sendable, Equatable {
     public static let harnessTooOld = 1022
     public static let loginRequired = 1023
     public static let loginFailed = 1024
+    public static let attachmentRejected = 1030
     public static let runnerUnreachable = 1050
 }
 

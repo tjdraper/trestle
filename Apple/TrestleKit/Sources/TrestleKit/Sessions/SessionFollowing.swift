@@ -100,17 +100,4 @@ extension RunnerConnection {
     public func deleteSession(_ sessionId: String) async throws {
         try await call("session/delete", ["sessionId": sessionId])
     }
-
-    /// Sends a text prompt. The runner drops one sent again with the same key, such as after the
-    /// connection dropped, so a retry passes the key the first try used.
-    public func prompt(sessionId: String, text: String, idempotencyKey: String = UUID().uuidString) async throws {
-        struct Params: Encodable {
-            let sessionId: String
-            let idempotencyKey: String
-            let prompt: [[String: String]]
-        }
-        try await call("session/prompt", Params(
-            sessionId: sessionId, idempotencyKey: idempotencyKey, prompt: [["type": "text", "text": text]]
-        ))
-    }
 }
