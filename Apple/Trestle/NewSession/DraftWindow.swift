@@ -26,6 +26,7 @@ struct DraftWindow: View {
         .background(TranscriptBackground.color)
         .attachesDroppedFiles(to: $attachments)
         .navigationTitle("New Session")
+        .focusedSceneValue(\.newSessionPlace, draft.map { DraftPlace(runnerID: $0.runnerID, path: $0.cwd) })
         .frame(minWidth: 520, minHeight: 400)
         #if os(macOS)
         .background(DraftTabWindow(tabs: tabs, joinsFront: openedFromApp))

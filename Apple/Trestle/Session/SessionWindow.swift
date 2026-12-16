@@ -65,8 +65,9 @@ struct SessionWindow: View {
             }
         }
         #endif
-        // The runner counts a session read only while a person can see it.
         .focusedSceneValue(\.transcriptWidth, $widthChoice)
+        .focusedSceneValue(\.newSessionPlace, DraftPlace(runnerID: reference.runnerID, path: follower?.summary?.cwd))
+        // The runner counts a session read only while a person can see it.
         .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen) }
         .onChange(of: follower?.isGone) { _, gone in if gone == true { dismiss() } }
         .task(id: reference) {

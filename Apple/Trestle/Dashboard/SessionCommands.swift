@@ -131,6 +131,8 @@ extension FocusedValues {
     @Entry var sessionCommands: SessionCommands?
     /// Whether a text field in the dashboard has the cursor.
     @Entry var isEditingDashboardText: Bool?
+    /// Where a new session from the key window starts: its session's runner and folder.
+    @Entry var newSessionPlace: DraftPlace?
 }
 
 /// The menu bar's commands for the dashboard: New Session, Search, and the Session menu.
@@ -139,6 +141,7 @@ struct DashboardMenus: Commands {
     @FocusedValue(\.sessionCommands) private var commands
     @FocusedValue(\.isEditingDashboardText) private var isEditingText
     @FocusedValue(\.stopTurn) private var stopTurn
+    @FocusedValue(\.newSessionPlace) private var newSessionPlace
     #if os(macOS)
     @FocusedValue(\.toggleDashboardSidebar) private var sidebar
     #endif
@@ -150,7 +153,7 @@ struct DashboardMenus: Commands {
                 if let commands {
                     commands.model.isStartingSession = true
                 } else {
-                    tabs.newSession(at: DraftPlace(), with: openWindow)
+                    tabs.newSession(at: newSessionPlace ?? DraftPlace(), with: openWindow)
                 }
             }
             .keyboardShortcut("n")
