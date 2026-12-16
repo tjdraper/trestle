@@ -121,6 +121,23 @@ func TestRunnerStartsAfterOneThatStoppedAndLeftItsSocket(t *testing.T) {
 	}
 }
 
+func TestTheCarryingAppIsTheBundleAroundContentsHelpers(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/Applications/Trestle.app/Contents/Helpers/trestle":              "/Applications/Trestle.app",
+		"/Users/example/Downloads/Trestle 2.app/Contents/Helpers/trestle": "/Users/example/Downloads/Trestle 2.app",
+		"/home/example/.local/share/trestle-dev/trestle":                  "",
+		"/opt/Helpers/trestle":                                            "",
+	} {
+		// Act
+		got := carryingApp(exe)
+
+		// Assert
+		if got != want {
+			t.Errorf("carryingApp(%q) = %q, want %q", exe, got, want)
+		}
+	}
+}
+
 func TestShippedLinesAreInTheAppsResourcesInsideAnAppBundle(t *testing.T) {
 	for exe, want := range map[string]string{
 		"/Applications/Trestle.app/Contents/Helpers/trestle": "/Applications/Trestle.app/Contents/Resources/lines",

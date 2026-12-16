@@ -1,6 +1,7 @@
 package socket
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 
@@ -13,7 +14,48 @@ const (
 	codeNotFound       = 1010
 	codeHarnessMissing = 1021
 	codeHarnessTooOld  = 1022
+	codeUpdateFailed   = 1025
 )
+
+func (s *Server) updateHarness(c *conn, m request) {
+	var params struct {
+		LineID   string `json:"lineId"`
+		ByPerson bool   `json:"byPerson"`
+	}
+	if json.Unmarshal(m.Params, &params) != nil || params.LineID == "" {
+		c.fail(m.ID, -32602, "line/harness/update needs lineId.", nil)
+		return
+	}
+	if !params.ByPerson || !c.Interactive() {
+		s.log.Warn("refused a harness update without a person", "lineId", params.LineID)
+		c.fail(m.ID, codeNeedsPerson, "Only a person can update a harness.", nil)
+		return
+	}
+	if s.Lines == nil {
+		c.fail(m.ID, codeNotFound, "The runner has no such line.", map[string]string{"kind": "line"})
+		return
+	}
+	c.inFlight.Go(func() {
+		// An updater stopped partway could leave the harness broken, so a client that goes away
+		// doesn't stop it. Its own time limit still does.
+		harness, err := s.Lines.UpdateHarness(context.WithoutCancel(c.ctx), params.LineID)
+		var failed *lines.UpdateFailedError
+		switch {
+		case errors.Is(err, lines.ErrNotFound):
+			c.fail(m.ID, codeNotFound, "The runner has no such line.", map[string]string{"kind": "line"})
+		case errors.Is(err, lines.ErrNoUpdate):
+			c.fail(m.ID, -32602, "This line's harness has no update command.", nil)
+		case errors.Is(err, lines.ErrHarnessMissing):
+			c.fail(m.ID, codeHarnessMissing, "The line's harness isn't installed.", map[string]string{"lineId": params.LineID})
+		case errors.As(err, &failed):
+			c.fail(m.ID, codeUpdateFailed, "The harness's update didn't finish.", map[string]string{"output": failed.Output})
+		case err != nil:
+			c.fail(m.ID, -32603, "The runner couldn't update the harness.", nil)
+		default:
+			c.reply(m.ID, map[string]any{"harness": harness})
+		}
+	})
+}
 
 // relayedLogin is a login and the one connection it's relayed to.
 type relayedLogin struct {

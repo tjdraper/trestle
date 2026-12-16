@@ -1,4 +1,4 @@
-// Copy this file to Signing.local.xcconfig in this folder and fill in both values. Git ignores the copy.
+// Copy this file to Signing.local.xcconfig in this folder and fill it in. Git ignores the copy.
 
 // Your Apple Developer team ID, shown under Membership details at developer.apple.com/account.
 DEVELOPMENT_TEAM =
@@ -6,3 +6,11 @@ DEVELOPMENT_TEAM =
 // The start of every bundle ID, such as com.example. The app's is <prefix>.Trestle, and a Debug
 // build's is <prefix>.Trestle.Debug.
 BUNDLE_ID_PREFIX =
+
+// Where the Mac app looks for updates, without https://, such as example.github.io/trestle. Leave
+// both of these empty to build copies that never update themselves, so a copy you build is never
+// replaced by one signed by someone else.
+UPDATES_SITE =
+
+// The public half of the Sparkle signing key, as Scripts/sparkle-tools.sh generate_keys -p prints it.
+UPDATES_PUBLIC_KEY =

@@ -49,6 +49,16 @@ type Harness struct {
 	// FallbackDirs are folders, absolute or starting with ~/, searched when the login shell's PATH
 	// doesn't have the harness, such as where the harness's installer puts it.
 	FallbackDirs []string `json:"fallbackDirs,omitempty"`
+	// Update is how the harness updates itself, when it can.
+	Update *HarnessUpdate `json:"update,omitempty"`
+}
+
+// HarnessUpdate names where the harness's own updater learns of its latest release, and the
+// arguments that run that updater.
+type HarnessUpdate struct {
+	// Latest is an https URL answering the latest release's version as text.
+	Latest string   `json:"latest,omitempty"`
+	Args   []string `json:"args,omitempty"`
 }
 
 // Oversight orders the line's modes, and the values of each config option that changes
@@ -153,6 +163,9 @@ func (m Manifest) check() error {
 	}
 	if m.Harness != nil && (m.Harness.Command == "" || m.Harness.Minimum != "" && parseVersion(m.Harness.Minimum) == nil) {
 		return errors.New("its harness needs a command, and a minimum that's a version such as 2.1.328")
+	}
+	if m.Harness != nil && m.Harness.Update != nil && m.Harness.Update.Latest != "" && !strings.HasPrefix(m.Harness.Update.Latest, "https://") {
+		return errors.New("its harness's update.latest must be an https URL")
 	}
 	if m.Harness != nil {
 		for _, dir := range m.Harness.FallbackDirs {

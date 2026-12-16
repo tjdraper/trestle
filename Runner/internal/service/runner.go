@@ -33,6 +33,7 @@ import (
 type Config struct {
 	DataDir string
 	Version string
+	Build   string
 	Log     *slog.Logger
 	// IdentityStore keeps the runner's identity key. Nil keeps it where §8 of the plan says: the
 	// Keychain on the Mac, and a file in the data directory on Linux.
@@ -43,6 +44,8 @@ type Config struct {
 // same data directory.
 func Run(ctx context.Context, cfg Config) error {
 	started := time.Now()
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("creating the data directory: %w", err)
@@ -82,8 +85,10 @@ func Run(ctx context.Context, cfg Config) error {
 		Environment:  lines.LoginShellEnvironment,
 		LoginShell:   os.Getenv("SHELL"),
 		RestartDelay: time.Second,
+		FetchLatest:  lines.FetchLatest,
 	})
 	defer registry.Close()
+	registry.CheckLatestEvery(24 * time.Hour)
 
 	keeper, err := settings.Load(ctx, db)
 	if err != nil {
@@ -119,7 +124,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	keyHash := tlsidentity.EncodeKeyHash(identity.KeyHash)
 
-	self := describe(cfg.Version)
+	self := describe(cfg.Version, cfg.Build)
 	server := socket.NewServer(self, cfg.Log)
 	server.Network = &socket.Network{
 		Identity:      identity,
@@ -138,6 +143,7 @@ func Run(ctx context.Context, cfg Config) error {
 	server.Search = index
 	server.Attachments = kept
 	server.Downloads = downloads.New(cfg.Log, time.Now)
+	server.Restart = restarter(ctx, coordinator, cfg.Log, stop)
 	defer server.Downloads.Close()
 	cfg.Log.Info("runner started", "version", cfg.Version, "startup", time.Since(started).Round(time.Millisecond))
 	err = server.Serve(ctx, listener)
@@ -160,14 +166,23 @@ func lineDirs(dataDir string) []string {
 // binary is in Contents/Helpers, which code signing keeps for code alone, so they're in
 // Contents/Resources.
 func shippedLineDir(exe string) string {
-	dir := filepath.Dir(exe)
-	if filepath.Base(dir) == "Helpers" && filepath.Base(filepath.Dir(dir)) == "Contents" {
-		return filepath.Join(filepath.Dir(dir), "Resources", "lines")
+	if app := carryingApp(exe); app != "" {
+		return filepath.Join(app, "Contents", "Resources", "lines")
 	}
-	return filepath.Join(dir, "lines")
+	return filepath.Join(filepath.Dir(exe), "lines")
 }
 
-func describe(version string) socket.Runner {
+// carryingApp is the app bundle whose Contents/Helpers holds the binary at exe, or empty when
+// it isn't in one.
+func carryingApp(exe string) string {
+	contents := filepath.Dir(filepath.Dir(exe))
+	if filepath.Base(filepath.Dir(exe)) != "Helpers" || filepath.Base(contents) != "Contents" {
+		return ""
+	}
+	return filepath.Dir(contents)
+}
+
+func describe(version, build string) socket.Runner {
 	// A Mac's host name is often Ivy.local, and the runner is named for the computer, Ivy.
 	name, _ := os.Hostname()
 	name, _, _ = strings.Cut(name, ".")
@@ -177,5 +192,9 @@ func describe(version string) socket.Runner {
 	if arch == "" {
 		arch = runtime.GOARCH
 	}
-	return socket.Runner{Name: name, Version: version, OS: osName, Arch: arch}
+	app := ""
+	if exe, err := executable(); err == nil {
+		app = carryingApp(exe)
+	}
+	return socket.Runner{Name: name, Version: version, Build: build, OS: osName, Arch: arch, App: app}
 }

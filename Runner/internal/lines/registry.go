@@ -34,6 +34,9 @@ type Options struct {
 	// RestartDelay is how long the runner waits before restarting a line after its first quick
 	// crash, doubling with each one after.
 	RestartDelay time.Duration
+	// FetchLatest reads a harness's latest release from its manifest's update.latest URL. Nil
+	// leaves harness updates unchecked.
+	FetchLatest func(ctx context.Context, url string) (string, error)
 }
 
 // Registry holds the runner's lines.
@@ -46,6 +49,7 @@ type Registry struct {
 	log          *slog.Logger
 	restartDelay time.Duration
 	lines        []*Line
+	fetchLatest  func(ctx context.Context, url string) (string, error)
 
 	envMu sync.Mutex
 	env   []string
@@ -80,6 +84,7 @@ func NewRegistry(ctx context.Context, manifests []Manifest, opts Options) *Regis
 		version:      opts.Version,
 		log:          opts.Log,
 		restartDelay: opts.RestartDelay,
+		fetchLatest:  opts.FetchLatest,
 		environFunc:  opts.Environment,
 		shell:        opts.LoginShell,
 		logins:       map[string]*Login{},

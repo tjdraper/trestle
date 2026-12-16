@@ -106,6 +106,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 | `session/prompt` | when the prompt starts with a slash command the line's manifest lists as changing settings, plugins, MCP servers, or permissions, such as Claude's `/plugin`, `/mcp`, and `/permissions`, which the Claude adapter runs without asking permission |
 | `settings/update` | when it turns `allowRunners` on (§6), which lets other runners drive this one's sessions |
 | `pairing/open` | always, and the runner checks that someone is there (below) |
+| `line/harness/update` | always |
 
 **What a client checks before sending one,** and sends `"byPerson": true` in its parameters only when it holds:
 
@@ -118,7 +119,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 - any of these from a connection that said `"interactive": false` in `hello`
 - any of these from a runner acting as a device, whatever it says. A device is a runner when it paired through a window opened for a runner (§12), never because it says so.
 
-**A runner acting as a device** acts for agents, with nobody at it. Besides the messages above, the runner refuses it these with `needsPerson`, whatever its parameters: `settings/update`, `devices/revoke`, `line/login/start`, `line/login/input`, `session/delete`, and `attachments/clear`. Everything else works, so it can start, prompt, follow, and cancel sessions (§12).
+**A runner acting as a device** acts for agents, with nobody at it. Besides the messages above, the runner refuses it these with `needsPerson`, whatever its parameters: `runner/restart`, `settings/update`, `devices/revoke`, `line/login/start`, `line/login/input`, `session/delete`, and `attachments/clear`. Everything else works, so it can start, prompt, follow, and cancel sessions (§12).
 
 **Oversight** comes from the line's manifest, never from how the line labels an option. The manifest lists the line's modes from most oversight to least, such as `plan`, `default`, `acceptEdits`, `auto`, then `bypassPermissions` for Claude, and names each config option that changes oversight, with its values in the same order. A mode or value the manifest doesn't list counts as the least oversight of all, so a new mode in the harness needs a person until the manifest says otherwise. A config option the manifest doesn't name needs no person, so a manifest has to name every option that changes permissions.
 
@@ -142,7 +143,16 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 `runner/status` answers with the runner's name, version, and platform:
 
 ```json
-{"runner": {"name": "Ivy", "version": "0.1.0", "os": "macOS", "arch": "arm64"}}
+{"runner": {"name": "Ivy", "version": "2026.1", "build": "2026.1", "os": "macOS", "arch": "arm64", "app": "/Applications/Trestle.app"}}
+```
+
+- **`build`** is the build of the app or package that carries the runner, which goes up with every release, so a client compares it to tell an older runner from a newer one. It's left out of a runner built outside a release, such as from source.
+- **`app`** is the path of the `Trestle.app` that carries the runner, on a Mac, so the app can tell a runner registered from another copy of itself. Only a client on the Unix socket gets it.
+
+`runner/restart` restarts the runner, as after updating it (§4 of the plan). It answers at once with `turnsRunning`, the number of turns under way. The runner then starts no new turn, refusing a prompt with `restarting` (1006), and waits for the turns under way, and the prompts already waiting behind them, to end, for at most 10 minutes. It cancels any still running, closes every connection with `connection/closing` and the reason `runnerStopping`, and exits, so launchd or systemd starts it again, from the binary now at its path. A runner run in a terminal only exits. A runner acting as a device is refused it (§5).
+
+```json
+{"turnsRunning": 2}
 ```
 
 `lines/list` answers with every line the runner has, in `lines`. Each line:
@@ -153,7 +163,7 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
   "name": "Claude",
   "icon": {"mimeType": "image/svg+xml", "data": "PHN2Zy8+"},
   "state": "running",
-  "harness": {"version": "2.1.330", "minimum": "2.1.328"},
+  "harness": {"version": "2.1.330", "minimum": "2.1.328", "latest": "2.1.331", "updatable": true},
   "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true, "steer": true},
   "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]},
   "oversight": {"modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"], "configOptions": {"mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]}},
@@ -167,11 +177,20 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 
 - **`capabilities`** says what the line offers, from its ACP `initialize` answer: `prompt` is ACP's prompt capabilities, so a client knows which content it can attach, and `setTitle`, `delete`, and `read` say whether `session/setTitle` reaches the harness, `session/delete` works, and a session can be read without opening it (§9). `steer` says whether a person's prompt during a turn goes into it (§9, Sending), as the Claude adapter's `_session/steering` allows when its `initialize` answer has `_meta.steering.supported`. It's left out until the line has started.
 - **`state`** is `starting`, `running`, `restarting` after a crash, `crashed` when it keeps crashing and the runner has stopped restarting it, `harnessMissing` when the runner can't find the harness, or `harnessTooOld` when it's older than `harness.minimum`. `harness.version` is left out when the runner can't tell.
+- **`harness.latest`** is the newest release the harness publishes, from where its own updater looks, when it's newer than `harness.version`, and left out otherwise. The runner checks about once a day, and again after an update. `harness.updatable` is `true` when the manifest names an update command, so `line/harness/update` can run it.
 - **While `harnessMissing`,** `harness.loginShell` names the login shell whose PATH the runner searched, such as `zsh`, and `harness.loginShellFailed` is `true` when that shell couldn't be read, so only the runner's own PATH was searched. On the Mac that's usually the shell waiting on a privacy prompt, such as for iCloud Drive, that nobody has answered. A client says the harness wasn't found on that shell's PATH, rather than that it isn't installed, since a terminal running another shell may find it. The runner also searches the manifest's fallback folders (`Lines/README.md`). Listing lines checks a missing harness again, reading the login shell's PATH again at most every few seconds.
 - **`login`** is ACP's authentication status, passed through with ACP's own values: `state` is `authenticated`, `unauthenticated`, `not_required`, or `unknown`, and a client treats any other value as `unknown`. `accounts` is for display only, and clients never log it. ACP's `auth/status` is still unstable, so the runner uses it only when the line advertises it. Otherwise the line reports `unknown` until a request fails with ACP's `auth_required`, then `unauthenticated` until a login succeeds.
 - **`oversight`** and **`settingsCommands`** are the manifest's (§5 and `Lines/README.md`): its modes and the values of each config option that changes oversight, from most oversight to least, and the slash commands that change settings. A client uses them to ask a person before sending a change that needs one, rather than after the runner refuses it. The runner decides with its own copy either way.
 - **`offered`** is what the line last offered a session, so a client can show a session's options and commands before the session is open in its line, such as in a draft of a new one. `acp` is the line's last answer to `session/new` as `session/open` passes it (§9): its modes, models, and config options, with their values in a new session. Until a session starts, it's the last answer to `session/load` or `session/resume`. `commands` is the `availableCommands` of the line's last `available_commands_update` from any session. The runner keeps both in its store, across restarts, and leaves out `offered` until it has either. They're the lists the harness offered, never its settings, and a session's own come in its events once it's open.
 - **`line/changed`** carries a whole line whenever any of it changes, to every signed-in connection.
+
+### Updating a harness
+
+`line/harness/update` with `lineId` runs the update command the line's manifest names, such as `claude update`, on the runner's computer, and answers once it has finished and the runner has read the harness's version again, with the line's `harness`. A line whose manifest names no update command is refused with `-32602`. It fails with `harnessUpdateFailed` (1025), with the command's last lines of output in `data.output`, when the command fails or runs for more than 5 minutes. A `line/changed` follows with the new version. Only one update runs per line at a time, and a second waits for the first. It needs a person (§5), since nothing updates without someone choosing to.
+
+```json
+{"harness": {"version": "2.1.331", "minimum": "2.1.328", "updatable": true}}
+```
 
 ### Settings
 
@@ -465,6 +484,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1003 | rateLimited | Too many failures from this address or device. `data.retryAfter` is in seconds. |
 | 1004 | needsPerson | The request needs a person, and the client didn't say one chose it, or can't (§5). |
 | 1005 | pairingRefused | No pairing window is open, or the token is wrong, used, or expired. |
+| 1006 | restarting | The runner is restarting once the turns under way end, and starts no new turn until it's back (§6). |
 | 1010 | notFound | A session, project, line, folder, permission request, form, login, attachment, file read, or device doesn't exist. `data.kind` says which. |
 | 1011 | sessionBusy | The session is in a turn. |
 | 1012 | heldByTerminal | A terminal has the session open. |
@@ -474,6 +494,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1022 | harnessTooOld | The line's harness is older than its manifest allows. `data.minimum` and `data.found` are the versions. |
 | 1023 | loginRequired | The line needs a login first, from ACP's `auth_required`. `data.lineId` names the line. |
 | 1024 | loginFailed | Logging a line in failed. Only in `line/login/finished`. |
+| 1025 | harnessUpdateFailed | The line's update command failed or ran too long. `data.output` holds its last lines. |
 | 1030 | attachmentRejected | `data.reason` is `tooLarge` or `mismatch`. |
 | 1031 | fileUnreadable | The runner can't read the file (§7). `data.reason` is `missing`, `folder`, `notAFile`, `denied`, or `changed`. |
 | 1040 | lineError | The line returned an ACP error. `data.acp` holds it. |
@@ -492,10 +513,12 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `auth/signIn` | client | yes | | §4 |
 | `auth/token` | client | yes | | §4 |
 | `runner/status` | client | | | §6 |
+| `runner/restart` | client | | | §6 |
 | `lines/list` | client | | | §6 |
 | `line/login/start` | client | | | §6 |
 | `line/login/input` | client | | | §6 |
 | `line/login/cancel` | client | | | §6 |
+| `line/harness/update` | client | | always | §6 |
 | `settings/get` | client | | | §6 |
 | `settings/update` | client | | allowing runners | §6 |
 | `projects/list` | client | | | §7 |

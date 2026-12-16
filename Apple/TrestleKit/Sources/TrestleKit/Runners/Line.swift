@@ -16,6 +16,10 @@ public struct Line: Codable, Sendable, Equatable, Identifiable {
         /// While the harness is missing, whether that shell couldn't be read, which on the Mac is
         /// usually the shell waiting on a privacy prompt nobody has answered.
         public let loginShellFailed: Bool?
+        /// The harness's newest release, when it's newer than `version`.
+        public let latest: String?
+        /// Whether `updateHarness` can run the harness's own updater on the runner.
+        public let updatable: Bool?
     }
 
     public struct Login: Codable, Sendable, Equatable {
@@ -127,5 +131,16 @@ extension RunnerConnection {
 
     public func cancelLogin(loginId: String) async throws {
         try await call("line/login/cancel", ["loginId": loginId])
+    }
+
+    /// Runs the harness's own updater on the runner, such as `claude update`, and answers the
+    /// harness once the runner has read its version again. Only a person's choice calls this.
+    public func updateHarness(lineId: String) async throws -> Line.Harness {
+        struct Params: Encodable {
+            let lineId: String
+            let byPerson = true
+        }
+        struct Answer: Decodable { let harness: Line.Harness }
+        return try await call("line/harness/update", Params(lineId: lineId), as: Answer.self).harness
     }
 }

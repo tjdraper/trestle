@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		7E010000000000000000000D /* TrestleKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7E010000000000000000000C /* TrestleKit */; };
+		7E0100000000000000000012 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 7E0100000000000000000011 /* Sparkle */; };
 		7E010000000000000000000E /* Trestle.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7E000000000000000000000C /* Trestle.icon */; };
 /* End PBXBuildFile section */
 
@@ -17,6 +18,7 @@
 		7E000000000000000000000A /* Signing.template.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.template.xcconfig; sourceTree = "<group>"; };
 		7E000000000000000000000B /* TrestleKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = TrestleKit; sourceTree = "<group>"; };
 		7E000000000000000000000F /* Trestle.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Trestle.entitlements; sourceTree = "<group>"; };
+		7E0000000000000000000011 /* Trestle-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Trestle-Info.plist"; sourceTree = "<group>"; };
 		7E0000000000000000000010 /* ClaudeAdapter.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClaudeAdapter.entitlements; sourceTree = "<group>"; };
 		7E000000000000000000000C /* Trestle.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Trestle.icon; sourceTree = "<group>"; };
 		7E0100000000000000000002 /* Trestle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Trestle.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -36,6 +38,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7E010000000000000000000D /* TrestleKit in Frameworks */,
+				7E0100000000000000000012 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -69,6 +72,7 @@
 				7E000000000000000000000A /* Signing.template.xcconfig */,
 				7E000000000000000000000F /* Trestle.entitlements */,
 				7E0000000000000000000010 /* ClaudeAdapter.entitlements */,
+				7E0000000000000000000011 /* Trestle-Info.plist */,
 			);
 			path = Configuration;
 			sourceTree = "<group>";
@@ -97,6 +101,7 @@
 			name = Trestle;
 			packageProductDependencies = (
 				7E010000000000000000000C /* TrestleKit */,
+				7E0100000000000000000011 /* Sparkle */,
 			);
 			productName = Trestle;
 			productReference = 7E0100000000000000000002 /* Trestle.app */;
@@ -129,6 +134,7 @@
 			packageReferences = (
 				7E000000000000000000000D /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
 				7E000000000000000000000E /* XCLocalSwiftPackageReference "TrestleKit" */,
+				7E0000000000000000000012 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7E0000000000000000000003 /* Products */;
@@ -359,6 +365,7 @@
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				"INFOPLIST_FILE[sdk=macosx*]" = "Configuration/Trestle-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Trestle;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -397,6 +404,7 @@
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				"INFOPLIST_FILE[sdk=macosx*]" = "Configuration/Trestle-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Trestle;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -462,6 +470,14 @@
 				version = 0.63.2;
 			};
 		};
+		7E0000000000000000000012 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -474,6 +490,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7E000000000000000000000E /* XCLocalSwiftPackageReference "TrestleKit" */;
 			productName = TrestleKit;
+		};
+		7E0100000000000000000011 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E0000000000000000000012 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

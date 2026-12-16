@@ -109,6 +109,9 @@ func (m *Coordinator) Prompt(ctx context.Context, f Follower, p PromptParams, an
 	}
 	defer s.mu.Unlock()
 	switch {
+	case m.restarting.Load():
+		refuse(errRestarting)
+		return
 	case !s.inLine:
 		refuse(errLineStopped)
 		return
@@ -126,6 +129,8 @@ func (m *Coordinator) Prompt(ctx context.Context, f Follower, p PromptParams, an
 }
 
 var errLineStopped = &Error{Code: codeLineUnavailable, Message: "The line stopped."}
+
+var errRestarting = &Error{Code: codeRestarting, Message: "The runner is restarting. Send this again once it's back."}
 
 // steers is whether a prompt goes into the turn under way instead of waiting for it to end. Only a
 // person's does, since an agent's, such as another session's report, would land in the middle of

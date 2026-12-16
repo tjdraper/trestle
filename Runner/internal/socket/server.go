@@ -36,8 +36,12 @@ const protocolVersion = 1
 type Runner struct {
 	Name    string
 	Version string
-	OS      string
-	Arch    string
+	// Build is the carrying app's or package's build, and empty outside a release.
+	Build string
+	OS    string
+	Arch  string
+	// App is the path of the Trestle.app carrying the runner, and empty outside one.
+	App string
 }
 
 // Server answers clients on the runner's Unix socket.
@@ -61,6 +65,9 @@ type Server struct {
 	// Remote is the runners this runner paired with, which clients on its socket reach through
 	// it. Set it before Serve.
 	Remote *remote.Runners
+	// Restart starts restarting the runner and returns how many turns are under way. Set it
+	// before Serve, or leave it nil to refuse restarting.
+	Restart func() int
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
 
@@ -301,9 +308,9 @@ func (s *Server) answer(c *conn, m request) bool {
 	case "health", "ping":
 		c.reply(m.ID, struct{}{})
 	case "runner/status":
-		c.reply(m.ID, map[string]any{"runner": map[string]string{
-			"name": s.runner.Name, "version": s.runner.Version, "os": s.runner.OS, "arch": s.runner.Arch,
-		}})
+		s.status(c, m)
+	case "runner/restart":
+		s.restart(c, m)
 	case "lines/list":
 		s.listLines(c, m)
 	case "line/login/start":
@@ -312,6 +319,8 @@ func (s *Server) answer(c *conn, m request) bool {
 		s.loginInput(c, m)
 	case "line/login/cancel":
 		s.cancelLogin(c, m)
+	case "line/harness/update":
+		s.updateHarness(c, m)
 	default:
 		if s.answerNetwork(c, m) || s.answerRunners(c, m) || s.answerAttachments(c, m) || s.answerFiles(c, m) || s.answerSessions(c, m) {
 			return true

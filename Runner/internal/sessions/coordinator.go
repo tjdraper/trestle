@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/acp"
@@ -49,6 +50,7 @@ const (
 	codeInvalidParams   = -32602
 	codeInternal        = -32603
 	codeNeedsPerson     = 1004
+	codeRestarting      = 1006
 	codeNotFound        = 1010
 	codeSessionBusy     = 1011
 	codeHeldByTerminal  = 1012
@@ -137,6 +139,8 @@ type Coordinator struct {
 	TurnEnded func(sessionID string)
 
 	wg sync.WaitGroup
+	// restarting is set once the runner is restarting, after which no new turn starts.
+	restarting atomic.Bool
 
 	files fileListings
 

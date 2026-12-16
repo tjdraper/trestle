@@ -98,6 +98,7 @@ func runStatus(inv *invocation, args []string) error {
 			State   string `json:"state"`
 			Harness *struct {
 				Version          string `json:"version"`
+				Latest           string `json:"latest"`
 				LoginShell       string `json:"loginShell"`
 				LoginShellFailed bool   `json:"loginShellFailed"`
 			} `json:"harness"`
@@ -117,6 +118,9 @@ func runStatus(inv *invocation, args []string) error {
 		}
 		if l.Harness != nil && l.Harness.Version != "" {
 			state += ", harness " + l.Harness.Version
+		}
+		if l.Harness != nil && l.Harness.Latest != "" {
+			state += " (" + l.Harness.Latest + " is out)"
 		}
 		login := map[string]string{
 			"authenticated":   "logged in",

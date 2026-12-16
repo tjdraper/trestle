@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -128,6 +129,76 @@ func TestStatusAfterHello(t *testing.T) {
 	}}
 	assertJSON(t, "hello", helloAnswer, wantHello)
 	assertJSON(t, "runner/status", statusAnswer, wantStatus)
+}
+
+func TestStatusNamesTheBuildAndTheAppCarryingTheRunner(t *testing.T) {
+	// Arrange
+	path, _ := start(t, func(s *Server) {
+		s.runner.Build = "2026.1"
+		s.runner.App = "/Applications/Trestle.app"
+	})
+	c := dial(t, path)
+	send(t, c, hello)
+	receive(t, c)
+
+	// Act
+	send(t, c, `{"jsonrpc":"2.0","id":2,"method":"runner/status","params":{}}`)
+	answer := receive(t, c)
+
+	// Assert
+	assertJSON(t, "runner/status", answer, map[string]any{"jsonrpc": "2.0", "id": 2.0, "result": map[string]any{
+		"runner": map[string]any{
+			"name": "Ivy", "version": "0.1.0", "build": "2026.1", "os": "macOS", "arch": "arm64", "app": "/Applications/Trestle.app",
+		},
+	}})
+}
+
+func TestRestartAnswersWithTheTurnsUnderWay(t *testing.T) {
+	// Arrange
+	restarted := 0
+	path, _ := start(t, func(s *Server) {
+		s.Restart = func() int {
+			restarted++
+			return 2
+		}
+	})
+	c := dial(t, path)
+	send(t, c, hello)
+	receive(t, c)
+
+	// Act
+	send(t, c, `{"jsonrpc":"2.0","id":2,"method":"runner/restart","params":{}}`)
+	answer := receive(t, c)
+
+	// Assert
+	assertJSON(t, "runner/restart", answer, map[string]any{"jsonrpc": "2.0", "id": 2.0, "result": map[string]any{"turnsRunning": 2.0}})
+	if restarted != 1 {
+		t.Errorf("restarted %d times, want once", restarted)
+	}
+}
+
+func TestHarnessUpdateIsRefusedWithoutAPerson(t *testing.T) {
+	for name, tc := range map[string]struct{ interactive, byPerson bool }{
+		"not interactive":         {false, true},
+		"not said to be a person": {true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			path, _ := start(t, nil)
+			c := dial(t, path)
+			send(t, c, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"protocolVersion":1,"interactive":%t}}`, tc.interactive))
+			receive(t, c)
+
+			// Act
+			send(t, c, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"line/harness/update","params":{"lineId":"claude","byPerson":%t}}`, tc.byPerson))
+			answer := receive(t, c)
+
+			// Assert
+			if code := errorCode(answer); code != codeNeedsPerson {
+				t.Errorf("answered %v, want needsPerson", answer)
+			}
+		})
+	}
 }
 
 func TestUnknownMethodAndNotification(t *testing.T) {

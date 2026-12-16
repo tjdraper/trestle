@@ -43,7 +43,7 @@ for arch in $ARCHS; do
         CC="$(xcrun --find clang) -arch $arch" \
         CGO_CFLAGS="-isysroot $SDKROOT -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
         CGO_LDFLAGS="-isysroot $SDKROOT -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
-        go build -trimpath -ldflags "-X main.version=$MARKETING_VERSION" \
+        go build -trimpath -ldflags "-X main.version=$MARKETING_VERSION -X main.build=$CURRENT_PROJECT_VERSION" \
         -o "$work/trestle-$arch" ./cmd/trestle)
     slices+=("$work/trestle-$arch")
 

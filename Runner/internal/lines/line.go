@@ -81,6 +81,10 @@ type HarnessInfo struct {
 	// LoginShellFailed is whether the login shell couldn't be read, so only the runner's own PATH
 	// was searched. On the Mac, that's usually the shell waiting on a privacy prompt.
 	LoginShellFailed bool `json:"loginShellFailed,omitempty"`
+	// Latest is the harness's newest release, when it's newer than Version.
+	Latest string `json:"latest,omitempty"`
+	// Updatable is whether the manifest names the harness's update command.
+	Updatable bool `json:"updatable,omitempty"`
 }
 
 // Capabilities is what the line offers, from its answer to initialize.
@@ -134,6 +138,10 @@ type Line struct {
 	state       State
 	supervising bool
 	harness     installedHarness
+	// latest is the harness's newest release, as its updater's source last said.
+	latest string
+	// updating lets one harness update run at a time.
+	updating sync.Mutex
 	// searched is the login shell whose PATH didn't have the harness, the last time it was missing.
 	searched searchedShell
 	caps     *Capabilities
@@ -170,7 +178,10 @@ func (l *Line) Info() Info {
 		info.Offered = &offered
 	}
 	if h := l.manifest.Harness; h != nil {
-		info.Harness = &HarnessInfo{Version: l.harness.version, Minimum: h.Minimum}
+		info.Harness = &HarnessInfo{Version: l.harness.version, Minimum: h.Minimum, Updatable: h.Update != nil && len(h.Update.Args) > 0}
+		if l.latest != "" && l.harness.version != "" && compareVersions(l.latest, l.harness.version) > 0 {
+			info.Harness.Latest = l.latest
+		}
 		if l.state == StateHarnessMissing {
 			info.Harness.LoginShell, info.Harness.LoginShellFailed = l.searched.shell, l.searched.failed
 		}

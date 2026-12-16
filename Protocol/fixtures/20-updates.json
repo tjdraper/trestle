@@ -1,0 +1,36 @@
+{
+  "description": "The Mac app reads which build of the runner is running, and from which copy of Trestle.app, to compare with the build it carries. The runner says a newer Claude Code is out, a person updates it from the app, and the line reports the new version. An agent running the CLI without a terminal can't update it. The app, updated, restarts the runner, which lets the turn under way finish, refuses a new prompt meanwhile, then closes every connection and exits for launchd to start the new build.",
+  "connections": {
+    "mac": {"transport": "local", "interactive": true},
+    "agent": {"transport": "local", "interactive": false}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "2026.2", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "2026.1"}}}},
+    {"connection": "agent", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "trestle", "version": "2026.1", "platform": "macOS"}, "interactive": false}}},
+    {"connection": "agent", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "2026.1"}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "runner/status", "params": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"runner": {"name": "Ivy", "version": "2026.1", "build": "2026.1", "os": "macOS", "arch": "arm64", "app": "/Applications/Trestle.app"}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "lines/list", "params": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"lines": [{"lineId": "claude", "name": "Claude", "state": "running", "harness": {"version": "2.1.330", "minimum": "2.1.328", "latest": "2.1.331", "updatable": true}, "login": {"state": "authenticated"}}]}}},
+
+    {"connection": "agent", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "line/harness/update", "params": {"lineId": "claude", "byPerson": true}}},
+    {"connection": "agent", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "error": {"code": 1004, "message": "Only a person can update a harness."}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "line/harness/update", "params": {"lineId": "claude", "byPerson": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"harness": {"version": "2.1.331", "minimum": "2.1.328", "updatable": true}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/changed", "params": {"line": {"lineId": "claude", "name": "Claude", "state": "running", "harness": {"version": "2.1.331", "minimum": "2.1.328", "updatable": true}, "login": {"state": "authenticated"}}}}},
+    {"connection": "agent", "from": "runner", "message": {"jsonrpc": "2.0", "method": "line/changed", "params": {"line": {"lineId": "claude", "name": "Claude", "state": "running", "harness": {"version": "2.1.331", "minimum": "2.1.328", "updatable": true}, "login": {"state": "authenticated"}}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "runner/restart", "params": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"turnsRunning": 1}}},
+
+    {"connection": "agent", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "s_9f2c", "idempotencyKey": "k_20a", "prompt": [{"type": "text", "text": "Run the tests again."}]}}},
+    {"connection": "agent", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": 1006, "message": "The runner is restarting. Send this again once it's back."}}},
+
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "connection/closing", "params": {"reason": "runnerStopping"}}},
+    {"connection": "agent", "from": "runner", "message": {"jsonrpc": "2.0", "method": "connection/closing", "params": {"reason": "runnerStopping"}}}
+  ]
+}

@@ -23,6 +23,7 @@ public struct ProtocolError: Error, Codable, Sendable, Equatable {
     public static let rateLimited = 1003
     public static let needsPerson = 1004
     public static let pairingRefused = 1005
+    public static let restarting = 1006
     public static let notFound = 1010
     public static let sessionBusy = 1011
     public static let heldByTerminal = 1012
@@ -32,6 +33,7 @@ public struct ProtocolError: Error, Codable, Sendable, Equatable {
     public static let harnessTooOld = 1022
     public static let loginRequired = 1023
     public static let loginFailed = 1024
+    public static let harnessUpdateFailed = 1025
     public static let attachmentRejected = 1030
     public static let fileUnreadable = 1031
     public static let runnerUnreachable = 1050

@@ -7,6 +7,7 @@ struct TrestleApp: App {
     @State private var downloads = FileDownloads()
     #if os(macOS)
     @State private var palette = CommandPalettePresenter()
+    @State private var updater = AppUpdater()
     #endif
 
     var body: some Scene {
@@ -17,6 +18,7 @@ struct TrestleApp: App {
                 TabMenus(tabs: tabs)
                 CommandPaletteMenu(palette: palette, runners: runners, tabs: tabs)
                 SettingsMenu()
+                UpdateMenu(updater: updater)
                 TranscriptWidthMenu()
                 TranscriptTextSizeMenu()
             }
@@ -65,7 +67,9 @@ struct TrestleApp: App {
     private var dashboard: some View {
         DashboardView()
             #if os(macOS)
+            .onAppear(perform: MoveToApplications.offerIfNeeded)
             .modifier(OpensFirstRunAtLaunch())
+            .modifier(AsksAboutRunnerLeftBehind())
             #endif
             .environment(runners)
             .environment(tabs)

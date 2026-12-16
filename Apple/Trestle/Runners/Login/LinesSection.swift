@@ -5,6 +5,7 @@ import TrestleKit
 struct LinesSection: View {
     let link: RunnerLink
     @State private var failure: String?
+    @State private var updating: Set<String> = []
 
     var body: some View {
         Section("Agents") {
@@ -13,7 +14,11 @@ struct LinesSection: View {
             }
             ForEach(link.lines) { line in
                 LabeledContent {
-                    if line.needsLogin {
+                    if updating.contains(line.lineId) {
+                        ProgressView().controlSize(.small)
+                    } else if line.canUpdateHarness {
+                        Button("Update") { update(line) }
+                    } else if line.needsLogin {
                         Button("Log In…") { start(line) }
                     }
                 } label: {
@@ -23,6 +28,10 @@ struct LinesSection: View {
                             Text(line.name)
                             Text(line.summary)
                                 .foregroundStyle(line.needsAttention ? Color.orange : Color.secondary)
+                            if let latest = line.harness?.latest {
+                                Text(updating.contains(line.lineId) ? "Updating to \(latest)…" : "Update available: \(latest)")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -33,6 +42,24 @@ struct LinesSection: View {
         }
         .sheet(isPresented: Binding(get: { link.login != nil }, set: { if !$0 { link.endLogin() } })) {
             LineLoginSheet(link: link)
+        }
+    }
+
+    /// Runs the harness's own updater on the runner, which answers once it's done.
+    private func update(_ line: Line) {
+        guard let connection = link.connection else { return }
+        failure = nil
+        updating.insert(line.lineId)
+        Task {
+            defer { updating.remove(line.lineId) }
+            do {
+                _ = try await connection.updateHarness(lineId: line.lineId)
+            } catch let error as ProtocolError where error.code == ProtocolError.harnessUpdateFailed {
+                let output = if case .string(let text)? = error.data?["output"], !text.isEmpty { text } else { error.message }
+                failure = "\(line.name) didn't update. It said: \(output)"
+            } catch {
+                failure = FailureText.describe(error)
+            }
         }
     }
 
@@ -70,6 +97,11 @@ extension Line {
     /// login wouldn't fix.
     var needsLogin: Bool {
         status == .running && (login?.status == .unauthenticated || login?.status == .unknown)
+    }
+
+    /// A newer harness, or one too old to run, that the runner can update with the harness's own updater.
+    var canUpdateHarness: Bool {
+        harness?.updatable == true && (harness?.latest != nil || status == .harnessTooOld)
     }
 
     var needsAttention: Bool {

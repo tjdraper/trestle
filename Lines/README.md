@@ -17,7 +17,7 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
   "name": "Claude",
   "icon": "icon.svg",
   "agent": {"command": "${lineDir}/claude-agent-acp", "args": [], "env": {"CLAUDE_CODE_EXECUTABLE": "${harness}"}},
-  "harness": {"command": "claude", "versionArgs": ["--version"], "minimum": "2.1.328", "fallbackDirs": ["~/.local/bin"]},
+  "harness": {"command": "claude", "versionArgs": ["--version"], "minimum": "2.1.328", "fallbackDirs": ["~/.local/bin"], "update": {"latest": "https://downloads.claude.ai/claude-code-releases/latest", "args": ["update"]}},
   "login": {"command": "${harness}", "args": ["auth", "login"], "env": {"BROWSER": "/usr/bin/false"}},
   "oversight": {
     "modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"],
@@ -32,6 +32,7 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
 - **`icon`** is an SVG or PNG file in the line's folder, at most 256 KiB.
 - **`agent`** starts the ACP agent. It runs in your home folder, with the environment your login shell sets up, plus `env`.
 - **`harness`** is the program the agent drives. The runner finds `command` on your login shell's PATH and checks that `versionArgs` prints a version at least `minimum`. Leave it out for an agent that needs nothing else.
+- **`update`** says how the harness updates itself, for a harness that can. `latest` is an https URL that answers the version of the harness's newest release as text, from where the harness's own updater looks, which the runner reads about once a day to tell you when a newer one is out. `args` are the arguments that run the harness's own updater, such as `["update"]` for `claude update`, which runs when a person chooses Update.
 - **`fallbackDirs`** are folders the runner also looks in for the harness when the login shell's PATH doesn't have it, each absolute or starting with `~/`. The runner asks the login shell without a terminal, so it misses a folder that only an interactive shell, or a shell other than the login shell, adds to the PATH. Name the folder the harness's installer uses. A harness found there has that folder added to the end of the agent's PATH.
 - **`login`** logs the harness in, in a pseudo-terminal the runner relays to a client. Leave it out for a line with no login.
 - **`${lineDir}`** is the line's folder, and **`${harness}`** is the harness's path. They work in `command`, `args`, and `env`.

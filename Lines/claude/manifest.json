@@ -9,7 +9,11 @@
     "command": "claude",
     "versionArgs": ["--version"],
     "minimum": "2.1.328",
-    "fallbackDirs": ["~/.local/bin"]
+    "fallbackDirs": ["~/.local/bin"],
+    "update": {
+      "latest": "https://downloads.claude.ai/claude-code-releases/latest",
+      "args": ["update"]
+    }
   },
   "login": {
     "command": "${harness}",

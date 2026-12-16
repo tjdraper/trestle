@@ -28,3 +28,26 @@ Adapted from Locus Git Gui's and Hive's release scripts (`Scripts/release.sh`, `
   - On iPad and iPhone, a TestFlight build about to expire (F5).
 
 **Done when:** a release build installs on Ivy and your laptop, updates itself to a newer one, and the runner restarts into the new version; a copy replaced by hand asks to update its runner, and does; and a runner with an older Claude Code shows a notice in the toolbar whose Update button brings it to the latest version.
+
+## Progress
+
+The first session did the engine part:
+
+- `Scripts/release.sh`, with `--rehearsal` for trying an update on one Mac, `Scripts/sparkle-tools.sh`, and `Scripts/README.md`. The feed is `docs/appcast.xml` on GitHub Pages, and the release notes are in `docs/release-notes/`.
+- Sparkle in the app (`Apple/Trestle/Updates/`), with Check for Updates… in the app menu, and Move to Applications at launch.
+- `runner/status` gives the runner's `build`, and its `app` to clients on the Unix socket. `runner/restart` lets the turns under way finish, for up to 10 minutes, refuses new ones with `restarting` (1006), then exits for launchd or systemd to start the new build.
+- After a Sparkle update, the relaunched app restarts the runner without asking. A copy replaced by hand asks, with Update Now and Later (`Runners/ThisMac/RunnerLeftBehind.swift`).
+- Each runner checks the harness's latest release once a day, from the manifest's `harness.update.latest`, and `line/harness/update` runs its updater, needing a person. Settings shows "Update available" with an Update button.
+
+A rehearsal update on Ivy found that a runner built before this slice reports no build or app, and doesn't know `runner/restart`. The app now treats such a runner as older, and restarts it with `launchctl kickstart -k`. It also found that a runner left behind loses the folder access macOS gave Trestle.app once the app is replaced, so sessions under it can't read a removable volume until it restarts.
+
+Left for the second session:
+
+- The notices area, and everything on its list. Sparkle's scheduled update should become a notice in place of its window, through Sparkle's gentle reminders, as Locus Git Gui's `UpdateReminder` does. The runner's restart progress and "Later" on the runner dialog belong there too.
+- The done-when checks, which need you: a session run by Ivy's runner can't install a build without ending its own turn. GitHub Pages also needs turning on (`Scripts/README.md`).
+- Check in an installed build that registering the runner again from a second copy of the app works, since `SMAppService` is asked to unregister the other copy's agent from this one.
+
+Follow-ups:
+
+- The Claude line compares with the `latest` channel. A Mac set to Claude's `stable` channel (`autoUpdatesChannel`) would be offered a release `claude update` doesn't install.
+- `Scripts/build-runner-linux.sh` doesn't set the runner's build yet (G5).

@@ -18,11 +18,15 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/service"
 )
 
-// Release builds set this with -ldflags "-X main.version=<version>".
-var version = "dev"
+// Release builds set these with -ldflags "-X main.version=<version> -X main.build=<build>". The
+// build is the carrying app's or package's, which goes up with every release.
+var (
+	version = "dev"
+	build   = ""
+)
 
 const usage = `usage:
-  trestle                     print the version
+  trestle                     print the version and build
   trestle <command>           use the runner (trestle help lists the commands)
   trestle runner              run the runner in the foreground
   trestle runner install      run the runner at login, on Linux
@@ -51,6 +55,10 @@ var errUsage = errors.New("unknown command")
 
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
+		if build != "" {
+			_, err := fmt.Fprintf(out, "trestle %s (build %s)\n", version, build)
+			return err
+		}
 		_, err := fmt.Fprintf(out, "trestle %s\n", version)
 		return err
 	}
@@ -63,7 +71,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return service.Run(ctx, service.Config{DataDir: dataDir, Version: version, Log: service.NewLogger()})
+		return service.Run(ctx, service.Config{DataDir: dataDir, Version: version, Build: build, Log: service.NewLogger()})
 	case args[1] == "install" && len(args) == 2:
 		return service.Install(ctx)
 	case args[1] == "uninstall" && len(args) == 2:

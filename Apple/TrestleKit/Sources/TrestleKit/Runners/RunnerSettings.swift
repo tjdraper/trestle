@@ -134,3 +134,32 @@ extension RunnerConnection {
         try await call("files/browse", path.map { ["path": $0] } ?? [:], as: BrowsedFolder.self)
     }
 }
+
+/// What a runner says about itself, from `runner/status` (spec §6).
+public struct RunnerStatus: Codable, Sendable, Equatable {
+    public let name: String
+    public let version: String?
+    /// The build of the app or package carrying the runner, which goes up with every release, and
+    /// nil outside one.
+    public let build: String?
+    // The protocol's own name for the operating system.
+    // swiftlint:disable:next identifier_name
+    public let os: String?
+    public let arch: String?
+    /// The path of the Trestle.app carrying the runner, on a Mac.
+    public let app: String?
+}
+
+extension RunnerConnection {
+    public func status() async throws -> RunnerStatus {
+        struct Answer: Decodable { let runner: RunnerStatus }
+        return try await call("runner/status", as: Answer.self).runner
+    }
+
+    /// Restarts the runner once the turns under way end, and answers how many are. The runner then
+    /// closes this connection.
+    public func restartRunner() async throws -> Int {
+        struct Answer: Decodable { let turnsRunning: Int }
+        return try await call("runner/restart", as: Answer.self).turnsRunning
+    }
+}

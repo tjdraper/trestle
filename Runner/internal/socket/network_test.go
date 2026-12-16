@@ -615,6 +615,8 @@ func TestRunnersPairOnlyWhenAllowedAndNeverActForAPerson(t *testing.T) {
 	settingsFromRunner := ask(t, conn, 5, "settings/update", map[string]any{"settings": map[string]int{"closeIdleSessionsAfter": 60}, "byPerson": true})
 	revokeFromRunner := ask(t, conn, 6, "devices/revoke", map[string]string{"deviceId": clu.id})
 	relayFromRunner := ask(t, conn, 7, "runners/relay", map[string]string{"name": "Ivy"})
+	restartFromRunner := ask(t, conn, 8, "runner/restart", nil)
+	updateFromRunner := ask(t, conn, 9, "line/harness/update", map[string]any{"lineId": "claude", "byPerson": true})
 	disallowed := ask(t, mac, 7, "settings/update", allow(false))
 	closing := receiveUntil(t, conn, isMethod("connection/closing"))
 	_, afterDisallowing := f.signIn(t, clu)
@@ -641,7 +643,10 @@ func TestRunnersPairOnlyWhenAllowedAndNeverActForAPerson(t *testing.T) {
 	if kind := devices[len(devices)-1].(map[string]any)["kind"]; kind != "runner" {
 		t.Errorf("a device that paired through a window for a runner, saying it's a cli, is a %v", kind)
 	}
-	for name, m := range map[string]map[string]any{"settings/update": settingsFromRunner, "devices/revoke": revokeFromRunner} {
+	for name, m := range map[string]map[string]any{
+		"settings/update": settingsFromRunner, "devices/revoke": revokeFromRunner,
+		"runner/restart": restartFromRunner, "line/harness/update": updateFromRunner,
+	} {
 		if errorCode(m) != codeNeedsPerson {
 			t.Errorf("%s from a runner got %v, want needsPerson", name, m)
 		}
