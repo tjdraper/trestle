@@ -42,34 +42,35 @@ Check off a slice here when its "done when" is true.
 - [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [x] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
 - [x] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
-- [ ] [E6. First run](21-E6-FirstRun.md): UI, 1 session, installed build
-- [ ] [E7. Mac release and updates](22-E7-MacReleaseAndUpdates.md): Engine, 1–2 sessions, installed build, needs you
-- [ ] [E8. Files from sessions](23-E8-FilesFromSessions.md): Mixed, 1–2 sessions
+- [ ] [E6. Steering a running turn](21-E6-SteeringARunningTurn.md): Mixed, 1–2 sessions
+- [ ] [E7. First run](22-E7-FirstRun.md): UI, 1 session, installed build
+- [ ] [E8. Mac release and updates](23-E8-MacReleaseAndUpdates.md): Engine, 1–2 sessions, installed build, needs you
+- [ ] [E9. Files from sessions](24-E9-FilesFromSessions.md): Mixed, 1–2 sessions
 
 ### Phase F: iPad and iPhone
 
-- [ ] [F1. iOS release script and first TestFlight build](24-F1-IOSReleaseScriptAndFirstTestFlightBuild.md): Engine, 1 session, needs you
-- [ ] [F2. Trestle on iPad](25-F2-TrestleOnIPad.md): UI, 1–2 sessions, TestFlight
-- [ ] [F3. Trestle on iPhone](26-F3-TrestleOnIPhone.md): UI, 1–2 sessions, TestFlight
-- [ ] [F4. Push notifications](27-F4-PushNotifications.md): Mixed, 1–2 sessions, TestFlight, needs you
-- [ ] [F5. Build expiry warnings](28-F5-BuildExpiryWarnings.md): Engine, 1 session, TestFlight
+- [ ] [F1. iOS release script and first TestFlight build](25-F1-IOSReleaseScriptAndFirstTestFlightBuild.md): Engine, 1 session, needs you
+- [ ] [F2. Trestle on iPad](26-F2-TrestleOnIPad.md): UI, 1–2 sessions, TestFlight
+- [ ] [F3. Trestle on iPhone](27-F3-TrestleOnIPhone.md): UI, 1–2 sessions, TestFlight
+- [ ] [F4. Push notifications](28-F4-PushNotifications.md): Mixed, 1–2 sessions, TestFlight, needs you
+- [ ] [F5. Build expiry warnings](29-F5-BuildExpiryWarnings.md): Engine, 1 session, TestFlight
 
 ### Phase G: The Linux app
 
-- [ ] [G1. The Linux app and its runners](29-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
-- [ ] [G2. The Linux dashboard, tabs, and windows](30-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
-- [ ] [G3. The Linux session view and composer](31-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
-- [ ] [G4. Linux notifications](32-G4-LinuxNotifications.md): Mixed, 1 session
-- [ ] [G5. Linux packages and updates](33-G5-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
+- [ ] [G1. The Linux app and its runners](30-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
+- [ ] [G2. The Linux dashboard, tabs, and windows](31-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
+- [ ] [G3. The Linux session view and composer](32-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
+- [ ] [G4. Linux notifications](33-G4-LinuxNotifications.md): Mixed, 1 session
+- [ ] [G5. Linux packages and updates](34-G5-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](34-H1-TheTUI.md): UI, 2 sessions
+- [ ] [H1. The TUI](35-H1-TheTUI.md): UI, 2 sessions
 
 ### Phase I: Imports and open source
 
-- [ ] [I1. Importing Amp and OpenClaw sessions](35-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](36-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [ ] [I1. Importing Amp and OpenClaw sessions](36-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
+- [ ] [I2. README, writing a line, and public release](37-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 
@@ -79,7 +80,7 @@ Check off a slice here when its "done when" is true.
 | --- | --- | --- |
 | M1. Claude runs under Trestle | Run the runner on Ivy and Clu, start and continue Claude Code sessions with the `trestle` command, several at once, and search them | A1–A5, B1–B7 |
 | M2. From anywhere on your network | Pair a computer with a runner and drive its sessions with `trestle`, from Clu, Ivy, or your laptop, over the LAN or Tailscale | C1–C2 |
-| M3. The Mac app | Use Trestle on the Mac against Ivy and Clu, with the dashboard, tabs, windows, and the chat view, from a signed build that updates itself | D1, E1–E8 |
+| M3. The Mac app | Use Trestle on the Mac against Ivy and Clu, with the dashboard, tabs, windows, and the chat view, from a signed build that updates itself | D1, E1–E9 |
 | M4. iPad and iPhone | Use Trestle from TestFlight on iPad and iPhone, with a notification when a session needs you | F1–F5 |
 | M5. The Linux app | Use the Linux app on Clu | G1–G5 |
 | M6. The TUI | Use Trestle from a terminal | H1 |

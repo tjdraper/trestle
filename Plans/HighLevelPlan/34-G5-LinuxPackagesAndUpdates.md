@@ -11,7 +11,7 @@ Adapted from Locus Git Gui's `Linux/packaging/` and `Scripts/release-linux.sh`.
 - **Where WebEngine's sandbox can't start,** such as Ubuntu 23.10 and later without an AppArmor profile, the app says why and how to fix it, and never turns the sandbox off.
 - **Installing the runner** as a `systemd --user` service from the app, the Linux counterpart of E1.
 - **Updates** for the AppImage from an appcast, checked against the update key, as Locus Git Gui's are.
-- **The toolbar's notices area,** as E7 builds it on the Mac, with a harness's available update and its Update button.
+- **The toolbar's notices area,** as E8 builds it on the Mac, with a harness's available update and its Update button.
 - **The tarball** of `trestle` and the adapter for computers that only run sessions, and `trestle update`, which checks the same feed and key and restarts the runner.
 - **The icon** from A1 installed into `hicolor`: `Linux/packaging/trestle.svg` as `scalable/apps`, and each `Linux/packaging/icons/<size>/trestle.png` as `<size>/apps`, with the 256 px PNG at the AppImage's root. The files are named `trestle`, not a reverse-DNS ID (§15).
 - **`bin/install`** for test builds, as Locus Git Gui has it.

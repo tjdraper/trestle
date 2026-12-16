@@ -1,12 +1,12 @@
-# E6. First run
+# E7. First run
 
 **Phase E: The Mac app** · UI, 1 session, installed build
 
 References like §4 point to [00-Info.md](00-Info.md).
 
-Until now, a new copy of Trestle opens to a dashboard with nothing in it, and the runner on this Mac starts only once someone finds Turn On in Settings › This Mac. This slice walks a new person from opening the app to their first session, before E7 ships builds to anyone else.
+Until now, a new copy of Trestle opens to a dashboard with nothing in it, and the runner on this Mac starts only once someone finds Turn On in Settings › This Mac. This slice walks a new person from opening the app to their first session, before E8 ships builds to anyone else.
 
-- **A first-run view in the dashboard window,** in place of the dashboard, not a sheet (§11). It shows on the first launch, and again on any launch where the app has no runner at all: this Mac's isn't registered and none is paired. Otherwise it stays away once it's finished or skipped. Settings › This Mac stays where these settings live, and E7's notices catch any that break later.
+- **A first-run view in the dashboard window,** in place of the dashboard, not a sheet (§11). It shows on the first launch, and again on any launch where the app has no runner at all: this Mac's isn't registered and none is paired. Otherwise it stays away once it's finished or skipped. Settings › This Mac stays where these settings live, and E8's notices catch any that break later.
 - **Each step shows its live state,** checked off when it's already done, so a Mac where the runner already runs, such as Ivy, goes straight to the end:
   1. **What Trestle is,** in a sentence or two: it runs your Claude Code sessions in the background on this Mac and your other computers, and you follow them from here or your phone.
   2. **Run the runner at login,** with the same registration as Settings (`LocalRunnerRegistration`). When macOS needs approval in Login Items, the step says so and opens System Settings there, then moves on once the runner is enabled and the app has connected to it.

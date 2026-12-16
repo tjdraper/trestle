@@ -1,4 +1,4 @@
-# E7. Mac release and updates
+# E8. Mac release and updates
 
 **Phase E: The Mac app** · Engine, 1–2 sessions, installed build, needs you
 
