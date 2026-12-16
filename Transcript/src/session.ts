@@ -25,6 +25,8 @@ export type Item = Base &
               content: unknown[];
               locations: unknown[];
               rawInput: unknown;
+              // The harness's own name for the tool, from the Claude adapter's `_meta.claudeCode.toolName`.
+              toolName: string | undefined;
           }
         | { kind: "plan"; entries: JsonRecord[]; markdown: string | undefined }
         | { kind: "note"; text: string; tone: "info" | "warning" | "error" }
@@ -44,9 +46,14 @@ export type Item = Base &
               response: JsonRecord | undefined;
               answeredBy: string | null | undefined;
               completed: boolean;
+              // The AskUserQuestion tool call it asks for, whose record stands for the form's.
+              asksForTool: boolean;
           }
         | { kind: "unknown"; label: string; value: unknown }
     );
+
+// Claude Code's tool for asking a person questions, which the transcript draws as their record.
+export const askUserQuestion = "AskUserQuestion";
 
 export type ItemOf<K extends Item["kind"]> = Extract<Item, { kind: K }>;
 
@@ -117,6 +124,8 @@ export class Session {
             }
             case "form/requested": {
                 const formId = asString(p.formId) ?? "";
+                const toolCallId = asString(asRecord(p.request)?.toolCallId);
+                const tool = toolCallId ? this.byKey.get(`tool:${subagent ?? ""}:${toolCallId}`) : undefined;
                 this.push(
                     {
                         kind: "form",
@@ -125,6 +134,7 @@ export class Session {
                         response: undefined,
                         answeredBy: undefined,
                         completed: false,
+                        asksForTool: tool?.kind === "tool" && tool.toolName === askUserQuestion,
                         subagent,
                     },
                     `form:${formId}`,
@@ -332,6 +342,7 @@ export class Session {
                           content: [],
                           locations: [],
                           rawInput: undefined,
+                          toolName: undefined,
                           subagent,
                       },
                       `tool:${subagent ?? ""}:${toolCallId}`,
@@ -342,6 +353,7 @@ export class Session {
         tool.title = asString(update.title) ?? tool.title;
         tool.toolKind = asString(update.kind) ?? tool.toolKind;
         tool.status = asString(update.status) ?? tool.status;
+        tool.toolName = asString(asRecord(asRecord(update._meta)?.claudeCode)?.toolName) ?? tool.toolName;
         // ACP replaces a tool call's content and locations with each update that carries them.
         if (Array.isArray(update.content)) {
             tool.content = update.content;

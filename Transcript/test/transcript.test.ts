@@ -442,6 +442,121 @@ test("permission requests and forms are drawn as records, with nothing to answer
     assert.ok(page.text().includes("Answered “Allow” on TJ's iPhone"));
 });
 
+test("Claude's questions are a line that opens to each answer, standing in for their form", () => {
+    // Arrange
+    const page = openTranscript();
+    const meta = { claudeCode: { toolName: "AskUserQuestion" } };
+    const rawInput = {
+        questions: [
+            { header: "Color", question: "Favorite color?", options: [{ label: "Blue" }] },
+            { header: "Pets", question: "Which pets?", multiSelect: true, options: [{ label: "Cat" }] },
+        ],
+    };
+    const request = {
+        mode: "form",
+        toolCallId: "ask",
+        message: "Please answer the following questions.",
+        requestedSchema: { type: "object", properties: { question_0: { type: "string", oneOf: [{ const: "Blue", title: "Blue" }] } } },
+    };
+
+    // Act
+    page.events([
+        update({ sessionUpdate: "tool_call", _meta: meta, toolCallId: "ask", title: "Asking for your input", status: "pending", rawInput }),
+        { method: "form/requested", params: { formId: "f", request } },
+    ]);
+    const waiting = page.root.querySelector<HTMLDetailsElement>("details.questions");
+    const waitingLine = waiting?.querySelector(".question-line")?.textContent;
+    const formHidden = page.root.querySelector<HTMLElement>(".item-form")?.hidden;
+    page.events([
+        {
+            method: "form/resolved",
+            params: { formId: "f", response: { action: "accept", content: {} }, answeredBy: { name: "Trestle on macOS" } },
+        },
+        update({
+            sessionUpdate: "tool_call_update",
+            _meta: meta,
+            toolCallId: "ask",
+            status: "completed",
+            content: [
+                {
+                    type: "content",
+                    content: {
+                        type: "text",
+                        text: 'The user answered: "Favorite color?"="Blue", "Which pets?"="Cat, Hamster". Read the answers carefully.',
+                    },
+                },
+            ],
+        }),
+    ]);
+
+    // Assert
+    assert.equal(formHidden, true, "the form's own record shows beside the questions");
+    assert.equal(waiting?.open, true);
+    assert.equal(waitingLine, "Asked 2 questions, waiting for your answer below");
+    const answered = page.root.querySelector<HTMLDetailsElement>("details.questions");
+    assert.equal(answered?.open, false);
+    assert.equal(answered?.querySelector(".question-line")?.textContent, "Answered 2 questions: Blue · Cat, Hamster");
+    assert.deepEqual(
+        [...page.root.querySelectorAll(".question-header")].map((header) => header.textContent),
+        ["Color", "Pets"],
+    );
+    assert.equal(page.root.querySelectorAll("input, select, textarea, form").length, 0);
+});
+
+test("Claude's questions left unanswered say they were skipped", () => {
+    // Arrange
+    const page = openTranscript();
+    const meta = { claudeCode: { toolName: "AskUserQuestion" } };
+
+    // Act
+    page.events([
+        update({
+            sessionUpdate: "tool_call",
+            _meta: meta,
+            toolCallId: "ask",
+            status: "completed",
+            rawInput: { questions: [{ header: "Fruit", question: "Favorite fruit?", options: [] }] },
+            content: [{ type: "content", content: { type: "text", text: "The user did not answer the questions." } }],
+        }),
+    ]);
+
+    // Assert
+    assert.equal(page.root.querySelector(".question-line")?.textContent, "Skipped 1 question: Favorite fruit?");
+    assert.equal(page.root.querySelector(".question-answer")?.textContent, "Skipped");
+});
+
+test("another form's fields are questions answered from its content", () => {
+    // Arrange
+    const page = openTranscript();
+    const request = {
+        message: "Pick a region",
+        requestedSchema: {
+            type: "object",
+            properties: {
+                region: { type: "string", title: "Region", enum: ["us", "eu"], enumNames: ["United States", "Europe"] },
+                count: { type: "integer", title: "Count" },
+            },
+        },
+    };
+
+    // Act
+    page.events([
+        { method: "form/requested", params: { formId: "f", request } },
+        {
+            method: "form/resolved",
+            params: { formId: "f", response: { action: "accept", content: { region: "eu" } }, answeredBy: { name: "Trestle on macOS" } },
+        },
+    ]);
+
+    // Assert
+    assert.equal(page.root.querySelector(".question-line")?.textContent, "Answered 2 questions: Europe");
+    assert.deepEqual(
+        [...page.root.querySelectorAll(".question-answer")].map((answer) => answer.textContent),
+        ["Left blank", "Europe"],
+    );
+    assert.ok(page.text().includes("Answered on Trestle on macOS"));
+});
+
 test("a streaming reply keeps the blocks it already drew", () => {
     const page = openTranscript();
     page.events([agentText("m", "First paragraph.\n\n")]);

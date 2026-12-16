@@ -6,7 +6,8 @@ import { acpImage, runnerImage } from "./images.ts";
 import { asArray, asNumber, asRecord, asString, type JsonRecord, prettyJson } from "./json.ts";
 import { codeBlock, renderMarkdown, StreamingMarkdown } from "./markdown.ts";
 import { pathElement, pathFromFileURL } from "./paths.ts";
-import { formatBytes, type Item, type ItemOf, type Part } from "./session.ts";
+import { answerText, askedQuestions, formQuestions, type Question, toolAnswers } from "./questions.ts";
+import { askUserQuestion, formatBytes, type Item, type ItemOf, type Part } from "./session.ts";
 
 // One drawn item. A view updates its element in place when its item changes, so a streaming reply
 // keeps the blocks it already drew.
@@ -24,7 +25,9 @@ export function createView(item: Item): ItemView {
         return new MessageView(item, element);
     }
     const draw = () => {
-        element.replaceChildren(...drawItem(item));
+        const nodes = drawItem(item);
+        element.replaceChildren(...nodes);
+        element.hidden = nodes.length === 0;
     };
     draw();
     return { element, update: draw };
@@ -228,6 +231,9 @@ function toolText(item: ItemOf<"tool">): string {
 }
 
 function drawTool(item: ItemOf<"tool">): Node[] {
+    if (item.toolName === askUserQuestion) {
+        return drawAsked(item);
+    }
     const status = h("span", `tool-status status-${item.status}`, statusLabels[item.status] ?? item.status);
     // Claude's titles often start with the kind already, as "Edit main.go" does.
     const kindLabel = kindLabels[item.toolKind] ?? item.toolKind;
@@ -425,6 +431,101 @@ function drawPermission(item: ItemOf<"permission">): Node[] {
 }
 
 function drawForm(item: ItemOf<"form">): Node[] {
+    if (item.asksForTool) {
+        return [];
+    }
+    const questions = item.request.mode === "url" ? [] : formQuestions(item.request);
+    if (questions.length === 0) {
+        return drawFormRecord(item);
+    }
+    const action = asString(item.response?.action);
+    const content = action === "accept" ? (asRecord(item.response?.content) ?? {}) : undefined;
+    let state: QuestionState = "cancelled";
+    if (item.answeredBy === undefined && item.response === undefined) {
+        state = "waiting";
+    } else if (content) {
+        state = "answered";
+    } else if (action === "decline") {
+        state = "skipped";
+    }
+    const answers = questions.map((question) => (content ? answerText(question, content) : undefined));
+    return drawQuestions(questions, answers, state, item.answeredBy ?? undefined);
+}
+
+// Claude Code's questions, from the tool call, since a stored session keeps no form. Its result names
+// each answer by its question.
+function drawAsked(item: ItemOf<"tool">): Node[] {
+    const questions = askedQuestions(item.rawInput);
+    const result = item.content.map((entry) => blockText(asRecord(asRecord(entry)?.content) ?? {})).join("\n");
+    const answered = toolAnswers(result);
+    let state: QuestionState = "waiting";
+    if (item.status === "failed") {
+        state = "cancelled";
+    } else if (item.status === "completed") {
+        state = answered.size > 0 ? "answered" : "skipped";
+    }
+    return drawQuestions(
+        questions,
+        questions.map((question) => answered.get(question.text)),
+        state,
+        undefined,
+    );
+}
+
+type QuestionState = "waiting" | "answered" | "skipped" | "cancelled";
+
+function counted(count: number): string {
+    return count === 1 ? "1 question" : `${count} questions`;
+}
+
+// Questions as one quiet line, which opens to each question with its answer below it. Open while they
+// wait, so the questions show beside the bar that answers them.
+function drawQuestions(
+    questions: Question[],
+    answers: (string | undefined)[],
+    state: QuestionState,
+    answeredBy: string | undefined,
+): Node[] {
+    const given = answers.filter((answer): answer is string => answer !== undefined);
+    const line = {
+        waiting: `Asked ${counted(questions.length)}, waiting for your answer below`,
+        answered:
+            given.length > 0 ? `Answered ${counted(questions.length)}: ${given.join(" · ")}` : `Answered ${counted(questions.length)}`,
+        skipped: questions.length === 1 ? `Skipped 1 question: ${questions[0]?.text ?? ""}` : `Skipped ${counted(questions.length)}`,
+        cancelled: `Cancelled ${counted(questions.length)}`,
+    }[state];
+    const unanswered = { waiting: undefined, answered: "Left blank", skipped: "Skipped", cancelled: "Cancelled" }[state];
+    const copyText = [line, ...questions.map((question, index) => `${question.text}\n${answers[index] ?? unanswered ?? ""}`.trim())].join(
+        "\n\n",
+    );
+    const summary = h(
+        "summary",
+        "question-summary",
+        h("span", "question-line", line),
+        copyButton("Copy questions and answers", () => copyText),
+    );
+    const rows = questions.map((question, index) => {
+        const answer = answers[index] ?? unanswered;
+        return h(
+            "li",
+            "question-row",
+            question.header ? h("span", "question-header", question.header) : undefined,
+            h("div", "question-text", question.text),
+            answer === undefined
+                ? undefined
+                : h("div", answers[index] === undefined ? "question-answer question-unanswered" : "question-answer", answer),
+        );
+    });
+    const by =
+        answeredBy && state !== "waiting"
+            ? h("div", "question-by", `${state === "answered" ? "Answered" : "Skipped"} on ${answeredBy}`)
+            : undefined;
+    const details = h("details", `questions questions-${state}`, summary, h("ol", "question-rows", ...rows), by);
+    details.open = state === "waiting";
+    return [details];
+}
+
+function drawFormRecord(item: ItemOf<"form">): Node[] {
     const message = asString(item.request.message) ?? "";
     const url = asString(item.request.url);
     let outcome = "Cancelled";

@@ -632,3 +632,67 @@ pre.code {
     flex-wrap: wrap;
     gap: 6px;
 }
+
+/* Questions a form asked */
+
+.questions > .question-summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--text-secondary);
+}
+
+.question-line {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.questions[open] .question-line {
+    white-space: normal;
+}
+
+.questions-waiting > .question-summary {
+    color: var(--accent);
+}
+
+.question-rows {
+    list-style: none;
+    margin: 6px 0 0 4px;
+    padding: 0 0 0 10px;
+    border-left: 2px solid var(--separator);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.question-header {
+    font-size: 0.78em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.question-text {
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.question-answer {
+    color: var(--text);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.question-unanswered {
+    color: var(--text-secondary);
+    font-style: italic;
+}
+
+.question-by {
+    margin: 6px 0 0 16px;
+    color: var(--text-secondary);
+    font-size: 0.88em;
+}
