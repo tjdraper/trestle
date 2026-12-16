@@ -55,7 +55,7 @@ struct DashboardSidebar: View {
     }
 }
 
-/// A runner, its connection's state, and every one of its projects, most recently used first.
+/// A runner, its connection's state, and its projects, most recently used first.
 private struct RunnerSidebarItem: View {
     let model: DashboardModel
     let link: RunnerLink
@@ -88,8 +88,21 @@ private struct RunnerSidebarItem: View {
         }
     }
 
+    /// A project whose sessions are all archived stays out of the way, as the archive keeps them, and
+    /// comes back with its next session. A favorite or the selected project always shows.
     private var projects: [Project] {
-        link.sessions.projects.sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+        link.sessions.projects
+            .filter { project in project.favorite == true || isSelected(project) || hasUnarchivedSessions(project) }
+            .sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+    }
+
+    private func hasUnarchivedSessions(_ project: Project) -> Bool {
+        link.sessions.byID.values.contains { $0.projectId == project.projectId && $0.archived != true }
+    }
+
+    private func isSelected(_ project: Project) -> Bool {
+        guard let selected = model.place.project else { return false }
+        return selected.runnerID == link.id && selected.projectId == project.projectId
     }
 }
 
