@@ -259,6 +259,11 @@ final class RunnerLink: Identifiable {
         }
     }
 
+    /// Whether a window on this device is the one a person is looking at for the session.
+    func isRead(_ sessionId: String) -> Bool {
+        followers[sessionId]?.reads == true
+    }
+
     func unfollow(_ sessionId: String) {
         guard followers.removeValue(forKey: sessionId) != nil, let connection else { return }
         Task { try? await connection.unfollow(sessionId) }

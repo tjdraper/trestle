@@ -9,6 +9,7 @@ struct TrestleApp: App {
     #if os(macOS)
     @State private var palette = CommandPalettePresenter()
     @State private var updater = AppUpdater()
+    @State private var alerts = SessionAlerts()
     #endif
 
     var body: some Scene {
@@ -37,6 +38,9 @@ struct TrestleApp: App {
                     DraftWindow(reference: reference)
                 }
             }
+            #if os(macOS)
+            .modifier(StartsSessionAlerts(alerts: alerts))
+            #endif
             .environment(runners)
             .environment(tabs)
             .environment(downloads)
@@ -75,6 +79,7 @@ struct TrestleApp: App {
             .onAppear(perform: MoveToApplications.offerIfNeeded)
             .modifier(OpensFirstRunAtLaunch())
             .modifier(AsksAboutRunnerLeftBehind())
+            .modifier(StartsSessionAlerts(alerts: alerts))
             #endif
             .environment(runners)
             .environment(tabs)
