@@ -9,7 +9,7 @@ Read how Locus Git Gui's iOS version does tabs on iPad first (`LocusGitGuiIOS/`)
 - **The dashboard and sessions in tabs** (§11), sized for iPad, with a hardware keyboard's shortcuts.
 - **The composer** with the software keyboard, attachments from Photos and Files, and dictation through the system's own.
 - **The native bar** for permission requests and forms (E4).
-- **Files from sessions** (E9), previewed with Quick Look and saved to Files or shared.
+- **Files from sessions** (E8), previewed with Quick Look and saved to Files or shared.
 - **Reconnecting** after the app was in the background, from where it left off (§7).
 - **Reading a session,** by the Mac's rule (E3): a session counts as read only while it's the selected tab, in a scene that's in the foreground and active. Switching tabs, sending the app to the background, or locking the iPad stops reading it, and a session left in another tab or window stays unread. Today the iPad never reads a session, so one read only there stays unread everywhere.
 

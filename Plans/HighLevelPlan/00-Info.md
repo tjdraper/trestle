@@ -44,8 +44,8 @@ Check off a slice here when its "done when" is true.
 - [x] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
 - [x] [E6. Steering a running turn](21-E6-SteeringARunningTurn.md): Mixed, 1–2 sessions
 - [x] [E7. First run](22-E7-FirstRun.md): UI, 1 session, installed build
-- [ ] [E8. Mac release and updates](23-E8-MacReleaseAndUpdates.md): Engine, 1–2 sessions, installed build, needs you
-- [ ] [E9. Files from sessions](24-E9-FilesFromSessions.md): Mixed, 1–2 sessions
+- [ ] [E8. Files from sessions](23-E8-FilesFromSessions.md): Mixed, 1–2 sessions
+- [ ] [E9. Mac release and updates](24-E9-MacReleaseAndUpdates.md): Engine, 1–2 sessions, installed build, needs you
 
 ### Phase F: iPad and iPhone
 

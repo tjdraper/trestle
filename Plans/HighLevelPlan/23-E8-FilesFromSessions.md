@@ -1,4 +1,4 @@
-# E9. Files from sessions
+# E8. Files from sessions
 
 **Phase E: The Mac app** · Mixed, 1–2 sessions
 
