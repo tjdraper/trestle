@@ -42,7 +42,7 @@ Check off a slice here when its "done when" is true.
 - [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [x] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
 - [x] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
-- [ ] [E6. Steering a running turn](21-E6-SteeringARunningTurn.md): Mixed, 1–2 sessions
+- [x] [E6. Steering a running turn](21-E6-SteeringARunningTurn.md): Mixed, 1–2 sessions
 - [ ] [E7. First run](22-E7-FirstRun.md): UI, 1 session, installed build
 - [ ] [E8. Mac release and updates](23-E8-MacReleaseAndUpdates.md): Engine, 1–2 sessions, installed build, needs you
 - [ ] [E9. Files from sessions](24-E9-FilesFromSessions.md): Mixed, 1–2 sessions
