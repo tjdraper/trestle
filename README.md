@@ -9,6 +9,24 @@ Trestle is a native front-end for the coding agents you already use. It doesn't 
 
 Trestle is in planning. Nothing here runs yet.
 
+## Reaching a runner from other computers
+
+A runner listens only on its Unix socket until you give it network addresses. Name every address it should serve, since the list replaces the last one, such as its Tailscale address and its local one:
+
+```sh
+trestle listen 100.94.109.87 10.0.0.4
+```
+
+`trestle listen all` serves every address the computer has, including networks it joins later. Change the addresses before opening a pairing window, since a pairing code carries the addresses the runner listens on at that moment.
+
+A firewall that drops incoming connections by default, such as ufw on Omarchy and Ubuntu, drops these too, and pairing fails with none of the runner's addresses answering. Allow the runner's port, 4485 unless you changed it with `--port`, from your local network:
+
+```sh
+sudo ufw allow in on <interface> from <your network, such as 10.0.0.0/24> to any port 4485 proto tcp comment trestle
+```
+
+Tailscale's own rules let its traffic through ufw, so a Tailscale address needs no rule.
+
 ## For agents: sessions on another runner
 
 A session can start, follow, and hear back from a session on another of your computers, through its own computer's runner, without SSH or a key of its own. Every `trestle` command takes `--runner <name>` to act on another runner.

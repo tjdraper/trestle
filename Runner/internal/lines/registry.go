@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -27,6 +28,9 @@ type Options struct {
 	// Environment is the environment lines and their logins run in. It's asked once, and again
 	// after a failure.
 	Environment func(context.Context) ([]string, error)
+	// LoginShell is the path of the login shell Environment asks, which clients get the name of
+	// while a harness is missing.
+	LoginShell string
 	// RestartDelay is how long the runner waits before restarting a line after its first quick
 	// crash, doubling with each one after.
 	RestartDelay time.Duration
@@ -47,7 +51,12 @@ type Registry struct {
 	env   []string
 	// envFailedAt is when the login shell last couldn't be read, so env is only the runner's own.
 	envFailedAt time.Time
+	// envReadAt is when env was last read, and envStale whether a harness went missing since, so
+	// the next check reads it again, in case the person changed their shell's PATH.
+	envReadAt   time.Time
+	envStale    bool
 	environFunc func(context.Context) ([]string, error)
+	shell       string
 
 	// notifyMu orders what subscribers are told, and keeps List's callback from interleaving with
 	// a change.
@@ -72,6 +81,7 @@ func NewRegistry(ctx context.Context, manifests []Manifest, opts Options) *Regis
 		log:          opts.Log,
 		restartDelay: opts.RestartDelay,
 		environFunc:  opts.Environment,
+		shell:        opts.LoginShell,
 		logins:       map[string]*Login{},
 		changed:      make(chan struct{}),
 	}
@@ -172,13 +182,22 @@ func (r *Registry) Close() {
 // and asking on every check would hold each one up for the shell's whole timeout.
 const envRetryAfter = time.Minute
 
-// environment is the environment lines run in, asked for once, and again after a failure.
+// envRecheckAfter is the least time between reads of the login shell's environment while a
+// harness is missing, since every client listing lines checks the harness again.
+const envRecheckAfter = 5 * time.Second
+
+// environment is the environment lines run in, asked for once, and again after a failure or
+// after a harness went missing.
 func (r *Registry) environment(ctx context.Context) []string {
 	r.envMu.Lock()
 	defer r.envMu.Unlock()
-	if r.env == nil || !r.envFailedAt.IsZero() && time.Since(r.envFailedAt) >= envRetryAfter {
+	failedAged := !r.envFailedAt.IsZero() && time.Since(r.envFailedAt) >= envRetryAfter
+	staleAged := r.envFailedAt.IsZero() && r.envStale && time.Since(r.envReadAt) >= envRecheckAfter
+	if r.env == nil || failedAged || staleAged {
 		env, err := r.environFunc(ctx)
 		r.envFailedAt = time.Time{}
+		r.envReadAt = time.Now()
+		r.envStale = false
 		if err != nil {
 			r.log.Warn("using the runner's own environment for lines, since the login shell's couldn't be read", "error", err)
 			r.envFailedAt = time.Now()
@@ -186,6 +205,24 @@ func (r *Registry) environment(ctx context.Context) []string {
 		r.env = env
 	}
 	return r.env
+}
+
+// recheckEnvironment has the next check of a harness read the login shell's environment again.
+func (r *Registry) recheckEnvironment() {
+	r.envMu.Lock()
+	defer r.envMu.Unlock()
+	r.envStale = true
+}
+
+// loginShell is the login shell's name, such as zsh, and whether its environment couldn't be read
+// the last time it was asked.
+func (r *Registry) loginShell() (name string, failed bool) {
+	r.envMu.Lock()
+	defer r.envMu.Unlock()
+	if r.shell != "" {
+		name = filepath.Base(r.shell)
+	}
+	return name, !r.envFailedAt.IsZero()
 }
 
 // Login is a login running for a line.

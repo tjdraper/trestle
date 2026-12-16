@@ -11,6 +11,11 @@ public struct Line: Codable, Sendable, Equatable, Identifiable {
     public struct Harness: Codable, Sendable, Equatable {
         public let version: String?
         public let minimum: String?
+        /// While the harness is missing, the login shell whose PATH the runner searched, such as zsh.
+        public let loginShell: String?
+        /// While the harness is missing, whether that shell couldn't be read, which on the Mac is
+        /// usually the shell waiting on a privacy prompt nobody has answered.
+        public let loginShellFailed: Bool?
     }
 
     public struct Login: Codable, Sendable, Equatable {

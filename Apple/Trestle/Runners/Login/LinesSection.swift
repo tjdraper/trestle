@@ -81,7 +81,16 @@ extension Line {
         case .starting: return "Starting…"
         case .restarting: return "Restarting after a crash…"
         case .crashed: return "Crashed, and keeps crashing"
-        case .harnessMissing: return "Its harness isn't installed on this runner"
+        case .harnessMissing:
+            // The runner searches the login shell's PATH, which a terminal running another shell
+            // may not share, so the harness may well be installed.
+            if harness?.loginShellFailed == true {
+                return "Couldn't read the login shell's PATH. On a Mac, look for a prompt asking to allow Trestle access."
+            }
+            if let shell = harness?.loginShell {
+                return "Its harness wasn't found on the PATH \(shell) sets up at login"
+            }
+            return "Its harness wasn't found on this runner"
         case .harnessTooOld:
             return "Needs version \(harness?.minimum ?? "?") or later, and has \(harness?.version ?? "an older one")"
         case .running, .unknown:

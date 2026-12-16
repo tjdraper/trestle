@@ -47,11 +47,24 @@ struct TrestleApp: App {
                 .environment(runners)
                 .task { runners.start() }
         }
+
+        // A window of its own, over the dashboard, so the dashboard stays usable behind it.
+        Window("Welcome to Trestle", id: FirstRunGate.windowID) {
+            FirstRunView()
+                .environment(runners)
+                .environment(tabs)
+                .task { runners.start() }
+        }
+        .restorationBehavior(.disabled)
+        .windowResizability(.contentMinSize)
         #endif
     }
 
     private var dashboard: some View {
         DashboardView()
+            #if os(macOS)
+            .modifier(OpensFirstRunAtLaunch())
+            #endif
             .environment(runners)
             .environment(tabs)
             .task {

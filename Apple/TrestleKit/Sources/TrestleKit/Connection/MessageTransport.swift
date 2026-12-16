@@ -39,18 +39,34 @@ public final class NetworkTransport: MessageTransport {
         let wrongKey = Mutex(false)
         let parameters = NWParameters(tls: PinnedKey.tlsOptions(pin: pin) { wrongKey.withLock { $0 = true } })
 
-        let winner = await withTaskGroup(of: NetworkTransport?.self) { group in
+        let winner = await withTaskGroup(of: Attempt.self) { group in
             for endpoint in endpoints {
-                group.addTask { try? await connect(to: endpoint, using: parameters) }
+                group.addTask {
+                    guard let transport = try? await connect(to: endpoint, using: parameters) else { return .failed }
+                    return .connected(transport)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: permissionWait)
+                return .timedOut
             }
             var winner: NetworkTransport?
-            for await transport in group {
-                guard let transport else { continue }
-                if winner == nil {
-                    winner = transport
+            var pending = endpoints.count
+            for await attempt in group {
+                switch attempt {
+                case .connected(let transport):
+                    pending -= 1
+                    if winner == nil {
+                        winner = transport
+                        group.cancelAll()
+                    } else {
+                        transport.close()
+                    }
+                case .failed:
+                    pending -= 1
+                    if pending == 0 { group.cancelAll() }
+                case .timedOut:
                     group.cancelAll()
-                } else {
-                    transport.close()
                 }
             }
             return winner
@@ -58,6 +74,16 @@ public final class NetworkTransport: MessageTransport {
         if let winner { return winner }
         throw wrongKey.withLock { $0 } ? ConnectionError.wrongKey : ConnectionError.unreachable
     }
+
+    private enum Attempt: Sendable {
+        case connected(NetworkTransport)
+        case failed
+        case timedOut
+    }
+
+    /// How long an address waits on macOS's Local Network prompt before the race gives up on it.
+    /// Long enough for a person to read the prompt and allow it.
+    private static let permissionWait = Duration.seconds(60)
 
     private static func connect(to endpoint: NWEndpoint, using parameters: NWParameters) async throws -> NetworkTransport {
         let transport = NetworkTransport(connection: NWConnection(to: endpoint, using: parameters))
@@ -70,7 +96,11 @@ public final class NetworkTransport: MessageTransport {
                     case .ready:
                         waiting.withLock { $0.take() }?.resume()
                     // A connection waits, retrying, while its path is down, as when a Tailscale
-                    // address is offline. Racing the other addresses decides it instead.
+                    // address is offline. Racing the other addresses decides it instead. One
+                    // waiting on the Local Network prompt goes on once the person allows it, so the
+                    // first connection to a LAN address doesn't fail while the prompt is still up.
+                    case .waiting(let error) where Self.awaitsLocalNetworkPermission(error):
+                        break
                     case .waiting, .failed:
                         transport.connection.cancel()
                     case .cancelled:
@@ -87,6 +117,13 @@ public final class NetworkTransport: MessageTransport {
         }
         transport.receive()
         return transport
+    }
+
+    /// macOS reports a connection to a local address the app may not reach yet as a DNS policy
+    /// denial, while its Local Network prompt is up or after it was denied.
+    private static func awaitsLocalNetworkPermission(_ error: NWError) -> Bool {
+        if case .dns(let code) = error { return code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) }
+        return false
     }
 
     public func send(_ message: Data) async throws {

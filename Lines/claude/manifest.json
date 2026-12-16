@@ -8,7 +8,8 @@
   "harness": {
     "command": "claude",
     "versionArgs": ["--version"],
-    "minimum": "2.1.328"
+    "minimum": "2.1.328",
+    "fallbackDirs": ["~/.local/bin"]
   },
   "login": {
     "command": "${harness}",

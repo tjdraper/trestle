@@ -17,7 +17,7 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
   "name": "Claude",
   "icon": "icon.svg",
   "agent": {"command": "${lineDir}/claude-agent-acp", "args": [], "env": {"CLAUDE_CODE_EXECUTABLE": "${harness}"}},
-  "harness": {"command": "claude", "versionArgs": ["--version"], "minimum": "2.1.328"},
+  "harness": {"command": "claude", "versionArgs": ["--version"], "minimum": "2.1.328", "fallbackDirs": ["~/.local/bin"]},
   "login": {"command": "${harness}", "args": ["auth", "login"], "env": {"BROWSER": "/usr/bin/false"}},
   "oversight": {
     "modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"],
@@ -32,6 +32,7 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
 - **`icon`** is an SVG or PNG file in the line's folder, at most 256 KiB.
 - **`agent`** starts the ACP agent. It runs in your home folder, with the environment your login shell sets up, plus `env`.
 - **`harness`** is the program the agent drives. The runner finds `command` on your login shell's PATH and checks that `versionArgs` prints a version at least `minimum`. Leave it out for an agent that needs nothing else.
+- **`fallbackDirs`** are folders the runner also looks in for the harness when the login shell's PATH doesn't have it, each absolute or starting with `~/`. The runner asks the login shell without a terminal, so it misses a folder that only an interactive shell, or a shell other than the login shell, adds to the PATH. Name the folder the harness's installer uses. A harness found there has that folder added to the end of the agent's PATH.
 - **`login`** logs the harness in, in a pseudo-terminal the runner relays to a client. Leave it out for a line with no login.
 - **`${lineDir}`** is the line's folder, and **`${harness}`** is the harness's path. They work in `command`, `args`, and `env`.
 - **`oversight`** lists the line's modes, and the values of each config option that changes how much the harness asks before acting, from most oversight to least. Lowering oversight needs a person, and a mode or value it doesn't list counts as the least (`Protocol/spec.md` §5). Name every option that changes permissions.
@@ -45,5 +46,7 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
 `BROWSER=/usr/bin/false` stops `claude auth login` opening a browser on the runner's computer, which may be on the other side of the room from you. The link goes to the client that started the login instead.
 
 Claude Code sets `CLAUDE_CODE_SESSION_ID` in its Bash tool's environment, so the Claude line names it in `sessionEnv`. The adapter runs every session in one process and chooses a new session's ID itself, so the runner can't set a per-session variable of its own.
+
+Claude Code's installer puts `claude` in `~/.local/bin` and adds that folder to the PATH only in the shell config it chooses, so the Claude line names it in `fallbackDirs`. Without it, a Mac whose login shell is zsh and whose terminal runs fish, with only fish's config adding the folder, would report Claude Code missing.
 
 The settings commands cover Claude Code's `/plugin`, its aliases `/plugins` and `/marketplace`, and `/mcp`, which the adapter runs without a permission request, as well as `/permissions`, `/hooks`, `/config`, and `/add-dir`.

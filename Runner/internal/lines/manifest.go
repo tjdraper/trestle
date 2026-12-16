@@ -46,6 +46,9 @@ type Harness struct {
 	Command     string   `json:"command"`
 	VersionArgs []string `json:"versionArgs"`
 	Minimum     string   `json:"minimum"`
+	// FallbackDirs are folders, absolute or starting with ~/, searched when the login shell's PATH
+	// doesn't have the harness, such as where the harness's installer puts it.
+	FallbackDirs []string `json:"fallbackDirs,omitempty"`
 }
 
 // Oversight orders the line's modes, and the values of each config option that changes
@@ -150,6 +153,13 @@ func (m Manifest) check() error {
 	}
 	if m.Harness != nil && (m.Harness.Command == "" || m.Harness.Minimum != "" && parseVersion(m.Harness.Minimum) == nil) {
 		return errors.New("its harness needs a command, and a minimum that's a version such as 2.1.328")
+	}
+	if m.Harness != nil {
+		for _, dir := range m.Harness.FallbackDirs {
+			if !filepath.IsAbs(dir) && !strings.HasPrefix(dir, "~/") {
+				return errors.New("its harness's fallbackDirs must be absolute or start with ~/")
+			}
+		}
 	}
 	commands := []Command{m.Agent}
 	if m.Login != nil {

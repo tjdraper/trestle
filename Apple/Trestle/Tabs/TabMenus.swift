@@ -12,6 +12,8 @@ struct TabMenus: Commands {
         CommandGroup(before: .windowList) {
             Button("Show Dashboard") { tabs.showDashboard(with: openWindow) }
                 .keyboardShortcut("0")
+            // Brings back the first run, to finish a step that was skipped or to pair a runner.
+            Button("Welcome to Trestle") { openWindow(id: FirstRunGate.windowID) }
             Divider()
             ForEach(1 ..< 9) { number in
                 Button("Select Tab \(number)") { select { $0.indices.contains(number - 1) ? $0[number - 1] : nil } }

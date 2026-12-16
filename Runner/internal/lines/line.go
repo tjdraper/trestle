@@ -71,10 +71,16 @@ type Offered struct {
 }
 
 // HarnessInfo is the harness's version, left out when the runner can't tell, and the manifest's
-// minimum.
+// minimum. While the harness is missing, it says where the runner looked, so a client can say the
+// harness wasn't found rather than that it isn't installed (Protocol/spec.md §6).
 type HarnessInfo struct {
 	Version string `json:"version,omitempty"`
 	Minimum string `json:"minimum,omitempty"`
+	// LoginShell is the name of the login shell whose PATH was searched, such as zsh.
+	LoginShell string `json:"loginShell,omitempty"`
+	// LoginShellFailed is whether the login shell couldn't be read, so only the runner's own PATH
+	// was searched. On the Mac, that's usually the shell waiting on a privacy prompt.
+	LoginShellFailed bool `json:"loginShellFailed,omitempty"`
 }
 
 // Capabilities is what the line offers, from its answer to initialize.
@@ -114,6 +120,11 @@ type Support struct {
 	ReadStatusOnly bool
 }
 
+type searchedShell struct {
+	shell  string
+	failed bool
+}
+
 // Line is one line: its manifest, and the agent process the runner keeps running for it.
 type Line struct {
 	manifest Manifest
@@ -123,8 +134,10 @@ type Line struct {
 	state       State
 	supervising bool
 	harness     installedHarness
-	caps        *Capabilities
-	support     Support
+	// searched is the login shell whose PATH didn't have the harness, the last time it was missing.
+	searched searchedShell
+	caps     *Capabilities
+	support  Support
 	// reportsLogin is whether the line answers auth/status and sends auth/status_update.
 	reportsLogin bool
 	login        LoginStatus
@@ -158,6 +171,9 @@ func (l *Line) Info() Info {
 	}
 	if h := l.manifest.Harness; h != nil {
 		info.Harness = &HarnessInfo{Version: l.harness.version, Minimum: h.Minimum}
+		if l.state == StateHarnessMissing {
+			info.Harness.LoginShell, info.Harness.LoginShellFailed = l.searched.shell, l.searched.failed
+		}
 	}
 	return info
 }
@@ -290,7 +306,12 @@ func (l *Line) supervise(ctx context.Context) {
 		var tooOld *HarnessTooOldError
 		switch {
 		case errors.Is(err, ErrHarnessMissing):
-			log.Warn("the line's harness isn't installed")
+			shell, shellFailed := l.registry.loginShell()
+			log.Warn("the line's harness wasn't found", "loginShell", shell, "loginShellFailed", shellFailed)
+			l.registry.recheckEnvironment()
+			l.mu.Lock()
+			l.searched = searchedShell{shell: shell, failed: shellFailed}
+			l.mu.Unlock()
 			l.finish(StateHarnessMissing)
 			return
 		case errors.As(err, &tooOld):
@@ -358,6 +379,9 @@ func (l *Line) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if harness.fallbackDir != "" {
+			env = appendPath(env, harness.fallbackDir)
+		}
 	}
 
 	path, args, extra := l.manifest.expand(l.manifest.Agent, harness.path)
@@ -386,7 +410,7 @@ func (l *Line) run(ctx context.Context) error {
 		reportsLogin := l.reportsLogin
 		l.mu.Unlock()
 		l.registry.publish(l)
-		l.registry.log.Info("line started", "lineId", l.manifest.ID, "harnessVersion", harness.version)
+		l.registry.log.Info("line started", "lineId", l.manifest.ID, "harnessVersion", harness.version, "harnessFoundIn", harness.foundIn())
 		if reportsLogin {
 			go l.refreshLogin(ctx, conn)
 		}
@@ -593,6 +617,9 @@ func (l *Line) loginCommand(ctx context.Context) (login.Spec, error) {
 		var err error
 		if harness, err = findHarness(ctx, l.manifest.Harness, env); err != nil {
 			return login.Spec{}, err
+		}
+		if harness.fallbackDir != "" {
+			env = appendPath(env, harness.fallbackDir)
 		}
 	}
 	path, args, extra := l.manifest.expand(*l.manifest.Login, harness.path)

@@ -198,6 +198,13 @@ final class RunnerLink: Identifiable {
         self.settings = try await connection.updateSettings(changed, from: settings)
     }
 
+    /// Lists the lines again, which has the runner check again for a harness that was missing or
+    /// too old.
+    func recheckLines() async {
+        guard let connection, let listed = try? await connection.lines() else { return }
+        lines = listed
+    }
+
     func startLogin(_ line: Line) async throws {
         guard let connection else { throw ConnectionError.closed }
         let login = LineLogin(lineName: line.name, runnerName: name)

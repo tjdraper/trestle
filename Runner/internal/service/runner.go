@@ -79,6 +79,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Version:      cfg.Version,
 		Log:          cfg.Log,
 		Environment:  lines.LoginShellEnvironment,
+		LoginShell:   os.Getenv("SHELL"),
 		RestartDelay: time.Second,
 	})
 	defer registry.Close()

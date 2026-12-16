@@ -97,16 +97,23 @@ func runStatus(inv *invocation, args []string) error {
 			Name    string `json:"name"`
 			State   string `json:"state"`
 			Harness *struct {
-				Version string `json:"version"`
+				Version          string `json:"version"`
+				LoginShell       string `json:"loginShell"`
+				LoginShellFailed bool   `json:"loginShellFailed"`
 			} `json:"harness"`
 			Login struct {
 				State string `json:"state"`
 			} `json:"login"`
 		}
 		_ = json.Unmarshal(raw, &l)
-		state := map[string]string{"harnessMissing": "harness not installed", "harnessTooOld": "harness too old"}[l.State]
+		state := map[string]string{"harnessMissing": "harness not found", "harnessTooOld": "harness too old"}[l.State]
 		if state == "" {
 			state = l.State
+		}
+		if h := l.Harness; l.State == "harnessMissing" && h != nil && h.LoginShellFailed {
+			state += " (the login shell couldn't be read; on a Mac, look for a privacy prompt for Trestle)"
+		} else if l.State == "harnessMissing" && h != nil && h.LoginShell != "" {
+			state += " on " + h.LoginShell + "'s login PATH"
 		}
 		if l.Harness != nil && l.Harness.Version != "" {
 			state += ", harness " + l.Harness.Version
