@@ -60,9 +60,12 @@ type Session struct {
 	followers    map[Follower]bool
 	pending      map[string]*request
 	// queue holds prompts sent during a turn, which go to the line in order once it ends.
-	queue   []queuedPrompt
-	idle    *time.Timer
-	deleted bool
+	queue []queuedPrompt
+	// cancelling is set once the turn under way is stopped, so a prompt sent after that, such
+	// as by stopping and sending at once, waits for the next turn instead of going into this one.
+	cancelling bool
+	idle       *time.Timer
+	deleted    bool
 	// sink takes what the line sends about the session in place of its stream, while the
 	// session is read for someone other than its followers, such as the search index.
 	sink func(kind string, update json.RawMessage)

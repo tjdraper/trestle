@@ -83,6 +83,9 @@ type Capabilities struct {
 	SetTitle bool               `json:"setTitle"`
 	Delete   bool               `json:"delete"`
 	Read     bool               `json:"read"`
+	// Steer is whether a prompt sent during a turn can go into that turn, through the steering
+	// extension the Claude adapter offers (Protocol/spec.md §9).
+	Steer bool `json:"steer"`
 }
 
 // PromptCapabilities is ACP's, with its defaults filled in.
@@ -451,7 +454,10 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		Meta struct {
 			// The Claude adapter's extension for reading a stored session without opening it.
 			SessionRead json.RawMessage `json:"sessionRead"`
-			JetBrains   struct {
+			Steering    struct {
+				Supported bool `json:"supported"`
+			} `json:"steering"`
+			JetBrains struct {
 				Air struct {
 					Capabilities []string `json:"capabilities"`
 				} `json:"air"`
@@ -478,6 +484,7 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		SetTitle: offered(agent.SessionCapabilities.Title),
 		Delete:   offered(agent.SessionCapabilities.Delete),
 		Read:     offered(answer.Meta.SessionRead),
+		Steer:    answer.Meta.Steering.Supported,
 	}
 	l.support = Support{
 		Load:           agent.LoadSession,

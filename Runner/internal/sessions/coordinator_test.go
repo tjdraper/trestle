@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -316,6 +317,167 @@ func TestPromptSentDuringATurnIsQueuedUntilItEnds(t *testing.T) {
 	}
 	if i, j := slices.Index(order, StateIdle), slices.Index(order, "echo of the report"); i < 0 || j < i {
 		t.Errorf("states and echoes came as %v, want the queued prompt echoed after the first turn ended", order)
+	}
+}
+
+// timeline is the follower's states, echoed prompts, and replies for the session, in order.
+func (f *follower) timeline(sessionID string) []string {
+	var order []string
+	for _, m := range f.messages() {
+		if m.Params["sessionId"] != sessionID {
+			continue
+		}
+		u, _ := m.Params["update"].(map[string]any)
+		content, _ := u["content"].(map[string]any)
+		switch {
+		case m.Method == "session/state":
+			order = append(order, "state "+m.Params["state"].(string))
+		case m.Method == "session/event" && u["sessionUpdate"] == "user_message_chunk":
+			order = append(order, "echo "+content["text"].(string))
+		case m.Method == "session/event" && u["sessionUpdate"] == "agent_message_chunk":
+			order = append(order, "reply "+content["text"].(string))
+		}
+	}
+	return order
+}
+
+func TestPersonsPromptDuringATurnGoesIntoItAndAnAgentsWaits(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "steered.json")
+	var turnsEnded atomic.Int32
+	m.TurnEnded = func(string) { turnsEnded.Add(1) }
+	ctx := context.Background()
+	mac, agent := newFollower("Trestle on macOS", true), newFollower("trestle on CLI", false)
+	if _, err := call(func(a Answer) { m.New(ctx, mac, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(func(a Answer) { m.Open(ctx, agent, OpenParams{SessionID: sessionA}, a) }); err != nil {
+		t.Fatal(err)
+	}
+	first := prompt("clean up")
+	first.SessionID = sessionA
+	if _, err := call(func(a Answer) { m.Prompt(ctx, mac, first, a) }); err != nil {
+		t.Fatal(err)
+	}
+	mac.waitFor(t, "the turn", isState(sessionA, StateRunning))
+	steer, report := prompt("use main instead"), prompt("the report")
+	steer.SessionID, report.SessionID = sessionA, sessionA
+
+	// Act
+	steered, steerErr := call(func(a Answer) { m.Prompt(ctx, mac, steer, a) })
+	requested := mac.waitFor(t, "the permission request", func(m message) bool { return m.Method == "permission/requested" })
+	queued, queueErr := call(func(a Answer) { m.Prompt(ctx, agent, report, a) })
+	outcome, _ := json.Marshal(map[string]string{"outcome": "selected", "optionId": "allow-once"})
+	id, _ := requested.Params["permissionId"].(string)
+	if _, err := call(func(a Answer) {
+		m.AnswerRequest(ctx, mac, AnswerParams{PermissionID: id, Outcome: outcome, ByPerson: true}, false, a)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mac.waitFor(t, "the queued prompt's reply", func(message) bool {
+		return slices.Contains(mac.texts(sessionA, "agent_message_chunk"), "Got the report.")
+	})
+	mac.waitFor(t, "the end of the second turn", func(m message) bool {
+		return isState(sessionA, StateIdle)(m) && m.Params["queued"] == nil
+	})
+
+	// Assert
+	if steerErr != nil || steered != (struct{}{}) {
+		t.Errorf("a person's prompt during the turn answered %v, %v, want {}", steered, steerErr)
+	}
+	if queueErr != nil || queued.(map[string]any)["queued"] != true {
+		t.Errorf("an agent's prompt during the turn answered %v, %v, want queued", queued, queueErr)
+	}
+	order := slices.DeleteFunc(mac.timeline(sessionA), func(s string) bool { return s == "state "+StateWaitingOnPerson })
+	want := []string{
+		"echo clean up", "state running", "echo use main instead", "state running", "reply Changed course.",
+		"state idle", "echo the report", "state running", "reply Got the report.", "state idle",
+	}
+	if !slices.Equal(order, want) {
+		t.Errorf("the session went %q, want %q", order, want)
+	}
+	if got := turnsEnded.Load(); got != 2 {
+		t.Errorf("%d turns ended, want 2: the steered turn ends once", got)
+	}
+}
+
+func TestPromptThatMissesTheTurnItWouldSteerGoesOnItsOwn(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "steered-as-the-turn-ends.json")
+	ctx := context.Background()
+	mac := newFollower("Trestle on macOS", true)
+	if _, err := call(func(a Answer) { m.New(ctx, mac, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	first, second := prompt("clean up"), prompt("and again")
+	first.SessionID, second.SessionID = sessionA, sessionA
+	if _, err := call(func(a Answer) { m.Prompt(ctx, mac, first, a) }); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := call(func(a Answer) { m.Prompt(ctx, mac, second, a) })
+	mac.waitFor(t, "the second prompt's reply", func(message) bool {
+		return slices.Contains(mac.texts(sessionA, "agent_message_chunk"), "Again.")
+	})
+	mac.waitFor(t, "the end of the second turn", func(m message) bool {
+		return isState(sessionA, StateIdle)(m) && m.Params["queued"] == nil && slices.Contains(mac.texts(sessionA, "agent_message_chunk"), "Again.")
+	})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("the prompt answered %v", err)
+	}
+	if got, want := mac.texts(sessionA, "user_message_chunk"), []string{"clean up", "and again"}; !slices.Equal(got, want) {
+		t.Errorf("echoed %q, want %q", got, want)
+	}
+}
+
+func TestPromptSentAfterStoppingWaitsForTheTurnToEnd(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "stopped-and-sent.json")
+	ctx := context.Background()
+	mac := newFollower("Trestle on macOS", true)
+	if _, err := call(func(a Answer) { m.New(ctx, mac, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	first, again := prompt("clean up"), prompt("start over")
+	first.SessionID, again.SessionID = sessionA, sessionA
+	if _, err := call(func(a Answer) { m.Prompt(ctx, mac, first, a) }); err != nil {
+		t.Fatal(err)
+	}
+	mac.waitFor(t, "the long command", func(m message) bool {
+		u, _ := m.Params["update"].(map[string]any)
+		return u["sessionUpdate"] == "tool_call"
+	})
+
+	// Act
+	if _, err := call(func(a Answer) { m.Cancel(ctx, sessionA, a) }); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := call(func(a Answer) { m.Prompt(ctx, mac, again, a) })
+	if _, err := call(func(a Answer) { m.SetTitle(ctx, sessionA, "Clean up", a) }); err != nil {
+		t.Fatal(err)
+	}
+	mac.waitFor(t, "the reply to the prompt sent after stopping", func(message) bool {
+		return slices.Contains(mac.texts(sessionA, "agent_message_chunk"), "Starting over.")
+	})
+
+	// Assert
+	if err != nil || queued.(map[string]any)["queued"] != true {
+		t.Fatalf("the prompt answered %v, %v, want queued", queued, err)
+	}
+	if got, want := mac.texts(sessionA, "user_message_chunk"), []string{"clean up", "start over"}; !slices.Equal(got, want) {
+		t.Errorf("echoed %q, want %q", got, want)
+	}
+	var ids []any
+	for _, msg := range mac.messages() {
+		if u, _ := msg.Params["update"].(map[string]any); u["sessionUpdate"] == "user_message_chunk" {
+			ids = append(ids, u["messageId"])
+		}
+	}
+	if len(ids) != 2 || ids[0] == nil || ids[0] == ids[1] {
+		t.Errorf("the echoes had message IDs %v, want one of its own for each prompt", ids)
 	}
 }
 

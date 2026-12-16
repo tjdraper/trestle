@@ -1,0 +1,185 @@
+{
+ "description": "A prompt meant to steer a turn reaches the adapter just after the turn ended, so the adapter answers promptRequired, and the prompt goes as a turn of its own.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       },
+       "steering": {
+        "supported": true
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "session/new",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "modes": {
+       "currentModeId": "default",
+       "availableModes": [
+        {
+         "id": "plan",
+         "name": "Plan"
+        },
+        {
+         "id": "default",
+         "name": "Manual"
+        },
+        {
+         "id": "bypassPermissions",
+         "name": "Bypass"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/prompt",
+     "params": {},
+     "id": 3
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "_session/steering",
+     "params": {},
+     "id": 4
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Done."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "stopReason": "end_turn"
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+      "outcome": "promptRequired",
+      "reason": "noRunningTurn"
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/prompt",
+     "params": {},
+     "id": 5
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Again."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "stopReason": "end_turn"
+     }
+    }
+   }
+  ]
+ ]
+}

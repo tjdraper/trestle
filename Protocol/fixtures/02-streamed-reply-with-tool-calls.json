@@ -1,5 +1,5 @@
 {
-  "description": "The Mac app starts a session and sends a prompt. The runner echoes the prompt, then streams a thought, a plan, an edit with its diff, a command with its output, the reply, usage, and a title. A second prompt during the turn is refused as busy. Afterwards the app sets the title, switches to a mode with more oversight, which needs no person, and changes the model.",
+  "description": "The Mac app starts a session and sends a prompt. The runner echoes the prompt, then streams a thought, a plan, an edit with its diff, a command with its output, the reply, usage, and a title. Afterwards the app sets the title, switches to a mode with more oversight, which needs no person, and changes the model.",
   "connections": {
     "mac": {"transport": "local", "interactive": true}
   },
@@ -17,9 +17,6 @@
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:1", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_1", "content": {"type": "text", "text": "Add a --version flag and run the tests."}}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:2", "update": {"sessionUpdate": "agent_thought_chunk", "messageId": "m_2", "content": {"type": "text", "text": "The flags are parsed in main.go."}}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:3", "update": {"sessionUpdate": "plan", "entries": [{"content": "Add the flag", "priority": "high", "status": "in_progress"}, {"content": "Run the tests", "priority": "medium", "status": "pending"}]}}}},
-
-    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "idempotencyKey": "k_7d3f", "prompt": [{"type": "text", "text": "Also update the README."}]}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "error": {"code": 1011, "message": "The session is in a turn."}}},
 
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:4", "update": {"sessionUpdate": "tool_call", "toolCallId": "tc_1", "title": "Edit main.go", "kind": "edit", "status": "pending", "locations": [{"path": "/Users/example/Scratch/todo-cli/main.go", "line": 12}]}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:8a1b3c5d-0000-4000-8000-000000000002", "position": "s9:5", "update": {"sessionUpdate": "tool_call_update", "toolCallId": "tc_1", "status": "completed", "content": [{"type": "diff", "path": "/Users/example/Scratch/todo-cli/main.go", "oldText": "flag.Parse()\n", "newText": "showVersion := flag.Bool(\"version\", false, \"print the version\")\nflag.Parse()\n"}]}}}},

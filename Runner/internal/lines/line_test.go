@@ -120,7 +120,7 @@ func TestLineStartsAndReportsItsLogin(t *testing.T) {
 	if got.Harness == nil || *got.Harness != (HarnessInfo{Version: "2.1.330", Minimum: "2.1.328"}) {
 		t.Errorf("harness %+v, want version 2.1.330 and minimum 2.1.328", got.Harness)
 	}
-	wantCaps := Capabilities{Prompt: PromptCapabilities{Image: true, EmbeddedContext: true}, SetTitle: true, Delete: true, Read: true}
+	wantCaps := Capabilities{Prompt: PromptCapabilities{Image: true, EmbeddedContext: true}, SetTitle: true, Delete: true, Read: true, Steer: true}
 	if got.Capabilities == nil || *got.Capabilities != wantCaps {
 		t.Errorf("capabilities %+v, want %+v", got.Capabilities, wantCaps)
 	}

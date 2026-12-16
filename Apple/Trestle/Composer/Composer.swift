@@ -162,7 +162,16 @@ struct Composer: View {
                 .buttonStyle(.borderless)
                 .font(.title2)
                 .disabled(!canSend)
-                .help(isTurnRunning ? "Send after the turn ends (Return), or stop it and send (⌥Return)" : "Send the prompt (Return)")
+                .help(sendHelp)
+        }
+    }
+
+    private var sendHelp: String {
+        switch (isTurnRunning, line) {
+        case (false, _): "Send the prompt (Return)"
+        case (true, let line?) where line.canSteer:
+            "Send it now, and \(line.name) reads it at its next step (Return), or stop the turn and send (⌥Return)"
+        case (true, _): "Send after the turn ends (Return), or stop it and send (⌥Return)"
         }
     }
 

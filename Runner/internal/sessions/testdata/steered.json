@@ -1,0 +1,284 @@
+{
+ "description": "A turn runs a long command, and a prompt sent meanwhile goes into it through the adapter's steering extension, as the Claude adapter 0.117.1 does. Claude then asks to run another command, and the turn ends once, answering the first prompt. A prompt queued behind the turn goes once it ends.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       },
+       "steering": {
+        "supported": true
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "session/new",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "modes": {
+       "currentModeId": "default",
+       "availableModes": [
+        {
+         "id": "plan",
+         "name": "Plan"
+        },
+        {
+         "id": "default",
+         "name": "Manual"
+        },
+        {
+         "id": "bypassPermissions",
+         "name": "Bypass"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/prompt",
+     "params": {},
+     "id": 3
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "tool_call",
+       "toolCallId": "tc_1",
+       "title": "sleep 30",
+       "kind": "execute",
+       "status": "in_progress"
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "_session/steering",
+     "params": {},
+     "id": 4
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+      "outcome": "injected"
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "tool_call_update",
+       "toolCallId": "tc_1",
+       "status": "completed"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "tool_call",
+       "toolCallId": "tc_2",
+       "title": "git checkout main",
+       "kind": "execute",
+       "status": "pending"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 0,
+     "method": "session/request_permission",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "toolCall": {
+       "toolCallId": "tc_2",
+       "title": "git checkout main",
+       "kind": "execute"
+      },
+      "options": [
+       {
+        "optionId": "allow-once",
+        "name": "Allow",
+        "kind": "allow_once"
+       },
+       {
+        "optionId": "reject-once",
+        "name": "Reject",
+        "kind": "reject_once"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 0,
+     "result": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "tool_call_update",
+       "toolCallId": "tc_2",
+       "status": "completed"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Changed course."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "stopReason": "end_turn"
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/prompt",
+     "params": {},
+     "id": 5
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Got the report."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "stopReason": "end_turn"
+     }
+    }
+   }
+  ]
+ ]
+}

@@ -48,7 +48,6 @@ struct ComposerTests {
         let opened = try await connection.newSession(lineId: "claude", cwd: "/Users/example/Scratch/todo-cli")
         let id = opened.session.sessionId
         try await connection.prompt(sessionId: id, content: [.text("Add a --version flag and run the tests.")])
-        _ = try? await connection.prompt(sessionId: id, content: [.text("Also update the README.")])
         try await connection.setTitle(sessionId: id, title: "Version flag")
 
         // Act
@@ -64,8 +63,8 @@ struct ComposerTests {
             .object(["type": .string("text"), "text": .string("Add a --version flag and run the tests.")]),
         ]))
         #expect(transport.sent[2]["params"]?["byPerson"] == nil)
-        #expect(transport.sent[5]["params"] == .object(["sessionId": .string(id), "modeId": .string("plan")]))
-        #expect(transport.sent[6]["params"] == .object([
+        #expect(transport.sent[4]["params"] == .object(["sessionId": .string(id), "modeId": .string("plan")]))
+        #expect(transport.sent[5]["params"] == .object([
             "sessionId": .string(id), "configId": .string("model"), "value": .string("opus"),
         ]))
     }
@@ -165,7 +164,6 @@ struct ComposerTests {
 
         // Act
         try await connection.prompt(sessionId: id, content: [.text("Add a --version flag and run the tests.")])
-        _ = try? await connection.prompt(sessionId: id, content: [.text("Also update the README.")])
         try await connection.setTitle(sessionId: id, title: "Version flag")
         try await connection.setMode(sessionId: id, modeId: "plan")
         try await connection.setOption(sessionId: id, configId: "model", value: "opus")

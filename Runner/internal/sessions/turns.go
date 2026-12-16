@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/attachments"
+	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
@@ -98,16 +99,23 @@ func (m *Coordinator) Prompt(ctx context.Context, f Follower, p PromptParams, an
 		return
 	}
 
+	steering := steers(f, s.line)
 	s.mu.Lock()
+	busy := s.state == StateRunning || s.state == StateWaitingOnPerson
+	if s.inLine && busy && steering && !s.cancelling {
+		s.mu.Unlock()
+		m.steer(s, prompt, inline, refuse, answer)
+		return
+	}
 	defer s.mu.Unlock()
 	switch {
 	case !s.inLine:
-		refuse(&Error{Code: codeLineUnavailable, Message: "The line stopped."})
+		refuse(errLineStopped)
 		return
-	case (s.state == StateRunning || s.state == StateWaitingOnPerson) && len(s.queue) >= maxQueued:
+	case busy && len(s.queue) >= maxQueued:
 		refuse(&Error{Code: codeSessionBusy, Message: "The session is in a turn, and has as many prompts waiting as it can hold."})
 		return
-	case s.state == StateRunning || s.state == StateWaitingOnPerson:
+	case busy:
 		s.queue = append(s.queue, queuedPrompt{prompt: prompt, inline: inline})
 		answer(map[string]any{"queued": true}, nil)
 		s.setStateLocked(s.state, nil)
@@ -115,6 +123,60 @@ func (m *Coordinator) Prompt(ctx context.Context, f Follower, p PromptParams, an
 	}
 	answer(struct{}{}, nil)
 	m.startTurnLocked(s, prompt, inline)
+}
+
+var errLineStopped = &Error{Code: codeLineUnavailable, Message: "The line stopped."}
+
+// steers is whether a prompt goes into the turn under way instead of waiting for it to end. Only a
+// person's does, since an agent's, such as another session's report, would land in the middle of
+// this session's work (Protocol/spec.md §9).
+func steers(f Follower, line *lines.Line) bool {
+	caps, _, _ := line.Capabilities()
+	return caps.Steer && f.Interactive()
+}
+
+// steer sends a prompt into the turn under way, which the harness reads at its next step. The
+// turn stays one turn: the line answers the prompt that started it once the harness is done with
+// both, so the session stays running and the turn ends once.
+func (m *Coordinator) steer(s *Session, prompt []json.RawMessage, inline []store.Attachment, refuse func(*Error), answer Answer) {
+	var res struct {
+		Outcome string `json:"outcome"`
+	}
+	// Without promptRequired, a prompt that reaches the adapter just after the turn ended starts a
+	// turn there that the runner wouldn't know was running.
+	err := s.line.Call(m.ctx, "_session/steering", map[string]any{
+		"sessionId": s.harnessID,
+		"prompt":    prompt,
+		"_meta":     map[string]any{"steering": map[string]any{"idleBehavior": "promptRequired"}},
+	}, &res)
+	if err != nil {
+		refuse(fromLine(s.line.ID(), err))
+		return
+	}
+	if res.Outcome != "promptRequired" {
+		m.removeInline(inline)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case res.Outcome != "promptRequired":
+		answer(struct{}{}, nil)
+		if s.inLine {
+			s.echoLocked(prompt)
+		}
+		m.log.Info("prompt steered a turn", "lineId", s.line.ID())
+	case !s.inLine:
+		refuse(errLineStopped)
+	case s.state == StateIdle:
+		answer(struct{}{}, nil)
+		m.startTurnLocked(s, prompt, inline)
+	default:
+		// The line's turn has ended and the runner is about to hear so, so this goes first.
+		s.queue = append([]queuedPrompt{{prompt: prompt, inline: inline}}, s.queue...)
+		answer(map[string]any{"queued": true}, nil)
+		s.setStateLocked(s.state, nil)
+	}
 }
 
 // maxQueued is how many prompts can wait for a session's turn to end.
@@ -125,11 +187,22 @@ const maxQueued = 16
 // a follower before the echoed prompt.
 func (m *Coordinator) startTurnLocked(s *Session, prompt []json.RawMessage, inline []store.Attachment) {
 	m.wg.Go(func() { m.turn(s, prompt, inline) })
-	for _, block := range prompt {
-		s.emitLocked("session/event", map[string]any{"update": map[string]any{"sessionUpdate": "user_message_chunk", "content": block}})
-	}
-	s.updatedAt, s.stopReason, s.failure = now(), "", nil
+	s.echoLocked(prompt)
+	s.updatedAt, s.stopReason, s.failure, s.cancelling = now(), "", nil, false
 	s.setStateLocked(StateRunning, nil)
+}
+
+// echoLocked shows a prompt the line has to the session's followers, since ACP doesn't report a
+// prompt to the client that sent it. Each prompt carries its own message ID, since clients join
+// chunks without one to the message before, and two prompts can follow each other with nothing
+// between, such as a steer the harness dropped when its turn was cancelled.
+func (s *Session) echoLocked(prompt []json.RawMessage) {
+	messageID := "prompt_" + randomID()
+	for _, block := range prompt {
+		s.emitLocked("session/event", map[string]any{"update": map[string]any{
+			"sessionUpdate": "user_message_chunk", "messageId": messageID, "content": block,
+		}})
+	}
 }
 
 // nextQueuedLocked starts the turn of the first prompt waiting, once a turn has ended.
@@ -150,8 +223,7 @@ func (s *Session) dropQueueLocked() {
 	}
 }
 
-// turn runs one prompt turn in the line, and reports how it ended. Attachments sent inline are
-// removed once the line has them, since the harness keeps them in its transcript.
+// turn runs one prompt turn in the line, and reports how it ended.
 func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.Attachment) {
 	started := time.Now()
 	var res struct {
@@ -159,11 +231,7 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.
 	}
 	err := s.line.Call(m.ctx, "session/prompt", map[string]any{"sessionId": s.harnessID, "prompt": prompt}, &res)
 	if err == nil {
-		for _, a := range inline {
-			if err := m.Attachments.Remove(m.ctx, a); err != nil {
-				m.log.Warn("couldn't remove an attachment the harness keeps")
-			}
-		}
+		m.removeInline(inline)
 	}
 	if m.TurnEnded != nil {
 		// Deferred before s.mu's unlock, so it runs after it.
@@ -173,7 +241,7 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.resolveAllLocked()
-	s.updatedAt = now()
+	s.updatedAt, s.cancelling = now(), false
 	s.turnEndedAt = time.Now()
 	if !s.inLine {
 		// The line stopped, and lineStopped has already ended the turn.
@@ -190,6 +258,16 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.
 	}
 	s.setStateLocked(StateIdle, ended)
 	m.nextQueuedLocked(s)
+}
+
+// removeInline removes the attachments a line has taken inline, since the harness keeps them in
+// its transcript.
+func (m *Coordinator) removeInline(inline []store.Attachment) {
+	for _, a := range inline {
+		if err := m.Attachments.Remove(m.ctx, a); err != nil {
+			m.log.Warn("couldn't remove an attachment the harness keeps")
+		}
+	}
 }
 
 // byPerson is whether a person chose a request: the client says so, at a connection that said a
@@ -303,6 +381,7 @@ func (m *Coordinator) Cancel(_ context.Context, id string, answer Answer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	answer(struct{}{}, nil)
+	s.cancelling = s.state == StateRunning || s.state == StateWaitingOnPerson
 	s.resolveAllLocked()
 }
 

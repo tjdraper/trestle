@@ -57,6 +57,12 @@ public struct Line: Codable, Sendable, Equatable, Identifiable {
         return settingsCommands?.contains(String(name)) ?? false
     }
 
+    /// Whether a person's prompt during a turn goes into it, which the harness reads at its next
+    /// step, instead of waiting for the turn to end (spec §9).
+    public var canSteer: Bool {
+        capabilities?["steer"] == .bool(true)
+    }
+
     public var status: State {
         switch state {
         case "starting": .starting
