@@ -33,7 +33,9 @@ export class VirtualList {
     private pendingAnchor: Anchor | undefined;
     private frame = 0;
     private lastAtEnd: boolean | undefined;
-    private settingScroll = false;
+    private lastScrollTop = 0;
+    // The position this list last set, so its own scroll event isn't taken for a person's.
+    private setScrollTop: number | undefined;
 
     constructor(scroller: HTMLElement) {
         this.scroller = scroller;
@@ -41,15 +43,19 @@ export class VirtualList {
         this.topSpacer.className = "spacer";
         this.bottomSpacer.className = "spacer";
         scroller.replaceChildren(this.topSpacer, this.content, this.bottomSpacer);
-        scroller.addEventListener("scroll", () => {
-            if (this.settingScroll) {
-                this.settingScroll = false;
-                return;
-            }
-            this.stickToEnd = this.distanceFromEnd() <= endSlack;
-            this.pendingAnchor = undefined;
-            this.schedule();
-        });
+        scroller.addEventListener("scroll", () => this.scrolled());
+        // A wheel or trackpad turned up lets go of the end before its scroll event arrives, so the
+        // next frame doesn't pull the transcript back down under the person's fingers.
+        scroller.addEventListener(
+            "wheel",
+            (event) => {
+                if (event.deltaY < 0 && this.stickToEnd && this.scroller.scrollTop > 0) {
+                    this.stickToEnd = false;
+                    this.pendingAnchor = undefined;
+                }
+            },
+            { passive: true },
+        );
         new ResizeObserver(() => this.schedule()).observe(scroller);
     }
 
@@ -129,6 +135,27 @@ export class VirtualList {
                 this.render();
             });
         }
+    }
+
+    private scrolled(): void {
+        const top = this.scroller.scrollTop;
+        const ownScroll = this.setScrollTop !== undefined && Math.abs(top - this.setScrollTop) < 1;
+        this.setScrollTop = undefined;
+        const movedUp = top < this.lastScrollTop - 0.5;
+        this.lastScrollTop = top;
+        if (ownScroll) {
+            return;
+        }
+        // Any move up lets go of the end, however small, or the slack below would snap it back.
+        // Content shrinking also moves the position up, but leaves it right at the end.
+        const distance = this.distanceFromEnd();
+        if (movedUp && distance >= 1) {
+            this.stickToEnd = false;
+        } else if (distance <= endSlack) {
+            this.stickToEnd = true;
+        }
+        this.pendingAnchor = undefined;
+        this.schedule();
     }
 
     private distanceFromEnd(): number {
@@ -250,8 +277,9 @@ export class VirtualList {
         }
         target = Math.max(0, Math.min(target, this.scroller.scrollHeight - viewport));
         if (Math.abs(this.scroller.scrollTop - target) >= 1) {
-            this.settingScroll = true;
             this.scroller.scrollTop = target;
+            this.setScrollTop = this.scroller.scrollTop;
+            this.lastScrollTop = this.setScrollTop;
         }
         if (anchor) {
             this.pendingAnchor = anchor;
