@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -21,20 +22,26 @@ struct AttachButton: View {
     }
 }
 
-/// The attachments waiting in the box, one chip each, above the text.
+/// The attachments waiting in the box, one chip each, above the text. Choosing a chip shows it in
+/// Quick Look.
 struct AttachmentChips: View {
     let attachments: [PromptAttachment]
     let remove: (PromptAttachment) -> Void
+    @State private var previewed: URL?
 
     var body: some View {
-        ScrollView(.horizontal) {
+        OverflowRow {
             HStack(spacing: 6) {
                 ForEach(attachments) { attachment in
-                    AttachmentChip(attachment: attachment) { remove(attachment) }
+                    AttachmentChip(
+                        attachment: attachment,
+                        preview: { previewed = attachment.previewURL() },
+                        remove: { remove(attachment) }
+                    )
                 }
             }
         }
-        .scrollIndicators(.never)
+        .quickLookPreview($previewed, in: attachments.compactMap { $0.previewURL() })
     }
 }
 
@@ -42,21 +49,29 @@ struct AttachmentChips: View {
 /// upload's progress, or why the runner refused it.
 private struct AttachmentChip: View {
     let attachment: PromptAttachment
+    let preview: () -> Void
     let remove: () -> Void
-    @State private var preview: NSImage?
+    @State private var thumbnail: NSImage?
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(nsImage: preview ?? NSImage())
-                .resizable()
-                .aspectRatio(contentMode: attachment.isImage ? .fill : .fit)
-                .frame(width: 32, height: 32)
-                .clipShape(.rect(cornerRadius: 5))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(attachment.name).lineLimit(1).truncationMode(.middle)
-                detail.font(.caption)
+            Button(action: preview) {
+                HStack(spacing: 8) {
+                    Image(nsImage: thumbnail ?? NSImage())
+                        .resizable()
+                        .aspectRatio(contentMode: attachment.isImage ? .fill : .fit)
+                        .frame(width: 32, height: 32)
+                        .clipShape(.rect(cornerRadius: 5))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(attachment.name).lineLimit(1).truncationMode(.middle)
+                        detail.font(.caption)
+                    }
+                    .frame(maxWidth: attachment.failure == nil ? 180 : 320, alignment: .leading)
+                }
+                .contentShape(.rect)
             }
-            .frame(maxWidth: attachment.failure == nil ? 180 : 320, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Quick Look \(attachment.name)")
             Button("Remove", systemImage: "xmark.circle.fill", action: remove)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -73,7 +88,8 @@ private struct AttachmentChip: View {
                 .strokeBorder(attachment.failure == nil ? AnyShapeStyle(.separator) : AnyShapeStyle(.red))
         }
         .help(attachment.failure ?? attachment.name)
-        .task(id: attachment.id) { preview = makePreview() }
+        .contextMenu { Button("Quick Look", action: preview) }
+        .task(id: attachment.id) { thumbnail = makeThumbnail() }
     }
 
     @ViewBuilder private var detail: some View {
@@ -88,7 +104,7 @@ private struct AttachmentChip: View {
         }
     }
 
-    private func makePreview() -> NSImage {
+    private func makeThumbnail() -> NSImage {
         switch attachment.source {
         case .image(let data):
             return NSImage(data: data) ?? NSImage()

@@ -31,6 +31,27 @@ function objectURL(data: string, mimeType: string): string | undefined {
     return bytes ? URL.createObjectURL(new Blob([bytes], { type })) : undefined;
 }
 
+// A drawn image opens larger in the app, from the bytes the transcript holds, since the page can't
+// read a blob: URL back under its content security policy.
+function previewable(image: HTMLImageElement, data: string, mimeType: string, name: string): void {
+    image.classList.add("previewable-image");
+    image.tabIndex = 0;
+    image.setAttribute("role", "button");
+    image.setAttribute("aria-label", image.alt ? `Preview ${image.alt}` : "Preview image");
+    const preview = () => post({ type: "previewImage", data, mimeType, name });
+    image.addEventListener("click", preview);
+    image.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            preview();
+        }
+    });
+}
+
+function fileName(location: string): string {
+    return location.split(/[/?#]/).filter(Boolean).pop() ?? "Image";
+}
+
 // Keyed by the content block itself, so an element drawn again after scrolling reuses its URL.
 const contentURLs = new WeakMap<object, string | null>();
 const allURLs = new Set<string>();
@@ -51,12 +72,15 @@ export function acpImage(block: object, data: string, mimeType: string): HTMLEle
     image.src = url;
     image.alt = "";
     image.decoding = "async";
+    previewable(image, data, mimeType, "Image");
     return image;
 }
 
 interface RemoteImage {
     state: "waiting" | "loading" | "loaded" | "failed";
     objectURL?: string;
+    data?: string;
+    mimeType?: string;
     message?: string;
 }
 
@@ -143,6 +167,7 @@ function fillPlaceholder(element: HTMLElement, source: Source): void {
         img.src = image.objectURL;
         img.alt = source.alt;
         img.title = source.location;
+        previewable(img, image.data ?? "", image.mimeType ?? "", fileName(source.location));
         element.append(img);
         return;
     }
@@ -225,7 +250,7 @@ export function imageLoaded(requestId: string, data: string, mimeType: string): 
     const loaded = objectURL(data, mimeType);
     if (loaded) {
         allURLs.add(loaded);
-        remoteImages.set(sourceKey, { state: "loaded", objectURL: loaded });
+        remoteImages.set(sourceKey, { state: "loaded", objectURL: loaded, data, mimeType });
     } else {
         remoteImages.set(sourceKey, { state: "failed", message: "The image isn't a PNG, JPEG, GIF, or WebP." });
     }

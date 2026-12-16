@@ -213,6 +213,10 @@ final class TranscriptBridge: NSObject {
         case "loadRunnerImage":
             guard let requestId = message["requestId"] as? String, let path = message["path"] as? String else { return }
             Task { send(await files.loadImage(requestId: requestId, path: path)) }
+        case "previewImage":
+            guard let text = message["data"] as? String, let data = Data(base64Encoded: text),
+                  let mimeType = message["mimeType"] as? String else { return }
+            files.previewImage(data, mimeType: mimeType, name: message["name"] as? String ?? "Image")
         case "fileMenu":
             #if os(macOS)
             guard let path = message["path"] as? String, let x = message["x"] as? Double, let y = message["y"] as? Double else { return }

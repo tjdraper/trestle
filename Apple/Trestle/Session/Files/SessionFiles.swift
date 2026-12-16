@@ -97,6 +97,24 @@ final class SessionFiles {
         }
     }
 
+    /// Shows an image the transcript drew in Quick Look, from the bytes it already holds, written to
+    /// a file Quick Look can open.
+    func previewImage(_ data: Data, mimeType: String, name: String) {
+        let type = mimeType == "image/jpg" ? "image/jpeg" : mimeType
+        guard TranscriptImages.types.contains(type), let ext = UTType(mimeType: type)?.preferredFilenameExtension else { return }
+        let base = (Self.name(of: name) as NSString).deletingPathExtension
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "Image Previews/\(UUID().uuidString)", directoryHint: .isDirectory)
+        let url = folder.appending(path: "\(base.isEmpty ? "Image" : base).\(ext)")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url)
+            preview = url
+        } catch {
+            downloads.fail(url.lastPathComponent, sessionId: follower.sessionId, message: "The image couldn't be previewed.")
+        }
+    }
+
     /// The bridge's `imageLoaded` or `imageFailed` message for an image file a person chose to load.
     func loadImage(requestId: String, path: String) async -> JSONValue {
         func failed(_ message: String) -> JSONValue {

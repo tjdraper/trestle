@@ -51,6 +51,23 @@ final class PromptAttachment: Identifiable {
 
     var isImage: Bool { UTType(mimeType: mimeType)?.conforms(to: .image) ?? false }
 
+    /// A file Quick Look can show: the file itself, or a pasted image written out once.
+    func previewURL() -> URL? {
+        switch source {
+        case .file(let url):
+            return url
+        case .image(let data):
+            let url = FileManager.default.temporaryDirectory
+                .appending(path: "Attachment Previews/\(id.uuidString)", directoryHint: .isDirectory)
+                .appending(path: name)
+            if !FileManager.default.fileExists(atPath: url.path) {
+                try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                guard (try? data.write(to: url)) != nil else { return nil }
+            }
+            return url
+        }
+    }
+
     /// The bytes to upload, read when the prompt is sent. A large file is mapped rather than read
     /// into memory.
     func data() throws -> Data {

@@ -45,6 +45,7 @@ The transcript posts objects to WebKit's `trestle` message handler, or as JSON s
 | `loadRunnerImage` | `requestId`, `path` | Reads the image file at `path` from the session's runner with `files/read`, relative to the session's folder unless it's absolute, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image", or the runner is trusted. |
 | `trustRunnerImages` | | Adds the session's runner to the device's trusted runners, listed in settings to remove. |
 | `fileMenu` | `path`, `x`, `y` | Shows a menu of what to do with the file at `path` on the session's runner, such as Quick Look or Save As…, at that point in the page. The file is read only once the person picks one. |
+| `previewImage` | `data`, `mimeType`, `name` | Shows an image the transcript drew larger, such as in Quick Look, from its bytes in base64. A person clicked it, or pressed Return or Space on it. |
 | `scrolled` | `atEnd` | Whether the end of the session is in view, such as to show a button that jumps to it. |
 | `painted` | | The page has drawn everything that arrived before `caughtUp`. The app ends its measure of opening the session. |
 

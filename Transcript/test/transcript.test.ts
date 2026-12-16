@@ -271,6 +271,27 @@ describe("images", () => {
         assert.equal(image?.getAttribute("alt"), "A chart");
     });
 
+    test("clicking a drawn image asks the app to preview its bytes", () => {
+        const page = openTranscript();
+        page.events([
+            update({
+                sessionUpdate: "agent_message_chunk",
+                messageId: "m",
+                content: { type: "image", data: samplePNG(), mimeType: "image/png" },
+            }),
+            agentText("n", `![A chart](${remote})`),
+        ]);
+        page.click(page.root.querySelector("img"));
+        page.click(buttonNamed(page.root, "Load image"));
+        const [request] = page.sent("loadImage");
+        page.receive({ type: "imageLoaded", requestId: request?.requestId, data: samplePNG(), mimeType: "image/png" });
+        page.click(page.root.querySelectorAll("img")[1] ?? null);
+        assert.deepEqual(page.sent("previewImage"), [
+            { type: "previewImage", data: samplePNG(), mimeType: "image/png", name: "Image" },
+            { type: "previewImage", data: samplePNG(), mimeType: "image/png", name: "chart.png" },
+        ]);
+    });
+
     test("trusting a host trusts that exact host and loads the image", () => {
         const page = openTranscript();
         page.events([agentText("m", `![A chart](${remote})`)]);
