@@ -67,7 +67,8 @@ body {
 .items {
     max-width: var(--content-width);
     margin: 0 auto;
-    padding: 0 20px;
+    /* Room past the last item, so the end of the conversation can scroll up clear of the composer. */
+    padding: 0 20px 18px;
 }
 
 .spacer {

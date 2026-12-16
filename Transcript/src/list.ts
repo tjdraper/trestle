@@ -241,7 +241,7 @@ export class VirtualList {
 
         let target: number;
         if (this.stickToEnd) {
-            target = Math.max(0, this.offsetOf(count) - viewport);
+            target = this.scroller.scrollHeight - viewport;
         } else if (anchor) {
             const index = this.items.findIndex((item) => item.key === anchor.key);
             target = index < 0 ? top : this.offsetOf(index) - anchor.offset;
