@@ -25,7 +25,8 @@ struct Composer: View {
     /// Changes chosen while the session isn't open in its line, which the first send applies.
     @State private var held: [OptionChange] = []
     @State private var completer = PromptCompleter()
-    /// The suggestion a person dismissed by typing or Escape, which stays hidden until the next.
+    /// The suggestion showing when a prompt was sent, hidden until the harness predicts the next
+    /// one. Typing only hides a suggestion until the box is empty again.
     @State private var dismissedSuggestion: String?
 
     var body: some View {
@@ -68,9 +69,6 @@ struct Composer: View {
         .background(TranscriptBackground.color)
         .focusedSceneValue(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
         .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
-        .onChange(of: text.isEmpty) { _, isEmpty in
-            if !isEmpty { dismissedSuggestion = info.suggestion }
-        }
         .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
             await completer.searchFiles(for: trigger, in: cwd, on: link.connection)
         }
@@ -115,16 +113,10 @@ struct Composer: View {
         }
     }
 
-    /// Tab or → fills in the suggestion without sending it, and Escape dismisses it.
+    /// Tab or → fills in the suggestion without sending it.
     private func handle(_ key: MarkdownEditor.Key, suggestion: String) -> Bool {
-        switch key {
-        case .tab, .rightArrow:
-            completer.proxy.replace(NSRange(location: 0, length: 0), with: suggestion)
-        case .escape:
-            dismissedSuggestion = suggestion
-        default:
-            return false
-        }
+        guard key == .tab || key == .rightArrow else { return false }
+        completer.proxy.replace(NSRange(location: 0, length: 0), with: suggestion)
         return true
     }
     #endif
@@ -278,6 +270,7 @@ struct Composer: View {
         // A person sent it, so a settings command in it carries their say-so (spec §5).
         let byPerson = line?.needsPerson(toSend: prompt) ?? false
         let changes = held
+        dismissedSuggestion = info.suggestion
         let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: cwd ?? "")
         isSending = true
         failure = nil
