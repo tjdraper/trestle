@@ -1,5 +1,6 @@
 import { post } from "./bridge.ts";
 import { h } from "./dom.ts";
+import { pathElement, pathFromFileURL } from "./paths.ts";
 
 // The page's content security policy allows images only from blob: URLs, so every image is bytes the
 // transcript already holds. A Markdown image's URL is never given to the page to load: a request for a
@@ -59,11 +60,25 @@ interface RemoteImage {
     message?: string;
 }
 
+// An image from outside the session: a URL on the web, or a file on the session's runner, such as a
+// screenshot the agent saved. Both are keyed by their source, so placeholders for the same image share
+// its state.
+interface Source {
+    kind: "web" | "runner";
+    location: string;
+    alt: string;
+}
+
 const remoteImages = new Map<string, RemoteImage>();
 const pendingRequests = new Map<string, string>();
-const placeholderURLs = new WeakMap<Element, { url: string; alt: string }>();
+const placeholderSources = new WeakMap<Element, Source>();
 let trustedHosts = new Set<string>();
+let runner = { name: "", trusted: false };
 let nextRequest = 1;
+
+function key(source: Source): string {
+    return `${source.kind}:${source.location}`;
+}
 
 function httpsURL(source: string): URL | undefined {
     try {
@@ -74,33 +89,69 @@ function httpsURL(source: string): URL | undefined {
     }
 }
 
-function requestImage(url: string): void {
-    const image = remoteImages.get(url);
+function requestImage(source: Source): void {
+    const sourceKey = key(source);
+    const image = remoteImages.get(sourceKey);
     if (image && (image.state === "loading" || image.state === "loaded")) {
         return;
     }
     const requestId = `img_${nextRequest++}`;
-    pendingRequests.set(requestId, url);
-    remoteImages.set(url, { state: "loading" });
-    post({ type: "loadImage", requestId, url });
-    refreshPlaceholders(url);
+    pendingRequests.set(requestId, sourceKey);
+    remoteImages.set(sourceKey, { state: "loading" });
+    if (source.kind === "web") {
+        post({ type: "loadImage", requestId, url: source.location });
+    } else {
+        post({ type: "loadRunnerImage", requestId, path: source.location });
+    }
+    refreshPlaceholders(sourceKey);
 }
 
-function fillPlaceholder(element: HTMLElement, url: string, alt: string): void {
-    const parsed = httpsURL(url);
-    const image = remoteImages.get(url) ?? { state: "waiting" };
+function trustButton(source: Source): HTMLElement | undefined {
+    if (source.kind === "runner") {
+        const trust = h(
+            "button",
+            "image-button",
+            runner.name ? `Always load images from ${runner.name}` : "Always load images from this runner",
+        );
+        trust.type = "button";
+        trust.addEventListener("click", () => {
+            post({ type: "trustRunnerImages" });
+            runner.trusted = true;
+            requestImage(source);
+        });
+        return trust;
+    }
+    const parsed = httpsURL(source.location);
+    if (!parsed) {
+        return undefined;
+    }
+    const trust = h("button", "image-button", `Always load images from ${parsed.hostname}`);
+    trust.type = "button";
+    trust.addEventListener("click", () => {
+        post({ type: "trustImageHost", host: parsed.hostname });
+        trustedHosts.add(parsed.hostname);
+        requestImage(source);
+    });
+    return trust;
+}
+
+function fillPlaceholder(element: HTMLElement, source: Source): void {
+    const image = remoteImages.get(key(source)) ?? { state: "waiting" };
     element.replaceChildren();
     if (image.state === "loaded" && image.objectURL) {
         const img = h("img", "content-image");
         img.src = image.objectURL;
-        img.alt = alt;
-        img.title = url;
+        img.alt = source.alt;
+        img.title = source.location;
         element.append(img);
         return;
     }
-    const label = h("div", "remote-image-url", url);
-    element.append(h("div", "remote-image-title", alt ? `Image: ${alt}` : "Image"), label);
-    if (!parsed) {
+    const label =
+        source.kind === "runner"
+            ? pathElement(source.location, source.location, "remote-image-url file-path")
+            : h("div", "remote-image-url", source.location);
+    element.append(h("div", "remote-image-title", source.alt ? `Image: ${source.alt}` : "Image"), label);
+    if (source.kind === "web" && !httpsURL(source.location)) {
         element.append(h("div", "remote-image-note", "Only HTTPS images can be loaded."));
         return;
     }
@@ -113,65 +164,82 @@ function fillPlaceholder(element: HTMLElement, url: string, alt: string): void {
     }
     const load = h("button", "image-button", image.state === "failed" ? "Try again" : "Load image");
     load.type = "button";
-    load.addEventListener("click", () => requestImage(url));
-    const trust = h("button", "image-button", `Always load images from ${parsed.hostname}`);
-    trust.type = "button";
-    trust.addEventListener("click", () => {
-        post({ type: "trustImageHost", host: parsed.hostname });
-        trustedHosts.add(parsed.hostname);
-        requestImage(url);
-    });
-    element.append(h("div", "remote-image-actions", load, trust));
+    load.addEventListener("click", () => requestImage(source));
+    element.append(h("div", "remote-image-actions", load, trustButton(source)));
 }
 
-function refreshPlaceholders(url: string): void {
+function refreshPlaceholders(sourceKey: string): void {
     for (const element of document.querySelectorAll<HTMLElement>(".remote-image")) {
-        const source = placeholderURLs.get(element);
-        if (source?.url === url) {
-            fillPlaceholder(element, source.url, source.alt);
+        const source = placeholderSources.get(element);
+        if (source && key(source) === sourceKey) {
+            fillPlaceholder(element, source);
         }
     }
 }
 
-export function markdownImage(url: string, alt: string): HTMLElement {
+function placeholder(source: Source, trusted: boolean): HTMLElement {
     const element = h("div", "remote-image");
-    placeholderURLs.set(element, { url, alt });
-    const parsed = httpsURL(url);
-    if (parsed && trustedHosts.has(parsed.hostname) && !remoteImages.has(url)) {
-        requestImage(url);
+    placeholderSources.set(element, source);
+    if (trusted && !remoteImages.has(key(source))) {
+        requestImage(source);
     }
-    fillPlaceholder(element, url, alt);
+    fillPlaceholder(element, source);
     return element;
+}
+
+// The file on the runner a Markdown image names: a `file:` URL, or a URL with no scheme, relative to
+// the session's folder unless it's absolute.
+export function runnerImagePath(url: string): string | undefined {
+    return pathFromFileURL(url) ?? (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url) || url === "" ? undefined : url);
+}
+
+export function markdownImage(url: string, alt: string): HTMLElement {
+    const path = runnerImagePath(url);
+    if (path) {
+        return runnerImage(path, alt);
+    }
+    const parsed = httpsURL(url);
+    return placeholder({ kind: "web", location: url, alt }, parsed !== undefined && trustedHosts.has(parsed.hostname));
+}
+
+// An image file on the session's runner, which the app reads with `files/read` once a person chooses
+// to, or at once from a runner they trust.
+export function runnerImage(path: string, alt = ""): HTMLElement {
+    return placeholder({ kind: "runner", location: path, alt }, runner.trusted);
 }
 
 export function setTrustedImageHosts(hosts: string[]): void {
     trustedHosts = new Set(hosts);
 }
 
+export function setRunner(name: string, trusted: boolean): void {
+    runner = { name, trusted };
+}
+
 export function imageLoaded(requestId: string, data: string, mimeType: string): void {
-    const url = pendingRequests.get(requestId);
-    if (!url) {
+    const sourceKey = pendingRequests.get(requestId);
+    if (!sourceKey) {
         return;
     }
     pendingRequests.delete(requestId);
     const loaded = objectURL(data, mimeType);
     if (loaded) {
         allURLs.add(loaded);
-        remoteImages.set(url, { state: "loaded", objectURL: loaded });
+        remoteImages.set(sourceKey, { state: "loaded", objectURL: loaded });
     } else {
-        remoteImages.set(url, { state: "failed", message: "The image isn't a PNG, JPEG, GIF, or WebP." });
+        remoteImages.set(sourceKey, { state: "failed", message: "The image isn't a PNG, JPEG, GIF, or WebP." });
     }
-    refreshPlaceholders(url);
+    refreshPlaceholders(sourceKey);
 }
 
 export function imageFailed(requestId: string, message: string): void {
-    const url = pendingRequests.get(requestId);
-    if (!url) {
+    const sourceKey = pendingRequests.get(requestId);
+    if (!sourceKey) {
         return;
     }
     pendingRequests.delete(requestId);
-    remoteImages.set(url, { state: "failed", message });
-    refreshPlaceholders(url);
+    remoteImages.set(sourceKey, { state: "failed", message });
+    refreshPlaceholders(sourceKey);
 }
 
 export function releaseImages(): void {

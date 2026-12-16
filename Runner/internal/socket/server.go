@@ -19,6 +19,7 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/authentication"
 	"github.com/tjdraper/trestle/Runner/internal/client"
+	"github.com/tjdraper/trestle/Runner/internal/downloads"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
 	"github.com/tjdraper/trestle/Runner/internal/remote"
@@ -52,6 +53,8 @@ type Server struct {
 	Search *search.Index
 	// Attachments keeps uploaded files. Set it before Serve.
 	Attachments *attachments.Keeper
+	// Downloads reads files on the runner's computer for clients. Set it before Serve.
+	Downloads *downloads.Reads
 	// Network serves paired devices over TLS. Set it before Serve, or leave it nil to serve
 	// only the Unix socket.
 	Network *Network
@@ -310,7 +313,7 @@ func (s *Server) answer(c *conn, m request) bool {
 	case "line/login/cancel":
 		s.cancelLogin(c, m)
 	default:
-		if s.answerNetwork(c, m) || s.answerRunners(c, m) || s.answerAttachments(c, m) || s.answerSessions(c, m) {
+		if s.answerNetwork(c, m) || s.answerRunners(c, m) || s.answerAttachments(c, m) || s.answerFiles(c, m) || s.answerSessions(c, m) {
 			return true
 		}
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)

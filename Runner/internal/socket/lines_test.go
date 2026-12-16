@@ -30,7 +30,7 @@ exit 1
 
 // startWithLines serves a server whose one line plays the recording from the lines package's
 // testdata, with a fake harness and login command.
-func startWithLines(t *testing.T) string {
+func startWithLines(t *testing.T, configure ...func(*Server)) string {
 	t.Helper()
 	agent := acptest.New(t, filepath.Join("..", "lines", "testdata", "starts-logged-in.json"))
 	bin := t.TempDir()
@@ -64,7 +64,12 @@ func startWithLines(t *testing.T) string {
 		RestartDelay: 10 * time.Millisecond,
 	})
 	t.Cleanup(registry.Close)
-	path, _ := start(t, func(s *Server) { s.Lines = registry })
+	path, _ := start(t, func(s *Server) {
+		s.Lines = registry
+		for _, c := range configure {
+			c(s)
+		}
+	})
 	return path
 }
 

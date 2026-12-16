@@ -309,6 +309,87 @@ describe("images", () => {
     });
 });
 
+describe("files from the session", () => {
+    function paths(root: Element): (string | null)[] {
+        return [...root.querySelectorAll(".file-path")].map((element) => element.getAttribute("title"));
+    }
+
+    test("a path in text, code, or a file link asks the app for its menu, and reads nothing", () => {
+        const page = openTranscript();
+        page.events([
+            agentText(
+                "m",
+                "Saved /Users/me/Scratch/build/report.pdf. See `Sources/App.swift:12`, [the log](file:///tmp/run%201.log), and `console.log`, at https://example.com/a/b.",
+            ),
+        ]);
+        assert.deepEqual(paths(page.root), ["/Users/me/Scratch/build/report.pdf", "Sources/App.swift", "/tmp/run 1.log"]);
+
+        const report = page.root.querySelector(".file-path");
+        assert.equal(page.click(report), false);
+        assert.deepEqual(
+            page.sent("fileMenu").map((message) => message.path),
+            ["/Users/me/Scratch/build/report.pdf"],
+        );
+        assert.equal(page.root.querySelectorAll("a[href^='file:'], img").length, 0);
+        assert.equal(page.sent("loadRunnerImage").length, 0);
+    });
+
+    test("a tool call's locations and a diff's file are paths", () => {
+        const page = openTranscript();
+        page.events([
+            update({
+                sessionUpdate: "tool_call",
+                toolCallId: "t",
+                title: "Edit",
+                kind: "edit",
+                status: "completed",
+                locations: [{ path: "/repo/notes.md", line: 3 }],
+                content: [{ type: "diff", path: "/repo/notes.md", oldText: "a\n", newText: "b\n" }],
+            }),
+        ]);
+        assert.deepEqual(paths(page.root), ["/repo/notes.md", "/repo/notes.md"]);
+    });
+
+    test("an image the agent saved loads from the runner only once a person chooses to", () => {
+        const page = openTranscript();
+        page.receive({ type: "runner", name: "Clu", imagesTrusted: false });
+        page.events([agentText("m", "The screenshot is at `build/shot.png`.\n\n![Chart](/tmp/chart.png)")]);
+        assert.equal(page.sent("loadRunnerImage").length, 0);
+        assert.equal(page.sent("loadImage").length, 0);
+        assert.equal(page.root.querySelectorAll(".remote-image").length, 2);
+
+        page.click(buttonNamed(page.root, "Load image"));
+        const [request] = page.sent("loadRunnerImage");
+        assert.equal(request?.path, "build/shot.png");
+        page.receive({ type: "imageLoaded", requestId: request?.requestId, data: samplePNG(), mimeType: "image/png" });
+        assert.match(page.root.querySelector("img")?.getAttribute("src") ?? "", /^blob:/);
+
+        page.click(buttonNamed(page.root, "Always load images from Clu"));
+        assert.equal(page.sent("trustRunnerImages").length, 1);
+        assert.deepEqual(
+            page.sent("loadRunnerImage").map((message) => message.path),
+            ["build/shot.png", "/tmp/chart.png"],
+        );
+    });
+
+    test("an image file shows once when the message also draws it as a Markdown image", () => {
+        const page = openTranscript();
+        page.events([agentText("m", "Saved `build/shot.png`.")]);
+        page.events([agentText("m", "\n\n![Shot](build/shot.png)")]);
+        assert.equal(page.root.querySelectorAll(".remote-image").length, 1);
+    });
+
+    test("a trusted runner's images load without asking", () => {
+        const page = openTranscript();
+        page.receive({ type: "runner", name: "Ivy", imagesTrusted: true });
+        page.events([agentText("m", "Saved /tmp/out/shot.webp")]);
+        assert.deepEqual(
+            page.sent("loadRunnerImage").map((message) => message.path),
+            ["/tmp/out/shot.webp"],
+        );
+    });
+});
+
 test("permission requests and forms are drawn as records, with nothing to answer them", () => {
     const page = openTranscript();
     page.events([

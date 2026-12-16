@@ -4,11 +4,15 @@ import { post } from "./bridge.ts";
 import { copyButton } from "./copy.ts";
 import { h } from "./dom.ts";
 import { highlightedCode } from "./highlight.ts";
-import { markdownImage } from "./images.ts";
+import { markdownImage, runnerImage, runnerImagePath } from "./images.ts";
+import { isImagePath, pathElement, pathFromFileURL, pathInCode, pathsInText } from "./paths.ts";
 
 // Raw HTML stays text: with `html: false` markdown-it emits it as text tokens, and the tokens below are
 // built into elements one by one, never through its HTML renderer.
 const parser = new MarkdownIt({ html: false, linkify: true, typographer: false });
+// markdown-it drops `file:` links, but here they become paths for the app's menu, never an href.
+const validateLink = parser.validateLink;
+parser.validateLink = (url) => /^\s*file:/i.test(url) || validateLink(url);
 
 const blockTags = new Set([
     "p",
@@ -65,13 +69,50 @@ export function codeBlock(code: string, language: string | undefined, label?: st
     return h("div", "code-block", header, pre);
 }
 
-function appendInline(parent: Node, tokens: Token[]): void {
+// A link's target that names a file on the runner: a `file:` URL, or a path with no scheme, relative
+// to the session's folder unless it's absolute.
+function linkedPath(href: string): string | undefined {
+    if (href.startsWith("file:")) {
+        return pathFromFileURL(href);
+    }
+    if (href === "" || href.startsWith("#") || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) {
+        return undefined;
+    }
+    try {
+        return decodeURI(href);
+    } catch {
+        return undefined;
+    }
+}
+
+function appendText(parent: Node, text: string, imagePaths: Set<string>): void {
+    for (const part of pathsInText(text)) {
+        if (typeof part === "string") {
+            parent.appendChild(document.createTextNode(part));
+        } else {
+            parent.appendChild(pathElement(part.path, part.path));
+            if (isImagePath(part.path)) {
+                imagePaths.add(part.path);
+            }
+        }
+    }
+}
+
+// Appends the inline tokens, and returns the image files they name on the runner, each to show after
+// the block as an image a person can load.
+function appendInline(parent: Node, tokens: Token[]): Set<string> {
     const stack: Node[] = [parent];
     const top = () => stack[stack.length - 1] ?? parent;
+    const imagePaths = new Set<string>();
+    let linkDepth = 0;
     for (const token of tokens) {
         switch (token.type) {
             case "text":
-                top().appendChild(document.createTextNode(token.content));
+                if (linkDepth > 0) {
+                    top().appendChild(document.createTextNode(token.content));
+                } else {
+                    appendText(top(), token.content, imagePaths);
+                }
                 break;
             case "softbreak":
                 top().appendChild(document.createTextNode("\n"));
@@ -79,9 +120,16 @@ function appendInline(parent: Node, tokens: Token[]): void {
             case "hardbreak":
                 top().appendChild(document.createElement("br"));
                 break;
-            case "code_inline":
-                top().appendChild(h("code", "inline-code", token.content));
+            case "code_inline": {
+                const path = linkDepth > 0 ? undefined : pathInCode(token.content);
+                top().appendChild(
+                    path ? pathElement(path, token.content, "inline-code file-path") : h("code", "inline-code", token.content),
+                );
+                if (path && isImagePath(path)) {
+                    imagePaths.add(path);
+                }
                 break;
+            }
             case "html_inline":
                 top().appendChild(document.createTextNode(token.content));
                 break;
@@ -91,12 +139,24 @@ function appendInline(parent: Node, tokens: Token[]): void {
                 break;
             }
             case "link_open": {
-                const href = safeLink(String(token.attrGet("href") ?? ""));
-                const element = href ? linkElement(href) : h("span", "unsafe-link");
+                const raw = String(token.attrGet("href") ?? "");
+                const href = safeLink(raw);
+                const path = href ? undefined : linkedPath(raw);
+                const element = href ? linkElement(href) : path ? pathElement(path, "") : h("span", "unsafe-link");
+                if (path && isImagePath(path)) {
+                    imagePaths.add(path);
+                }
                 top().appendChild(element);
                 stack.push(element);
+                linkDepth++;
                 break;
             }
+            case "link_close":
+                if (stack.length > 1) {
+                    stack.pop();
+                }
+                linkDepth = Math.max(0, linkDepth - 1);
+                break;
             default:
                 if (token.nesting === 1) {
                     const element = document.createElement(inlineTags.has(token.tag) ? token.tag : "span");
@@ -109,15 +169,35 @@ function appendInline(parent: Node, tokens: Token[]): void {
                 }
         }
     }
+    return imagePaths;
 }
 
-function appendBlocks(parent: Node, tokens: Token[]): void {
+// The runner's image files a Markdown image in the message already shows, so a path naming one in its
+// text doesn't show it again.
+function shownImages(tokens: Token[]): Set<string> {
+    const paths = new Set<string>();
+    for (const token of tokens) {
+        for (const child of token.children ?? []) {
+            const path = child.type === "image" ? runnerImagePath(String(child.attrGet("src") ?? "")) : undefined;
+            if (path) {
+                paths.add(path);
+            }
+        }
+    }
+    return paths;
+}
+
+function appendBlocks(parent: Node, tokens: Token[], shown: Set<string>): void {
     const stack: Node[] = [parent];
     const top = () => stack[stack.length - 1] ?? parent;
     for (const token of tokens) {
         switch (token.type) {
             case "inline":
-                appendInline(top(), token.children ?? []);
+                for (const path of appendInline(top(), token.children ?? [])) {
+                    if (!shown.has(path)) {
+                        top().appendChild(runnerImage(path));
+                    }
+                }
                 break;
             case "fence":
                 top().appendChild(codeBlock(token.content, token.info.trim().split(/\s+/)[0] || undefined));
@@ -160,7 +240,8 @@ function appendBlocks(parent: Node, tokens: Token[]): void {
 
 export function renderMarkdown(source: string): DocumentFragment {
     const fragment = document.createDocumentFragment();
-    appendBlocks(fragment, parser.parse(source, {}));
+    const tokens = parser.parse(source, {});
+    appendBlocks(fragment, tokens, shownImages(tokens));
     return fragment;
 }
 
@@ -174,9 +255,20 @@ interface Block {
 export class StreamingMarkdown {
     readonly element = h("div", "markdown");
     private blocks: Block[] = [];
+    private shown = new Set<string>();
 
     update(source: string): void {
         const tokens = parser.parse(source, {});
+        const shown = shownImages(tokens);
+        // An image that streams in after a path naming it draws the blocks again, without the path's.
+        if ([...shown].some((path) => !this.shown.has(path))) {
+            this.blocks.splice(0).forEach((stale) => {
+                for (const node of stale.nodes) {
+                    node.parentNode?.removeChild(node);
+                }
+            });
+        }
+        this.shown = shown;
         const lines = source.split("\n");
         const next: { source: string; tokens: Token[] }[] = [];
         let current: Token[] = [];
@@ -201,7 +293,7 @@ export class StreamingMarkdown {
         }
         for (const block of next.slice(index)) {
             const fragment = document.createDocumentFragment();
-            appendBlocks(fragment, block.tokens);
+            appendBlocks(fragment, block.tokens, shown);
             const nodes = [...fragment.childNodes];
             this.element.appendChild(fragment);
             this.blocks.push({ source: block.source, nodes });

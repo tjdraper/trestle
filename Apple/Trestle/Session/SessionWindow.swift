@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 import TrestleKit
 
@@ -6,11 +7,13 @@ import TrestleKit
 struct SessionWindow: View {
     @Environment(RunnersStore.self) private var runners
     @Environment(SessionTabs.self) private var tabs
+    @Environment(FileDownloads.self) private var downloads
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     let reference: SessionReference
     @State private var follower: SessionFollower?
     @State private var bridge: TranscriptBridge?
+    @State private var files: SessionFiles?
     @State private var isSeen = false
     @State private var attachments: [PromptAttachment] = []
     /// This window's width, or empty to follow the device's default.
@@ -28,6 +31,7 @@ struct SessionWindow: View {
                                     .background(.background)
                             }
                         }
+                    FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
                     SessionBar(link: link, follower: follower, width: width)
                     Composer(link: link, target: .session(follower), width: width, attachments: $attachments)
                 }
@@ -44,6 +48,7 @@ struct SessionWindow: View {
         .navigationSubtitle(subtitle)
         #endif
         .frame(minWidth: 520, minHeight: 400)
+        .quickLookPreview(preview)
         #if os(macOS)
         .background(SessionTabWindow(tabs: tabs, reference: reference, status: status) { isSeen = $0 })
         .toolbar {
@@ -73,7 +78,9 @@ struct SessionWindow: View {
         .task(id: reference) {
             guard let link else { return }
             let follower = link.follow(reference.sessionId)
-            bridge = TranscriptBridge(follower: follower, scrollTo: reference.messageId)
+            let files = SessionFiles(link: link, follower: follower, downloads: downloads)
+            bridge = TranscriptBridge(follower: follower, files: files, scrollTo: reference.messageId)
+            self.files = files
             self.follower = follower
             link.setReading(reference.sessionId, isSeen)
         }
@@ -83,6 +90,10 @@ struct SessionWindow: View {
     }
 
     private var link: RunnerLink? { runners.links.first { $0.id == reference.runnerID } }
+
+    private var preview: Binding<URL?> {
+        Binding(get: { files?.preview }, set: { files?.preview = $0 })
+    }
 
     private var width: TranscriptWidth { TranscriptWidth(rawValue: widthChoice) ?? defaultWidth }
 

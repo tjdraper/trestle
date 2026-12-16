@@ -2,9 +2,10 @@ import { structuredPatch } from "diff";
 import { copyButton } from "./copy.ts";
 import { h } from "./dom.ts";
 import { languageForPath } from "./highlight.ts";
-import { acpImage } from "./images.ts";
+import { acpImage, runnerImage } from "./images.ts";
 import { asArray, asNumber, asRecord, asString, type JsonRecord, prettyJson } from "./json.ts";
 import { codeBlock, renderMarkdown, StreamingMarkdown } from "./markdown.ts";
+import { pathElement, pathFromFileURL } from "./paths.ts";
 import { formatBytes, type Item, type ItemOf, type Part } from "./session.ts";
 
 // One drawn item. A view updates its element in place when its item changes, so a streaming reply
@@ -97,6 +98,10 @@ export function contentBlock(block: JsonRecord): HTMLElement {
                 return acpImage(block, data, asString(block.mimeType) ?? "");
             }
             const uri = asString(block.uri);
+            const filePath = uri ? pathFromFileURL(uri) : undefined;
+            if (filePath) {
+                return runnerImage(filePath);
+            }
             return h("div", "image-unavailable", uri ? `Image at ${uri}` : "An image with no data");
         }
         case "resource_link": {
@@ -104,12 +109,13 @@ export function contentBlock(block: JsonRecord): HTMLElement {
             const size = asNumber(block.size);
             const details = [asString(block.mimeType), size === undefined ? undefined : formatBytes(size)].filter(Boolean).join(", ");
             const name = asString(block.title) ?? asString(block.name) ?? uri;
+            const filePath = pathFromFileURL(uri);
             return h(
                 "div",
                 "resource",
                 h("span", "resource-name", name),
                 details ? h("span", "resource-details", details) : undefined,
-                h("div", "resource-uri", uri),
+                filePath ? pathElement(filePath, uri, "resource-uri file-path") : h("div", "resource-uri", uri),
             );
         }
         case "resource": {
@@ -249,7 +255,9 @@ function drawTool(item: ItemOf<"tool">): Node[] {
                 "tool-locations",
                 ...locations.map((location) => {
                     const line = asNumber(location.line);
-                    return h("li", undefined, `${asString(location.path) ?? ""}${line === undefined ? "" : `:${line}`}`);
+                    const path = asString(location.path) ?? "";
+                    const label = `${path}${line === undefined ? "" : `:${line}`}`;
+                    return h("li", undefined, path ? pathElement(path, label) : label);
                 }),
             ),
         );
@@ -328,7 +336,7 @@ function diffElement(diff: JsonRecord): HTMLElement {
         h(
             "div",
             "code-header",
-            h("span", "code-label", label),
+            path ? pathElement(path, label, "code-label file-path") : h("span", "code-label", label),
             copyButton("Copy diff", () => diffText(diff)),
         ),
         h("div", "diff-rows", ...rows),

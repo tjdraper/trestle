@@ -29,6 +29,7 @@ The app calls `window.trestle.receive(message)` with one object at a time, throu
 | `trustedImageHosts` | `hosts` | The hosts the person trusts on this device, whose Markdown images load without asking. |
 | `imageLoaded` | `requestId`, `data`, `mimeType` | The bytes of an image the transcript asked for, in base64. PNG, JPEG, GIF, and WebP are drawn. |
 | `imageFailed` | `requestId`, `message` | The image couldn't be fetched, with a message to show. |
+| `runner` | `name`, `imagesTrusted` | The session's runner, named on the button that trusts it, and whether the person trusts it on this device, so image files on it load without asking. |
 
 ### Out, to the app
 
@@ -41,6 +42,9 @@ The transcript posts objects to WebKit's `trestle` message handler, or as JSON s
 | `openLink` | `url` | Opens an `http`, `https`, or `mailto` link in the person's browser. |
 | `loadImage` | `requestId`, `url` | Fetches the image over HTTPS only, following no redirect to another host, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image", or the host is trusted. |
 | `trustImageHost` | `host` | Adds the host to the device's trusted image hosts, listed in settings to remove. |
+| `loadRunnerImage` | `requestId`, `path` | Reads the image file at `path` from the session's runner with `files/read`, relative to the session's folder unless it's absolute, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image", or the runner is trusted. |
+| `trustRunnerImages` | | Adds the session's runner to the device's trusted runners, listed in settings to remove. |
+| `fileMenu` | `path`, `x`, `y` | Shows a menu of what to do with the file at `path` on the session's runner, such as Quick Look or Save As…, at that point in the page. The file is read only once the person picks one. |
 | `scrolled` | `atEnd` | Whether the end of the session is in view, such as to show a button that jumps to it. |
 | `painted` | | The page has drawn everything that arrived before `caughtUp`. The app ends its measure of opening the session. |
 

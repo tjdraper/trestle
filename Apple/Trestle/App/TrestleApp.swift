@@ -4,6 +4,7 @@ import SwiftUI
 struct TrestleApp: App {
     @State private var runners = RunnersStore()
     @State private var tabs = SessionTabs()
+    @State private var downloads = FileDownloads()
     #if os(macOS)
     @State private var palette = CommandPalettePresenter()
     #endif
@@ -35,6 +36,7 @@ struct TrestleApp: App {
             }
             .environment(runners)
             .environment(tabs)
+            .environment(downloads)
             .task { runners.start() }
         }
 

@@ -33,6 +33,7 @@ public struct ProtocolError: Error, Codable, Sendable, Equatable {
     public static let loginRequired = 1023
     public static let loginFailed = 1024
     public static let attachmentRejected = 1030
+    public static let fileUnreadable = 1031
     public static let runnerUnreachable = 1050
 }
 

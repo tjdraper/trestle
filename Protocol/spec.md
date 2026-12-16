@@ -210,6 +210,17 @@ A project is a folder on the runner's computer where sessions run (§6 of the pl
 - `files/browse` with `path`, or without it for the home folder, answers with `path`, `parent` (`null` at the root), and `folders`, each `{"name", "path"}`. It lists folders only, so a client can choose a project folder on another computer.
 - `files/search` with `path`, an absolute folder, and `query` answers with up to 50 `files`, each `{"path", "folder"}`, its path relative to `path` and whether it's a folder, best match first, for mentioning a project's files in a prompt. A match has the query's characters in order, ignoring case, and ranks higher the more of them start one of the path's parts, follow one another, or fall in its last part, then shorter paths first. An empty query answers with the shortest paths first. In a Git repository it searches what `git ls-files --cached --others --exclude-standard` lists, and the folders holding them, and otherwise every file and folder below `path` except hidden ones, up to 20,000 entries either way. It keeps a folder's listing for a few seconds, since a client searches again with each keystroke. A `path` that isn't an absolute folder is refused with `-32602`.
 
+### Reading a file
+
+A client reads a file on the runner's computer, such as one a session's agent wrote, only when a person chooses to, such as with Save As… or Load Image. The transcript's web view never asks for one (§10 of the plan). The bytes come in chunks the client asks for, as attachments upload them in reverse (§11).
+
+1. `files/read` with `sessionId` and `path`, an absolute path, answers with a `readId`, the file's `name`, `mimeType`, and `size` in bytes, and the `chunkSize` to ask for, at most 1 MiB. It reads any regular file the runner's user can read, since a paired device can already run commands through the harness (§8 of the plan). A path that can't be read is refused with `fileUnreadable` (1031) and `data.reason`: `missing`, `folder`, `notAFile` for anything else that isn't a regular file, such as a socket or a device, or `denied`. A `path` that isn't absolute is refused with `-32602`, and a session whose line doesn't exist with `notFound`.
+2. `files/readChunk` with `readId` and `offset` answers with `data`, the `chunkSize` bytes from `offset`, or the rest of the file. A client can ask for chunks in any order, and for one again, until the chunk holding the last byte is sent. Then the read ends, and its ID gets `notFound` with `data.kind` `read`. A file that shrank since `files/read` is refused with `fileUnreadable` and `data.reason` `changed`, and the read ends. Bytes added since are left out.
+
+- **`mimeType`** comes from the file's extension, or from its first bytes when the extension says nothing, and is `application/octet-stream` when neither does.
+- **A read belongs to the runner, not the connection,** so a download continues after a reconnect. One nobody asks a chunk of for 5 minutes ends, so a client that stops reading doesn't have to say so. An empty file's read ends at once, since there's nothing to ask for. The runner keeps at most 64 reads, ending the one asked of least recently when another starts.
+- **The runner logs** each read and refusal with its size or reason, and never the file's path or name.
+
 ## 8. The session list
 
 A session in a list is a summary:
@@ -454,7 +465,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1003 | rateLimited | Too many failures from this address or device. `data.retryAfter` is in seconds. |
 | 1004 | needsPerson | The request needs a person, and the client didn't say one chose it, or can't (§5). |
 | 1005 | pairingRefused | No pairing window is open, or the token is wrong, used, or expired. |
-| 1010 | notFound | A session, project, line, folder, permission request, form, login, attachment, or device doesn't exist. `data.kind` says which. |
+| 1010 | notFound | A session, project, line, folder, permission request, form, login, attachment, file read, or device doesn't exist. `data.kind` says which. |
 | 1011 | sessionBusy | The session is in a turn. |
 | 1012 | heldByTerminal | A terminal has the session open. |
 | 1013 | alreadyAnswered | Another device answered first. `data.answeredBy` names it. |
@@ -464,6 +475,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1023 | loginRequired | The line needs a login first, from ACP's `auth_required`. `data.lineId` names the line. |
 | 1024 | loginFailed | Logging a line in failed. Only in `line/login/finished`. |
 | 1030 | attachmentRejected | `data.reason` is `tooLarge` or `mismatch`. |
+| 1031 | fileUnreadable | The runner can't read the file (§7). `data.reason` is `missing`, `folder`, `notAFile`, `denied`, or `changed`. |
 | 1040 | lineError | The line returned an ACP error. `data.acp` holds it. |
 | 1050 | runnerUnreachable | The runner couldn't reach a runner it paired with, or was refused there (§12). `data.reason` is `unreachable`, `wrongKey`, or `refused`. |
 
@@ -493,6 +505,8 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `projects/orderFavorites` | client | | | §7 |
 | `files/browse` | client | | | §7 |
 | `files/search` | client | | | §7 |
+| `files/read` | client | | | §7 |
+| `files/readChunk` | client | | | §7 |
 | `sessions/list` | client | | | §8 |
 | `sessions/search` | client | | | §8 |
 | `sessionFolders/list` | client | | | §8 |

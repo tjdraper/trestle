@@ -65,3 +65,5 @@ Read how Locus Git Gui does its windows and tabs first, and reuse what fits.
 3. Session windows as tabs, opening into the front window, and the dashboard command.
 4. Restoring windows and tabs.
 5. The tab status, the shortcuts, and the palette.
+
+**Follow-up (found in E8, 2026-12-16):** a session tab on the laptop stayed blank, with only the composer, right after the Ivy runner it follows restarted and the laptop's app was replaced. Closing the tab and opening the session again drew it. The cause isn't confirmed. The likeliest one is a tab restored at launch, or opened while the app was reconnecting, whose transcript waits for the page's first `painted` and never draws what arrives after (`TranscriptBridge.flush` returns early while `opening` is set). Reproduce it by restoring a session tab while its runner is restarting, then fix it with "Restoring windows and tabs".

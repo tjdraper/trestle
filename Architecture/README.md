@@ -27,6 +27,7 @@ In the runner (`Runner/internal/`):
 - `sessions/`
 - `search/`
 - `attachments/`
+- `downloads/`
 - `login/`
 - `tlsidentity/`
 - `pairing/`

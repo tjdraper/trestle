@@ -21,3 +21,9 @@ Files go only one way today: from you to the agent, as attachments (§9). A file
 **Later:** the Linux app gets the same with G3, and iPad and iPhone with F2 and F3.
 
 **Done when:** in a real Claude session on Ivy, followed from your laptop, an image the agent saved shows inline after Load Image, a file it wrote opens in Quick Look and saves with Save As…, a large file downloads with progress, and a path that's a folder or missing shows why it can't be read.
+
+**Progress (session 1, 2026-12-16):**
+
+- Done: `files/read` and `files/readChunk` in the spec (§7, error 1031 `fileUnreadable`), fixture 19, the runner's `downloads` package, TrestleKit's `startReading`, `read(_:to:)`, and `readData`, paths in agent text, inline code, `file:` links, tool locations, diffs, and resource links as file elements, runner image placeholders with "Always load images from <runner>" (listed in Settings › Trusted Runners), the native file menu, the downloads bar with progress and refusals, Quick Look, and quarantine on downloaded files.
+- Checked in the Debug app on Ivy's own runner: paths draw, Load Image shows a saved image, the menu opens at the click, Quick Look shows a text file, and a missing file says why.
+- Checked from the laptop, following a session on Ivy with the new runner installed: an image loads after Load Image, a file opens in Quick Look and saves with Save As…, a large file downloads with progress, and a folder and a missing path say why they can't be read.

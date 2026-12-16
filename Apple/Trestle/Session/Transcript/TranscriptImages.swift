@@ -5,9 +5,9 @@ import TrestleKit
 /// following no redirect to another host, and never by the web view (§10 of the plan).
 @MainActor
 final class TranscriptImages {
-    private static let types: Set = ["image/png", "image/jpeg", "image/gif", "image/webp"]
+    static let types: Set = ["image/png", "image/jpeg", "image/gif", "image/webp"]
     /// The same limit as an image attached to a prompt (§9 of the plan).
-    private static let limit = 5 * 1024 * 1024
+    static let limit = 5 * 1024 * 1024
     private let session = URLSession(configuration: .ephemeral, delegate: SameHostRedirects(), delegateQueue: nil)
 
     /// The bridge's `imageLoaded` or `imageFailed` message for the request.
@@ -68,5 +68,31 @@ enum TrustedImageHosts {
 
     static func remove(_ host: String) {
         UserDefaults.standard.set(hosts.filter { $0 != host }, forKey: key)
+    }
+}
+
+/// The runners a person trusts on this device, whose image files load without asking, by the app's
+/// ID for each runner, with its name to list in Settings.
+enum TrustedImageRunners {
+    private static let key = "trustedImageRunners"
+
+    static var runners: [String: String] {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+    }
+
+    static func contains(_ id: String) -> Bool {
+        runners[id] != nil
+    }
+
+    static func add(id: String, name: String) {
+        var runners = runners
+        runners[id] = name
+        UserDefaults.standard.set(runners, forKey: key)
+    }
+
+    static func remove(_ id: String) {
+        var runners = runners
+        runners[id] = nil
+        UserDefaults.standard.set(runners, forKey: key)
     }
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/attachments"
 	"github.com/tjdraper/trestle/Runner/internal/authentication"
 	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
+	"github.com/tjdraper/trestle/Runner/internal/downloads"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/pairing"
 	"github.com/tjdraper/trestle/Runner/internal/remote"
@@ -136,6 +137,8 @@ func Run(ctx context.Context, cfg Config) error {
 	server.Settings = keeper
 	server.Search = index
 	server.Attachments = kept
+	server.Downloads = downloads.New(cfg.Log, time.Now)
+	defer server.Downloads.Close()
 	cfg.Log.Info("runner started", "version", cfg.Version, "startup", time.Since(started).Round(time.Millisecond))
 	err = server.Serve(ctx, listener)
 	cfg.Log.Info("runner stopped", "uptime", time.Since(started).Round(time.Second))

@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// How sessions show on this device: the conversation's default width, its text size, and the
-/// hosts whose Markdown images load without asking, each with a button to stop trusting it (§10 of
-/// the plan).
+/// hosts and runners whose images load without asking, each with a button to stop trusting it (§10
+/// of the plan).
 struct SessionSettings: View {
     @State private var hosts = TrustedImageHosts.hosts
+    @State private var runners = TrustedImageRunners.runners
     @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
 
     var body: some View {
@@ -47,10 +48,38 @@ struct SessionSettings: View {
                 Text("Images in replies from these hosts load without asking. Images from other hosts wait until you choose to load them.")
                     .foregroundStyle(.secondary)
             }
+            Section {
+                if runners.isEmpty {
+                    Text("None yet. Choose \u{201C}Always load images from\u{201D} on an image a session saved to add its runner.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(runners.sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }, id: \.key) { id, name in
+                    HStack {
+                        Text(name)
+                        Spacer()
+                        Button("Remove", systemImage: "minus.circle") {
+                            TrustedImageRunners.remove(id)
+                            runners = TrustedImageRunners.runners
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Stop loading images from \(name) without asking")
+                    }
+                }
+            } header: {
+                Text("Trusted Runners")
+            } footer: {
+                Text("""
+                Image files that sessions on these runners save load without asking. Images on other runners wait \
+                until you choose to load them.
+                """)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             hosts = TrustedImageHosts.hosts
+            runners = TrustedImageRunners.runners
         }
     }
 }

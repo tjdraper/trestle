@@ -1,0 +1,26 @@
+{
+  "description": "The Mac app, following a session on another computer's runner, reads a screenshot the agent saved after a person chose Load Image, in two chunks. Once the last chunk is sent the read ends, and asking for it again gets notFound. A folder and a missing file are refused with the reason, which the app shows.",
+  "connections": {
+    "mac": {"transport": "tls", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "auth/token", "params": {"deviceId": "d_2kq7", "token": "t_exampleToken0001"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"runner": {"name": "Clu", "version": "0.1.0"}, "expiresAt": "2026-12-11T16:00:00Z"}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "files/read", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "path": "/home/example/Scratch/notes-app/build/screenshot.png"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"readId": "r_7c1f", "name": "screenshot.png", "mimeType": "image/png", "size": 69, "chunkSize": 40}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "files/readChunk", "params": {"readId": "r_7c1f", "offset": 0}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQQ=="}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "files/readChunk", "params": {"readId": "r_7c1f", "offset": 40}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"data": "VHicY/jPwAAAAwEBAMn+ku8AAAAASUVORK5CYII="}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "files/readChunk", "params": {"readId": "r_7c1f", "offset": 40}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "error": {"code": 1010, "message": "There's no such file read.", "data": {"kind": "read"}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "files/read", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "path": "/home/example/Scratch/notes-app/build"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "error": {"code": 1031, "message": "This is a folder, not a file.", "data": {"reason": "folder"}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 8, "method": "files/read", "params": {"sessionId": "claude:4f9d2c1e-0000-4000-8000-000000000001", "path": "/home/example/Scratch/notes-app/build/report.pdf"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 8, "error": {"code": 1031, "message": "There's no file at this path.", "data": {"reason": "missing"}}}}
+  ]
+}

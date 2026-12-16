@@ -20,6 +20,7 @@ final class TranscriptBridge: NSObject {
 
     @ObservationIgnored let webView: WKWebView
     @ObservationIgnored private let follower: SessionFollower
+    @ObservationIgnored private let files: SessionFiles
     @ObservationIgnored private var scrollTo: String?
     @ObservationIgnored private var isReady = false
     @ObservationIgnored private var sentGeneration = -1
@@ -38,8 +39,9 @@ final class TranscriptBridge: NSObject {
     /// Events per call into the page, so a long replay never builds one enormous script.
     private static let batch = 1000
 
-    init(follower: SessionFollower, scrollTo: String?) {
+    init(follower: SessionFollower, files: SessionFiles, scrollTo: String?) {
         self.follower = follower
+        self.files = files
         self.scrollTo = scrollTo
         opening = (Self.signposter.beginInterval("Open"), .now)
         let page = PreloadedTranscriptPage.take()
@@ -161,6 +163,10 @@ final class TranscriptBridge: NSObject {
             isReady = true
             if let appearance { send(appearance) }
             send(.object(["type": .string("trustedImageHosts"), "hosts": .array(TrustedImageHosts.hosts.map(JSONValue.string))]))
+            send(.object([
+                "type": .string("runner"), "name": .string(files.link.name),
+                "imagesTrusted": .bool(TrustedImageRunners.contains(files.link.id)),
+            ]))
             sentGeneration = -1
             flush()
         case "copy":
@@ -194,6 +200,24 @@ final class TranscriptBridge: NSObject {
         case "loadImage":
             guard let requestId = message["requestId"] as? String, let url = message["url"] as? String else { return }
             Task { send(await images.load(requestId: requestId, from: url)) }
+        default:
+            receiveFileRequest(type, message)
+        }
+    }
+
+    /// What reaches the session's runner for its files: images it saved, and the menu for a path.
+    private func receiveFileRequest(_ type: String, _ message: [String: Any]) {
+        switch type {
+        case "trustRunnerImages":
+            TrustedImageRunners.add(id: files.link.id, name: files.link.name)
+        case "loadRunnerImage":
+            guard let requestId = message["requestId"] as? String, let path = message["path"] as? String else { return }
+            Task { send(await files.loadImage(requestId: requestId, path: path)) }
+        case "fileMenu":
+            #if os(macOS)
+            guard let path = message["path"] as? String, let x = message["x"] as? Double, let y = message["y"] as? Double else { return }
+            FileMenu.show(for: path, files: files, in: webView, at: NSPoint(x: x, y: y))
+            #endif
         default:
             break
         }

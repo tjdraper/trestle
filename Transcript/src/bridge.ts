@@ -12,6 +12,9 @@ export type Outbound =
     | { type: "openLink"; url: string }
     | { type: "loadImage"; requestId: string; url: string }
     | { type: "trustImageHost"; host: string }
+    | { type: "loadRunnerImage"; requestId: string; path: string }
+    | { type: "trustRunnerImages" }
+    | { type: "fileMenu"; path: string; x: number; y: number }
     | { type: "scrolled"; atEnd: boolean }
     | { type: "painted" };
 

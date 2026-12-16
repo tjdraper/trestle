@@ -1,6 +1,6 @@
 import { post } from "./bridge.ts";
 import { compileGrammars } from "./highlight.ts";
-import { imageFailed, imageLoaded, releaseImages, setTrustedImageHosts } from "./images.ts";
+import { imageFailed, imageLoaded, releaseImages, setRunner, setTrustedImageHosts } from "./images.ts";
 import { asArray, asRecord, asString } from "./json.ts";
 import { VirtualList } from "./list.ts";
 import { Session } from "./session.ts";
@@ -18,6 +18,8 @@ import { Session } from "./session.ts";
 // - `{type: "caughtUp"}`: the whole replay has arrived; answered with `painted` once it's drawn.
 // - `{type: "trustedImageHosts", hosts}`, `{type: "imageLoaded", requestId, data, mimeType}`, and
 //   `{type: "imageFailed", requestId, message}`, for Markdown images a person chose to load.
+// - `{type: "runner", name, imagesTrusted}`: the session's runner, and whether its image files load
+//   without asking.
 
 const session = new Session();
 const root = document.getElementById("transcript");
@@ -118,6 +120,9 @@ function receive(raw: unknown): void {
             break;
         case "trustedImageHosts":
             setTrustedImageHosts(asArray(message?.hosts).filter((host): host is string => typeof host === "string"));
+            break;
+        case "runner":
+            setRunner(asString(message?.name) ?? "", message?.imagesTrusted === true);
             break;
         case "imageLoaded":
             imageLoaded(asString(message?.requestId) ?? "", asString(message?.data) ?? "", asString(message?.mimeType) ?? "");
