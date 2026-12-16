@@ -3,6 +3,34 @@
     <channel>
         <title>Trestle</title>
         <item>
+            <title>2026.2</title>
+            <pubDate>Wed, 16 Dec 2026 15:20:37 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle</link>
+            <sparkle:version>2026.2</sparkle:version>
+            <sparkle:shortVersionString>2026.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## [2026.2] - 2026-12-16
+
+### Added
+
+- A badge on Trestle’s Dock icon for the sessions that need attention, and a notification when a session asks for permission, has questions, or finishes a turn while the session’s window isn’t in view. Clicking the notification opens the session.
+- The agent’s questions as cards above the prompt box, one question at a time, with each option’s description, a free-text answer, and a summary to check before submitting. ⌥ and an option’s number picks that option, even while typing a message.
+- Sending a message while the agent waits on questions or a permission request now skips the questions or denies the request, and the agent reads the message instead. The Send button turns red and says so first.
+- A record in the transcript of the questions the agent asked and the answers given, as one line that opens to each question and answer.
+- Quick Look for images in the transcript and for attachments in the prompt box. Clicking one opens a larger view.
+
+### Changed
+
+- When there are more attachments than fit in the prompt box, the box’s edges fade and arrow buttons scroll to the rest.
+
+### Fixed
+
+- A session or new session opened from the dashboard now joins the tabs of the dashboard’s window, rather than another window that was open.
+- When updating Claude Code from the app doesn’t take, such as for a copy installed by mise, Trestle says why.
+]]></description>
+            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.2/Trestle-2026.2.zip" length="112961186" type="application/octet-stream" sparkle:edSignature="R5bbt7vb4WTTDyF2QIhjQ8BROVQAS3EUmbCJjuZUO/aqfdjQ94+cxpffdxeMhq7XNz7ySl129uv9YrCRGjKACg=="/>
+        </item>
+        <item>
             <title>2026.1</title>
             <pubDate>Wed, 16 Dec 2026 12:33:52 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle</link>
