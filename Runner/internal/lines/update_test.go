@@ -114,6 +114,25 @@ func TestAFailedUpdateAnswersTheEndOfItsOutput(t *testing.T) {
 	}
 }
 
+func TestAnUpdateThatLeavesTheVersionAnswersItsOutput(t *testing.T) {
+	// Arrange
+	r, c := startUpdatableLine(t, "2.1.330", "echo 'Claude is managed by a package manager.'")
+	waitUntil(t, "the line runs", func() bool { return c.last().State == StateRunning })
+	r.CheckLatest(context.Background())
+
+	// Act
+	_, err := r.UpdateHarness(context.Background(), "claude")
+
+	// Assert
+	var failed *UpdateFailedError
+	if !errors.As(err, &failed) || !strings.Contains(failed.Output, "managed by a package manager") {
+		t.Errorf("updating returned %v, want the command's output in an UpdateFailedError", err)
+	}
+	if got := r.Line("claude").Info().Harness.Latest; got != latestRelease {
+		t.Errorf("after the update declined, latest was %q, want %s still offered", got, latestRelease)
+	}
+}
+
 func TestUpdatingAHarnessTooOldStartsTheLine(t *testing.T) {
 	// Arrange
 	r, c := startUpdatableLine(t, "2.1.99", `echo 2.1.331 > "$(dirname "$0")/version"`)

@@ -176,6 +176,13 @@ func (r *Registry) UpdateHarness(ctx context.Context, lineID string) (HarnessInf
 	}
 	l.refreshHarness(ctx)
 	info := l.Info()
+	// An updater can decline and still succeed, as `claude update` does when a package manager
+	// such as mise or Homebrew installed Claude Code, so a version that didn't move is a failure
+	// whose output says why.
+	if info.Harness != nil && info.Harness.Latest != "" && info.Harness.Version == found.version {
+		r.log.Warn("the harness's update left its version unchanged", "lineId", lineID, "duration", time.Since(started).Round(time.Second))
+		return HarnessInfo{}, &UpdateFailedError{Output: output.String()}
+	}
 	r.log.Info("updated the harness", "lineId", lineID, "from", found.version, "to", info.Harness.Version, "duration", time.Since(started).Round(time.Second))
 	return *info.Harness, nil
 }

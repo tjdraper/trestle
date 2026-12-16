@@ -49,13 +49,13 @@ The second session built the notices area (`Apple/Trestle/Notices/`), a bell wit
 - The dashboard's Needs You no longer lists line problems, which are notices now. Updating a harness from Settings or a notice shares `HarnessUpdates`.
 - Checked in a Debug build on Ivy: the bell, its count, and a real "Claude 2.1.348 is available on Ivy" notice.
 
-Left, which needs you, since a session run by Ivy's runner can't install a build without ending its own turn:
+2026.1 was released on 2026-12-16, and the done-when checks passed on Ivy and the laptop: it updated itself, the runner restarted into the new version, a copy replaced by hand asked to update its runner, and the Claude Code notice's Update button brought it to the latest version. Clu's runner was updated to the same build.
 
-- The done-when checks, in installed builds. GitHub Pages also needs turning on (`Scripts/README.md`).
-- Check in an installed build that registering the runner again from a second copy of the app works, since `SMAppService` is asked to unregister the other copy's agent from this one.
-- Check the notices that need an installed build or a real failure to appear: a Sparkle update, Login Items turned off, a folder the runner can't open, and a usage limit.
+On Clu, mise installs Claude Code, and `claude update` declines a copy a package manager installed while still exiting with success. The runner now treats an update that leaves the version unchanged while a newer release is out as failed, so the notice shows the harness's own explanation.
 
 Follow-ups:
+
+- A harness installed by a package manager can't be updated from Trestle, since Trestle runs only the harness's own updater. On Clu that's mise, whose `minimum_release_age` also holds back releases the runner already reports as out, so the update notice stays until mise allows the newest release.
 
 - The runner checks every project's folder at start, so a Mac whose projects include a folder Trestle.app was never allowed to open sees macOS's prompt then, naming Trestle. That's when someone can answer it, but it may come as a surprise.
 - `runner/changed` isn't sent when failed pairings age out of the day the runner counts, so the app drops ones over a day old itself.

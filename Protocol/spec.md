@@ -190,7 +190,7 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 
 ### Updating a harness
 
-`line/harness/update` with `lineId` runs the update command the line's manifest names, such as `claude update`, on the runner's computer, and answers once it has finished and the runner has read the harness's version again, with the line's `harness`. A line whose manifest names no update command is refused with `-32602`. It fails with `harnessUpdateFailed` (1025), with the command's last lines of output in `data.output`, when the command fails or runs for more than 5 minutes. A `line/changed` follows with the new version. Only one update runs per line at a time, and a second waits for the first. It needs a person (§5), since nothing updates without someone choosing to.
+`line/harness/update` with `lineId` runs the update command the line's manifest names, such as `claude update`, on the runner's computer, and answers once it has finished and the runner has read the harness's version again, with the line's `harness`. A line whose manifest names no update command is refused with `-32602`. It fails with `harnessUpdateFailed` (1025), with the command's last lines of output in `data.output`, when the command fails, runs for more than 5 minutes, or finishes with the harness's version unchanged while a newer release is out, as `claude update` does when a package manager installed Claude Code. A `line/changed` follows with the new version. Only one update runs per line at a time, and a second waits for the first. It needs a person (§5), since nothing updates without someone choosing to.
 
 ```json
 {"harness": {"version": "2.1.331", "minimum": "2.1.328", "updatable": true}}
@@ -500,7 +500,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1022 | harnessTooOld | The line's harness is older than its manifest allows. `data.minimum` and `data.found` are the versions. |
 | 1023 | loginRequired | The line needs a login first, from ACP's `auth_required`. `data.lineId` names the line. |
 | 1024 | loginFailed | Logging a line in failed. Only in `line/login/finished`. |
-| 1025 | harnessUpdateFailed | The line's update command failed or ran too long. `data.output` holds its last lines. |
+| 1025 | harnessUpdateFailed | The line's update command failed, ran too long, or left the version unchanged. `data.output` holds its last lines. |
 | 1030 | attachmentRejected | `data.reason` is `tooLarge` or `mismatch`. |
 | 1031 | fileUnreadable | The runner can't read the file (§7). `data.reason` is `missing`, `folder`, `notAFile`, `denied`, or `changed`. |
 | 1040 | lineError | The line returned an ACP error. `data.acp` holds it. |
