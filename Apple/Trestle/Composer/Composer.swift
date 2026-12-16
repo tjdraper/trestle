@@ -57,7 +57,7 @@ struct Composer: View {
                     }
                 }
             }
-            below
+            ComposerFooter(runner: link.name, follower: follower)
             if let failure {
                 Text(failure).font(.callout).foregroundStyle(.red)
             }
@@ -74,21 +74,6 @@ struct Composer: View {
         .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
             await completer.searchFiles(for: trigger, in: cwd, on: link.connection)
         }
-    }
-
-    /// Where the session runs, and how many prompts wait for the turn to end. A draft shows where
-    /// it will run above the box instead, where it's chosen.
-    private var below: some View {
-        HStack(alignment: .firstTextBaseline) {
-            if let follower { SessionPlace(runner: link.name, path: follower.summary?.cwd ?? "") }
-            Spacer()
-            if let queued = follower?.queued, queued > 0 {
-                Text(queued == 1 ? "1 prompt waits for the turn to end" : "\(queued) prompts wait for the turn to end")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 4)
     }
 
     @ViewBuilder private var editor: some View {
@@ -150,7 +135,9 @@ struct Composer: View {
             AttachButton { attachments += $0 }.disabled(isHeld)
             #endif
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
-            if let usage = info.usage { ContextRing(usage: usage) }
+            if let usage = info.usage {
+                ContextRing(usage: usage, commands: Set(commands.map(\.name)), isHeld: isHeld, run: run(command:))
+            }
             Spacer(minLength: 8)
             SessionPickers(part: .modelAndEffort, options: options, oversight: line?.oversight, choose: choose)
             #if os(macOS)
@@ -269,11 +256,29 @@ struct Composer: View {
     private func send(stoppingTurn: Bool = false) {
         guard canSend else { return }
         let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A person typed and sent it, so a settings command in it carries their say-so (spec §5).
+        let sending = attachments
+        submit(prompt, attachments: sending, stoppingTurn: stoppingTurn) {
+            attachments.removeAll { attachment in sending.contains { $0 === attachment } }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
+                text = ""
+                completer.sent()
+            }
+        }
+    }
+
+    /// Sends a slash command on its own, leaving whatever is in the box where it is.
+    private func run(command: String) {
+        guard !isHeld, !isSending else { return }
+        submit("/\(command)", attachments: [])
+    }
+
+    private func submit(
+        _ prompt: String, attachments sending: [PromptAttachment], stoppingTurn: Bool = false, sent: (() -> Void)? = nil
+    ) {
+        // A person sent it, so a settings command in it carries their say-so (spec §5).
         let byPerson = line?.needsPerson(toSend: prompt) ?? false
         let changes = held
         let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: cwd ?? "")
-        let sending = attachments
         isSending = true
         failure = nil
         Task {
@@ -284,11 +289,7 @@ struct Composer: View {
                 try await link.send(content, attachments: sending, byPerson: byPerson, applying: changes, to: follower)
                 draft?.sent(on: link)
                 held.removeAll { changes.contains($0) }
-                attachments.removeAll { attachment in sending.contains { $0 === attachment } }
-                if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
-                    text = ""
-                    completer.sent()
-                }
+                sent?()
             } catch let error as ProtocolError where error.code == ProtocolError.loginRequired {
                 // The bar offers the login, and the prompt stays here to send again.
                 return
@@ -325,6 +326,26 @@ struct TurnStop {
 
 extension FocusedValues {
     @Entry var stopTurn: TurnStop?
+}
+
+/// Where the session runs, and how many prompts wait for the turn to end. A draft shows where
+/// it will run above the box instead, where it's chosen.
+private struct ComposerFooter: View {
+    let runner: String
+    let follower: SessionFollower?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            if let follower { SessionPlace(runner: runner, path: follower.summary?.cwd ?? "") }
+            Spacer()
+            if let queued = follower?.queued, queued > 0 {
+                Text(queued == 1 ? "1 prompt waits for the turn to end" : "\(queued) prompts wait for the turn to end")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
 }
 
 #if !os(macOS)
