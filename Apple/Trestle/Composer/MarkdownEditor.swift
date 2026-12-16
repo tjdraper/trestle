@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The composer's text: an `NSTextView`, so macOS's spelling, substitutions, and dictation work as
 /// in any text field, with the prompt's Markdown highlighted as it's typed. It grows with its text
-/// up to `maxLines`, then scrolls.
+/// from `minLines` up to `maxLines`, then scrolls.
 struct MarkdownEditor: NSViewRepresentable {
     /// A key the composer may handle before the editor does.
     enum Key {
@@ -20,6 +20,7 @@ struct MarkdownEditor: NSViewRepresentable {
     let fontSize: CGFloat
     var mentions: Set<String> = []
     var isEditable = true
+    var minLines = 1
     var maxLines = 12
     /// Lets the composer edit the text where the person is typing, such as to complete a command.
     var proxy: EditorProxy?
@@ -80,7 +81,7 @@ struct MarkdownEditor: NSViewRepresentable {
         // SwiftUI also asks for the size at an unlimited width, where the editor takes what it's given.
         let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
         let width = proposed ?? (nsView.frame.width > 0 ? nsView.frame.width : 400)
-        let height = context.coordinator.measure(width: width, maxLines: maxLines)
+        let height = context.coordinator.measure(width: width, lines: minLines ... maxLines)
         return CGSize(width: width, height: height)
     }
 
@@ -105,12 +106,13 @@ struct MarkdownEditor: NSViewRepresentable {
             textView.textStorage?.addLayoutManager(measuringLayout)
         }
 
-        func measure(width: CGFloat, maxLines: Int) -> CGFloat {
+        func measure(width: CGFloat, lines: ClosedRange<Int>) -> CGFloat {
             measuringContainer.size = NSSize(width: width, height: .greatestFiniteMagnitude)
             measuringLayout.ensureLayout(for: measuringContainer)
             let lineHeight = measuringLayout.defaultLineHeight(for: highlighter.baseFont)
-            let used = max(measuringLayout.usedRect(for: measuringContainer).height, lineHeight)
-            return ceil(min(used, lineHeight * CGFloat(maxLines)))
+            let least = lineHeight * CGFloat(lines.lowerBound)
+            let used = max(measuringLayout.usedRect(for: measuringContainer).height, least)
+            return ceil(min(used, lineHeight * CGFloat(lines.upperBound)))
         }
 
         func apply(mentions: Set<String>) {
@@ -126,6 +128,10 @@ struct MarkdownEditor: NSViewRepresentable {
             guard let textView, let storage = textView.textStorage else { return }
             textView.font = highlighter.baseFont
             textView.typingAttributes = highlighter.baseAttributes
+            // The text view otherwise shrinks to its text, and a click on the empty lines below
+            // lands outside it and leaves the box unfocused.
+            let lineHeight = measuringLayout.defaultLineHeight(for: highlighter.baseFont)
+            textView.minSize = NSSize(width: 0, height: ceil(lineHeight * CGFloat(parent.minLines)))
             highlighter.highlight(storage)
             textView.needsDisplay = true
             textView.scrollRangeToVisible(textView.selectedRange())

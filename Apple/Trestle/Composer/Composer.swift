@@ -30,7 +30,7 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
                 #if os(macOS)
                 if !attachments.isEmpty {
                     AttachmentChips(attachments: attachments) { removed in attachments.removeAll { $0 === removed } }
@@ -40,10 +40,10 @@ struct Composer: View {
                 editor
                 controls
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 6)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.leading, 16)
+            .padding(.trailing, 8)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
             .background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
             .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
@@ -94,7 +94,8 @@ struct Composer: View {
     @ViewBuilder private var editor: some View {
         #if os(macOS)
         MarkdownEditor(
-            text: $text, fontSize: CGFloat(textSize), mentions: completer.mentions, isEditable: !isHeld, proxy: completer.proxy,
+            text: $text, fontSize: CGFloat(textSize), mentions: completer.mentions, isEditable: !isHeld, minLines: 2,
+            proxy: completer.proxy,
             onCaret: { completer.caret = $0 }, onAttach: { attachments += $0 }, onKey: handle
         )
         .overlay(alignment: .topLeading) {
@@ -340,7 +341,7 @@ private struct PlainPromptField: View {
         TextField(placeholder, text: $text, axis: .vertical)
             .textFieldStyle(.plain)
             .font(.system(size: CGFloat(textSize)))
-            .lineLimit(1 ... 8)
+            .lineLimit(2 ... 8)
             .focused($isFocused)
             .onSubmit(send)
             .disabled(isHeld)
