@@ -9,6 +9,7 @@ Read how Locus Git Gui's iOS version does its quick switcher on iPhone first (`L
 - **The dashboard** sized for a phone, with what needs you first.
 - **The quick switcher** in the title toolbar, between open sessions (§11).
 - **The transcript and the composer** sized for a phone.
+- **Files from sessions** (E8), as on iPad.
 - **Answering a permission request** quickly, from the dashboard without opening the session.
 - **Logging in to a harness** on another computer from the phone (§5).
 
