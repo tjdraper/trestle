@@ -18,6 +18,8 @@ struct Composer: View {
     /// Changes chosen while the session isn't open in its line, which the first send applies.
     @State private var held: [OptionChange] = []
     @State private var completer = PromptCompleter()
+    /// The suggestion a person dismissed by typing or Escape, which stays hidden until the next.
+    @State private var dismissedSuggestion: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -59,6 +61,9 @@ struct Composer: View {
         .background(TranscriptBackground.color)
         .focusedSceneValue(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
         .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
+        .onChange(of: text.isEmpty) { _, isEmpty in
+            if !isEmpty { dismissedSuggestion = follower.info.suggestion }
+        }
         .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
             await completer.searchFiles(for: trigger, in: follower.summary?.cwd, on: link.connection)
         }
@@ -85,16 +90,9 @@ struct Composer: View {
             onCaret: { completer.caret = $0 }, onAttach: { attachments += $0 }, onKey: handle
         )
         .overlay(alignment: .topLeading) {
-            Group {
-                if text.isEmpty {
-                    Text(placeholder).foregroundStyle(.tertiary)
-                } else if let hint = commandHint {
-                    Text("\(Text(text).foregroundStyle(.clear))\(Text(hint).foregroundStyle(.tertiary))")
-                }
-            }
-            .font(.system(size: CGFloat(textSize)))
-            .lineLimit(1)
-            .allowsHitTesting(false)
+            PromptPlaceholder(
+                text: text, placeholder: placeholder, suggestion: suggestion, commandHint: commandHint, textSize: textSize
+            )
         }
         .padding(.trailing, 6)
         #else
@@ -105,6 +103,7 @@ struct Composer: View {
     #if os(macOS)
     private func handle(_ key: MarkdownEditor.Key) -> Bool {
         if let completions { return completer.handle(key, in: completions, text: text) }
+        if let suggestion, handle(key, suggestion: suggestion) { return true }
         switch key {
         case .send:
             send()
@@ -117,9 +116,22 @@ struct Composer: View {
             guard isTurnRunning, text.isEmpty else { return false }
             stopTurn()
             return true
-        case .upArrow, .downArrow, .tab:
+        case .upArrow, .downArrow, .rightArrow, .tab:
             return false
         }
+    }
+
+    /// Tab or → fills in the suggestion without sending it, and Escape dismisses it.
+    private func handle(_ key: MarkdownEditor.Key, suggestion: String) -> Bool {
+        switch key {
+        case .tab, .rightArrow:
+            completer.proxy.replace(NSRange(location: 0, length: 0), with: suggestion)
+        case .escape:
+            dismissedSuggestion = suggestion
+        default:
+            return false
+        }
+        return true
     }
     #endif
 
@@ -166,6 +178,13 @@ struct Composer: View {
         }
     }
 
+    /// The prompt the harness predicts next, shown in the empty box until it's dismissed.
+    private var suggestion: String? {
+        guard text.isEmpty, attachments.isEmpty, !isHeld, let suggestion = follower.info.suggestion,
+              suggestion != dismissedSuggestion else { return nil }
+        return suggestion
+    }
+
     private var trigger: CompletionTrigger? { completer.trigger(in: text) }
 
     /// The session's commands once it has sent them, and until then the ones its line last offered.
@@ -175,12 +194,7 @@ struct Composer: View {
 
     private var completions: [CompletionItem]? { completer.items(in: text, commands: commands) }
 
-    /// What a completed command takes after it, in gray until something's typed there.
-    private var commandHint: String? {
-        guard text.hasPrefix("/"), text.hasSuffix(" "), text.filter({ $0 == " " || $0 == "\n" }).count == 1 else { return nil }
-        let name = text.dropFirst().dropLast()
-        return commands.first { $0.name == name }?.input?.hint
-    }
+    private var commandHint: String? { PromptCompleter.commandHint(in: text, commands: commands) }
 
     private var line: Line? { link.lines.first { $0.lineId == follower.summary?.lineId } }
 

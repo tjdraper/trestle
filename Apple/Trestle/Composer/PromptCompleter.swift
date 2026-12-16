@@ -38,6 +38,7 @@ final class PromptCompleter {
         if trigger == nil { dismissedAt = nil }
     }
 
+    #if os(macOS)
     /// Handles a key while the list shows, answering whether it did.
     func handle(_ key: MarkdownEditor.Key, in items: [CompletionItem], text: String) -> Bool {
         switch key {
@@ -49,11 +50,12 @@ final class PromptCompleter {
             complete(items[min(selected, items.count - 1)], in: text)
         case .escape:
             dismissedAt = trigger(in: text)?.range.location
-        case .optionReturn:
+        case .optionReturn, .rightArrow:
             return false
         }
         return true
     }
+    #endif
 
     func complete(_ item: CompletionItem, in text: String) {
         guard let trigger = trigger(in: text) else { return }
@@ -74,6 +76,13 @@ final class PromptCompleter {
         guard !Task.isCancelled, let found = try? await connection.searchFiles(in: folder, matching: trigger.query) else { return }
         files = found
         selected = 0
+    }
+
+    /// What a completed command takes after it, in gray until something's typed there.
+    static func commandHint(in text: String, commands: [SessionCommand]) -> String? {
+        guard text.hasPrefix("/"), text.hasSuffix(" "), text.filter({ $0 == " " || $0 == "\n" }).count == 1 else { return nil }
+        let name = text.dropFirst().dropLast()
+        return commands.first { $0.name == name }?.input?.hint
     }
 
     func sent() {

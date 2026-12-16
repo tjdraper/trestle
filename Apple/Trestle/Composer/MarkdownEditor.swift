@@ -13,7 +13,7 @@ struct MarkdownEditor: NSViewRepresentable {
         /// Option-Return. Unhandled, it adds a line.
         case optionReturn
         case escape
-        case upArrow, downArrow, tab
+        case upArrow, downArrow, rightArrow, tab
     }
 
     @Binding var text: String
@@ -176,6 +176,8 @@ struct MarkdownEditor: NSViewRepresentable {
                 return parent.onKey(.upArrow)
             case #selector(NSResponder.moveDown(_:)):
                 return parent.onKey(.downArrow)
+            case #selector(NSResponder.moveRight(_:)):
+                return parent.onKey(.rightArrow)
             case #selector(NSResponder.insertTab(_:)):
                 return parent.onKey(.tab)
             default:
