@@ -181,6 +181,8 @@ On any other Mac, the user is usually working at it while you work. Don't drive 
 
 On every Mac, Ivy included, never stop, replace, register, or unregister an installed Trestle runner without asking. It may be running real sessions.
 
+When `TRESTLE_LINE` is set in your environment, you are one of those sessions: a Trestle runner started you, and `trestle self` names the runner and the session. Restarting that runner ends your own turn, so don't run `Scripts/install-test-build.sh --mac-installed`, `launchctl kickstart` on the runner, or anything else that stops, replaces, or reinstalls it, even where the rules above allow it. Build what needs installing, then ask the user to install it. Debug builds with `--mac` leave the runner alone and are fine.
+
 On the Mac, the runner is the `trestle` inside `/Applications/Trestle.app`, which the app registers with `SMAppService`, and its privacy prompts name Trestle.app. The login shell it reads its PATH from waits on a prompt for iCloud Drive, since the user's shell config lives there. Until someone approves it, the read times out and the runner reports the harness missing, then tries again a minute later. If `trestle status` reports the Claude line's harness missing on Ivy, check System Settings for Trestle's access to iCloud Drive and Files and Folders before anything else, and ask the user to grant it.
 
 ## Tests
