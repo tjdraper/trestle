@@ -42,6 +42,7 @@ In the app (`Apple/Trestle/`):
 - `Pairing/`
 - `Dashboard/`
 - `Tabs/`
+- `NewSession/`
 - `SessionView/`
 - `Transcript/`
 - `Composer/`

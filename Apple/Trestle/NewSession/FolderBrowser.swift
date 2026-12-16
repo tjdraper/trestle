@@ -4,12 +4,13 @@ import TrestleKit
 /// Chooses a folder on a runner's computer (spec §7), as Locus Git Gui's Open over SSH does: the
 /// path is typed, the folders in the part typed so far are listed below it, filtered by the last
 /// part, and clicking one goes into it. The arrows highlight a row while the path keeps focus, and
-/// Return goes into the highlighted one, or chooses the path when none is.
+/// Return goes into the highlighted one, or chooses the path when none is. It shows in place, in
+/// the draft tab, rather than in a sheet.
 struct FolderBrowser: View {
-    @Environment(\.dismiss) private var dismiss
     let link: RunnerLink
     let startingAt: String?
     let onChoose: (String) -> Void
+    let onCancel: () -> Void
     @State private var path = ""
     @State private var home: String?
     @State private var listing: BrowsedFolder?
@@ -29,9 +30,12 @@ struct FolderBrowser: View {
                 .onSubmit { if let row = highlightedRow { path = row.path } else { choose() } }
                 .onKeyPress(.downArrow) { move(by: 1) }
                 .onKeyPress(.upArrow) { move(by: -1) }
-                .padding(.horizontal)
+                .onKeyPress(.escape) {
+                    onCancel()
+                    return .handled
+                }
             if let choosingFailure {
-                Text(choosingFailure).font(.callout).foregroundStyle(.red).padding(.horizontal)
+                Text(choosingFailure).font(.callout).foregroundStyle(.red)
             }
             ScrollViewReader { proxy in
                 List {
@@ -46,19 +50,17 @@ struct FolderBrowser: View {
                 .onChange(of: highlighted) { _, index in
                     if let index { proxy.scrollTo(index) }
                 }
+                .clipShape(.rect(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
             }
             .overlay {
                 if let listingFailure {
                     ContentUnavailableView("No Folder Here", systemImage: "folder.badge.questionmark", description: Text(listingFailure))
                 }
             }
-        }
-        .padding(.top, 8)
-        .sheetTitle("Choose a Folder on \(link.name)")
-        .frame(minWidth: 460, minHeight: 400)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
                 Button("Choose", action: choose)
                     .disabled(isChoosing || path.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -149,7 +151,6 @@ struct FolderBrowser: View {
         Task {
             do {
                 onChoose(try await connection.browse(chosen).path)
-                dismiss()
             } catch {
                 choosingFailure = FailureText.describe(error)
             }

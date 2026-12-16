@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import TrestleKit
 import UniformTypeIdentifiers
 
@@ -85,3 +86,30 @@ extension PromptAttachment {
     }
 }
 #endif
+
+/// Attaches files dropped anywhere on a tab to the prompt, outlining the tab while they're over it.
+private struct AttachmentDrop: ViewModifier {
+    @Binding var attachments: [PromptAttachment]
+    @State private var isTargeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .dropDestination(for: URL.self) { urls, _ in
+                let files = urls.filter(\.isFileURL).compactMap(PromptAttachment.init(file:))
+                attachments += files
+                return !files.isEmpty
+            } isTargeted: { isTargeted = $0 }
+            .overlay {
+                if isTargeted {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 3).padding(4)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+extension View {
+    func attachesDroppedFiles(to attachments: Binding<[PromptAttachment]>) -> some View {
+        modifier(AttachmentDrop(attachments: attachments))
+    }
+}

@@ -41,7 +41,7 @@ Check off a slice here when its "done when" is true.
 - [x] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
 - [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [x] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
-- [ ] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
+- [x] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
 - [ ] [E6. Mac release and updates](21-E6-MacReleaseAndUpdates.md): Engine, 1–2 sessions, installed build, needs you
 
 ### Phase F: iPad and iPhone

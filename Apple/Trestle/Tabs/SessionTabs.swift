@@ -10,11 +10,16 @@ final class SessionTabs {
     static let tabbingIdentifier = "SessionWindow"
     /// The dashboard window's scene.
     static let dashboard = "dashboard"
+    /// The session windows' scene, whose window without a session is a draft.
+    static let session = "session"
 
     /// Each open session's window, as its tab registers it.
     private(set) var windows: [String: WindowBox] = [:]
     /// Sessions opened from the app whose windows haven't appeared yet, to join the front window's tabs.
     private var joining: Set<String> = []
+    /// Where the next draft opened from the app starts, for its window to take as it appears. A
+    /// draft from the tab bar's + has none, and joins its tabs already.
+    private var draftPlace: DraftPlace?
     #if os(macOS)
     private weak var dashboardWindow: NSWindow?
     #endif
@@ -54,6 +59,17 @@ final class SessionTabs {
         openWindow(value: reference)
     }
 
+    /// Opens a draft tab, which starts a session on its first send.
+    func newSession(at place: DraftPlace, with openWindow: OpenWindowAction) {
+        draftPlace = place
+        openWindow(id: Self.session)
+    }
+
+    func takeDraftPlace() -> DraftPlace? {
+        defer { draftPlace = nil }
+        return draftPlace
+    }
+
     /// Brings the dashboard's tab forward, or opens it again as the first tab of the window in front.
     func showDashboard(with openWindow: OpenWindowAction) {
         #if os(macOS)
@@ -74,9 +90,14 @@ final class SessionTabs {
     func register(_ window: NSWindow, for reference: SessionReference) {
         windows[reference.tabKey] = WindowBox(window)
         rejoinDashboard()
-        guard joining.remove(reference.tabKey) != nil, let host = frontWindow(besides: window), prefersTabs(beside: host) else {
-            return
-        }
+        guard joining.remove(reference.tabKey) != nil else { return }
+        addToFrontTabs(window)
+    }
+
+    /// Puts a session's or a draft's window after the tabs of the window in front, as the
+    /// tabbing preference says. A draft opened from the tab bar's + is among them already.
+    func addToFrontTabs(_ window: NSWindow) {
+        guard let host = frontWindow(besides: window), prefersTabs(beside: host) else { return }
         // After the last tab rather than the one in front, so several opened at once keep the
         // order they were chosen in.
         (host.tabGroup?.windows.last ?? host).addTabbedWindow(window, ordered: .above)

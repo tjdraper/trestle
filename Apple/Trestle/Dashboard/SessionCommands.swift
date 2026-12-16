@@ -147,7 +147,11 @@ struct DashboardMenus: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Session") {
-                if let commands { commands.model.isStartingSession = true } else { tabs.showDashboard(with: openWindow) }
+                if let commands {
+                    commands.model.isStartingSession = true
+                } else {
+                    tabs.newSession(at: DraftPlace(), with: openWindow)
+                }
             }
             .keyboardShortcut("n")
         }

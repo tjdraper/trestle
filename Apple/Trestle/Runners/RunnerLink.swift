@@ -276,9 +276,9 @@ final class RunnerLink: Identifiable {
         }
     }
 
-    /// Starts a session and sends it its first prompt. The runner follows a new session for the
-    /// connection that started it, so its window follows it from here.
-    func startSession(lineId: String, cwd: String, prompt: String) async throws -> String {
+    /// Starts a session, for a draft to send its first prompt to. The runner follows a new session
+    /// for the connection that started it, so its window follows it from here.
+    func startSession(lineId: String, cwd: String) async throws -> SessionFollower {
         guard let connection else { throw ConnectionError.closed }
         let opened = try await connection.newSession(lineId: lineId, cwd: cwd)
         let follower = SessionFollower(sessionId: opened.session.sessionId)
@@ -290,10 +290,9 @@ final class RunnerLink: Identifiable {
         // A new session has nothing to replay, and its `session/caughtUp` can arrive before this.
         follower.receive(.sessionCaughtUp(sessionId: follower.sessionId))
         followers[follower.sessionId] = follower
-        try await connection.prompt(sessionId: follower.sessionId, text: prompt)
         if sessions.project(opened.session.projectId) == nil {
             try? await sessions.reloadProjects(from: connection)
         }
-        return follower.sessionId
+        return follower
     }
 }

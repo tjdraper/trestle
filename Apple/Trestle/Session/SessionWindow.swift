@@ -13,7 +13,6 @@ struct SessionWindow: View {
     @State private var bridge: TranscriptBridge?
     @State private var isSeen = false
     @State private var attachments: [PromptAttachment] = []
-    @State private var isDropTarget = false
     /// This window's width, or empty to follow the device's default.
     @SceneStorage("transcriptWidth") private var widthChoice = ""
     @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
@@ -30,20 +29,10 @@ struct SessionWindow: View {
                             }
                         }
                     SessionBar(link: link, follower: follower, width: width)
-                    Composer(link: link, follower: follower, width: width, attachments: $attachments)
+                    Composer(link: link, target: .session(follower), width: width, attachments: $attachments)
                 }
                 .background(TranscriptScrollKeys(bridge: bridge))
-                .dropDestination(for: URL.self) { urls, _ in
-                    let files = urls.filter(\.isFileURL).compactMap(PromptAttachment.init(file:))
-                    attachments += files
-                    return !files.isEmpty
-                } isTargeted: { isDropTarget = $0 }
-                .overlay {
-                    if isDropTarget {
-                        RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 3).padding(4)
-                            .allowsHitTesting(false)
-                    }
-                }
+                .attachesDroppedFiles(to: $attachments)
             } else if link == nil {
                 ContentUnavailableView("Runner Not Found", systemImage: "server.rack")
             } else {

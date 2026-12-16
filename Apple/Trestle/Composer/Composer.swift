@@ -6,8 +6,15 @@ import TrestleKit
 /// On the Mac the text is a Markdown editor. iPad and iPhone keep a plain field until F2. A prompt
 /// that fails stays in the box to send again.
 struct Composer: View {
+    /// What the composer sends to.
+    enum Target {
+        case session(SessionFollower)
+        /// A draft tab's session, which the first send starts.
+        case draft(SessionDraft)
+    }
+
     let link: RunnerLink
-    let follower: SessionFollower
+    let target: Target
     let width: TranscriptWidth
     /// Held by the tab, since a file dropped anywhere on it attaches.
     @Binding var attachments: [PromptAttachment]
@@ -62,20 +69,21 @@ struct Composer: View {
         .focusedSceneValue(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
         .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
         .onChange(of: text.isEmpty) { _, isEmpty in
-            if !isEmpty { dismissedSuggestion = follower.info.suggestion }
+            if !isEmpty { dismissedSuggestion = info.suggestion }
         }
         .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
-            await completer.searchFiles(for: trigger, in: follower.summary?.cwd, on: link.connection)
+            await completer.searchFiles(for: trigger, in: cwd, on: link.connection)
         }
     }
 
-    /// Where the session runs, and how many prompts wait for the turn to end.
+    /// Where the session runs, and how many prompts wait for the turn to end. A draft shows where
+    /// it will run above the box instead, where it's chosen.
     private var below: some View {
         HStack(alignment: .firstTextBaseline) {
-            SessionPlace(runner: link.name, path: follower.summary?.cwd ?? "")
+            if let follower { SessionPlace(runner: link.name, path: follower.summary?.cwd ?? "") }
             Spacer()
-            if follower.queued > 0 {
-                Text(follower.queued == 1 ? "1 prompt waits for the turn to end" : "\(follower.queued) prompts wait for the turn to end")
+            if let queued = follower?.queued, queued > 0 {
+                Text(queued == 1 ? "1 prompt waits for the turn to end" : "\(queued) prompts wait for the turn to end")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -141,7 +149,7 @@ struct Composer: View {
             AttachButton { attachments += $0 }.disabled(isHeld)
             #endif
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
-            if let usage = follower.info.usage { ContextRing(usage: usage) }
+            if let usage = info.usage { ContextRing(usage: usage) }
             Spacer(minLength: 8)
             SessionPickers(part: .modelAndEffort, options: options, oversight: line?.oversight, choose: choose)
             #if os(macOS)
@@ -180,7 +188,7 @@ struct Composer: View {
 
     /// The prompt the harness predicts next, shown in the empty box until it's dismissed.
     private var suggestion: String? {
-        guard text.isEmpty, attachments.isEmpty, !isHeld, let suggestion = follower.info.suggestion,
+        guard text.isEmpty, attachments.isEmpty, !isHeld, let suggestion = info.suggestion,
               suggestion != dismissedSuggestion else { return nil }
         return suggestion
     }
@@ -189,36 +197,49 @@ struct Composer: View {
 
     /// The session's commands once it has sent them, and until then the ones its line last offered.
     private var commands: [SessionCommand] {
-        follower.info.commands.isEmpty ? line?.offered?.commands ?? [] : follower.info.commands
+        info.commands.isEmpty ? line?.offered?.commands ?? [] : info.commands
     }
 
     private var completions: [CompletionItem]? { completer.items(in: text, commands: commands) }
 
     private var commandHint: String? { PromptCompleter.commandHint(in: text, commands: commands) }
 
-    private var line: Line? { link.lines.first { $0.lineId == follower.summary?.lineId } }
+    private var follower: SessionFollower? { target.follower }
+
+    private var draft: SessionDraft? { target.draft }
+
+    /// A draft's info is empty, so it shows what the line last offered.
+    private var info: SessionInfo { follower?.info ?? SessionInfo() }
+
+    private var cwd: String? { follower?.summary?.cwd ?? draft?.cwd }
+
+    private var line: Line? {
+        let lineId = follower?.summary?.lineId ?? draft?.lineId
+        return link.lines.first { $0.lineId == lineId }
+    }
 
     /// The session's own options once it's open in its line, and until then what the line last
     /// offered, with the changes held for the first send.
     private var options: SessionOptions {
-        let own = follower.info.options
+        let own = info.options
         return (own.isEmpty ? line?.offered?.options ?? own : own).applying(held)
     }
 
-    private var isHeld: Bool { follower.state == .heldByTerminal }
+    private var isHeld: Bool { follower?.state == .heldByTerminal }
 
-    private var isTurnRunning: Bool { follower.state == .running || follower.state == .waitingOnPerson }
+    private var isTurnRunning: Bool { follower?.state == .running || follower?.state == .waitingOnPerson }
 
     private var placeholder: String {
         isHeld ? "A terminal has this session open" : "Message the agent"
     }
 
     private var canSend: Bool {
-        !isHeld && !isSending && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
+        let hasPrompt = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+        return !isHeld && !isSending && draft?.canStart != false && hasPrompt
     }
 
     private func choose(_ change: OptionChange) {
-        guard follower.isOpenInLine else {
+        guard let follower, follower.isOpenInLine else {
             held.removeAll { $0.target == change.target }
             held.append(change)
             return
@@ -234,6 +255,7 @@ struct Composer: View {
     }
 
     private func stopTurn() {
+        guard let follower else { return }
         Task {
             do {
                 try await link.stopTurn(follower)
@@ -249,16 +271,17 @@ struct Composer: View {
         // A person typed and sent it, so a settings command in it carries their say-so (spec §5).
         let byPerson = line?.needsPerson(toSend: prompt) ?? false
         let changes = held
-        let folder = follower.summary?.cwd ?? ""
-        let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: folder)
+        let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: cwd ?? "")
         let sending = attachments
         isSending = true
         failure = nil
         Task {
             defer { isSending = false }
             do {
+                let follower = try await target.session(on: link)
                 if stoppingTurn { try await link.stopTurn(follower) }
                 try await link.send(content, attachments: sending, byPerson: byPerson, applying: changes, to: follower)
+                draft?.sent(on: link)
                 held.removeAll { changes.contains($0) }
                 attachments.removeAll { attachment in sending.contains { $0 === attachment } }
                 if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
@@ -272,6 +295,24 @@ struct Composer: View {
                 // A refused attachment shows why in its chip.
                 if !sending.contains(where: { $0.failure != nil }) { failure = FailureText.describe(error) }
             }
+        }
+    }
+}
+
+extension Composer.Target {
+    var follower: SessionFollower? {
+        if case .session(let follower) = self { follower } else { nil }
+    }
+
+    var draft: SessionDraft? {
+        if case .draft(let draft) = self { draft } else { nil }
+    }
+
+    /// The session to send to, which a draft starts on its first send.
+    func session(on link: RunnerLink) async throws -> SessionFollower {
+        switch self {
+        case .session(let follower): follower
+        case .draft(let draft): try await draft.session(on: link)
         }
     }
 }

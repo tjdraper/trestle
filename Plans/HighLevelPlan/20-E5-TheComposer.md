@@ -72,3 +72,12 @@ Most of what the composer needs is already in the protocol: `session/setMode`, `
 8. The suggested prompt.
 9. The draft tab, replacing the sheet.
 10. Checking against a real Claude session on Ivy in a scratch project.
+
+## Follow-ups
+
+- **A draft's mode starts at what the line last offered,** not the harness's default. A draft showed Manual, and the session it started came up in Auto, which the user's Claude settings choose. A held change still applies, so only the picker's starting value is wrong. Showing the default needs the line to say what a new session would start in, such as the runner keeping the answer to its last `session/new` apart from `session/load`.
+- **The runner's view of a session's mode goes stale** after `session/setMode`: `trestle mode` still lists Auto after the composer switched the session to Bypass permissions, and the transcript showed the change. This is the same gap as the model and effort change the adapter doesn't echo, so sending followers the update after `session/setMode` and `session/setOption` fixes both.
+- **An @-mention reaches Claude as a link,** `[@name](file://…)`, which the pinned adapter makes of a `resource_link`, so Claude reads the file with its Read tool rather than getting its text, as Claude Code's own `@` does. Embedding small text files as `resource` blocks in the runner would match it.
+- **`files/search` ranks `Sources/App/Reader.swift` above `README.md` for "READ".** A match of the whole last part, or a prefix of it, could rank above one spread across the path.
+- **Dragging files onto a tab** isn't checked by hand yet, since Ivy can't drive a drag.
+

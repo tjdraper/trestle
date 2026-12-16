@@ -19,7 +19,7 @@ struct DashboardView: View {
                 DashboardFilters(model: model)
             }
             ToolbarItem {
-                Button("New Session", systemImage: "square.and.pencil") { model.isStartingSession = true }
+                Button("New Session", systemImage: "square.and.pencil") { newSession() }
                     .help("Start a session (⌘N)")
             }
         }
@@ -41,8 +41,10 @@ struct DashboardView: View {
         .onChange(of: isSearchFocused) { _, focused in
             model.isSearchFocused = focused
         }
-        .sheet(isPresented: $model.isStartingSession) {
-            NewSessionSheet(runnerID: model.placeRunnerID, projectPath: placeProjectPath) { tabs.open($0, with: openWindow) }
+        .onChange(of: model.isStartingSession) { _, starting in
+            guard starting else { return }
+            model.isStartingSession = false
+            newSession()
         }
         .confirmationDialog(deleteTitle, isPresented: isPresent($model.deleting), titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -69,6 +71,11 @@ struct DashboardView: View {
             SessionListView(model: model)
         }
         #endif
+    }
+
+    /// A draft tab on the runner and project the sidebar points at.
+    private func newSession() {
+        tabs.newSession(at: DraftPlace(runnerID: model.placeRunnerID, path: placeProjectPath), with: openWindow)
     }
 
     private var placeProjectPath: String? {

@@ -23,17 +23,19 @@ struct TrestleApp: App {
         WindowGroup { dashboard }
         #endif
 
-        WindowGroup("Session", for: SessionReference.self) { reference in
-            if let reference = reference.wrappedValue {
-                SessionWindow(reference: reference)
-                    .environment(runners)
-                    .environment(tabs)
-                    .task { runners.start() }
-            } else {
-                NewSessionTab(tabs: tabs)
-                    .environment(runners)
-                    .task { runners.start() }
+        // A window without a session is a draft, which becomes the session's window once its first
+        // prompt starts it.
+        WindowGroup("Session", id: SessionTabs.session, for: SessionReference.self) { reference in
+            Group {
+                if let value = reference.wrappedValue {
+                    SessionWindow(reference: value)
+                } else {
+                    DraftWindow(reference: reference)
+                }
             }
+            .environment(runners)
+            .environment(tabs)
+            .task { runners.start() }
         }
 
         #if os(macOS)
