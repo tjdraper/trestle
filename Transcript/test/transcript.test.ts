@@ -164,6 +164,22 @@ test("the showcase draws every kind of item", () => {
     assert.ok(!page.root.textContent?.includes("usage_update"), "usage drawn as an unknown element");
 });
 
+test("an edit's diff starts collapsed", () => {
+    // Arrange
+    const page = openTranscript();
+
+    // Act
+    page.events(showcase());
+
+    // Assert
+    const edits = [...page.root.querySelectorAll("details.tool")].filter((tool) => tool.querySelector(".diff"));
+    assert.ok(edits.length > 0, "no edit drawn");
+    assert.ok(
+        edits.every((edit) => !(edit as HTMLDetailsElement).open),
+        "an edit started open",
+    );
+});
+
 describe("hostile content", () => {
     test("shows markup as text and runs nothing", () => {
         const page = openTranscript();

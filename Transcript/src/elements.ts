@@ -254,7 +254,6 @@ function drawTool(item: ItemOf<"tool">): Node[] {
             ),
         );
     }
-    let hasDiff = false;
     for (const entry of item.content) {
         const content = asRecord(entry);
         switch (content?.type) {
@@ -268,7 +267,6 @@ function drawTool(item: ItemOf<"tool">): Node[] {
                 break;
             }
             case "diff":
-                hasDiff = true;
                 body.append(diffElement(content));
                 break;
             case "terminal":
@@ -279,8 +277,9 @@ function drawTool(item: ItemOf<"tool">): Node[] {
         }
     }
     const details = h("details", "tool", summary, body);
-    // Edits stay open, since the diff is the result. Output is opened by the person.
-    details.open = hasDiff || item.status === "failed";
+    // Only a failure opens on its own. Edits are reviewed in a Git client, so their diffs would
+    // mostly push the conversation out of view.
+    details.open = item.status === "failed";
     return [details];
 }
 
