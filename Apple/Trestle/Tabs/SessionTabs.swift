@@ -15,8 +15,13 @@ final class SessionTabs {
 
     /// Each open session's window, as its tab registers it.
     private(set) var windows: [String: WindowBox] = [:]
-    /// Sessions opened from the app whose windows haven't appeared yet, to join the front window's tabs.
-    private var joining: Set<String> = []
+    #if os(macOS)
+    /// Sessions opened from the app whose windows haven't appeared yet, with the window they join
+    /// the tabs of.
+    private var joining: [String: WindowBox] = [:]
+    /// The window the next draft opened from the app joins the tabs of.
+    private var draftHost: WindowBox?
+    #endif
     /// Where the next draft opened from the app starts, for its window to take as it appears. A
     /// draft from the tab bar's + has none, and joins its tabs already.
     private var draftPlace: DraftPlace?
@@ -43,7 +48,7 @@ final class SessionTabs {
     final class WindowBox {
         #if os(macOS)
         weak var window: NSWindow?
-        init(_ window: NSWindow) { self.window = window }
+        init(_ window: NSWindow?) { self.window = window }
         #endif
     }
 
@@ -54,7 +59,7 @@ final class SessionTabs {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        joining.insert(reference.tabKey)
+        joining[reference.tabKey] = WindowBox(frontWindow())
         #endif
         openWindow(value: reference)
     }
@@ -62,6 +67,9 @@ final class SessionTabs {
     /// Opens a draft tab, which starts a session on its first send.
     func newSession(at place: DraftPlace, with openWindow: OpenWindowAction) {
         draftPlace = place
+        #if os(macOS)
+        draftHost = WindowBox(frontWindow())
+        #endif
         openWindow(id: Self.session)
     }
 
@@ -90,14 +98,29 @@ final class SessionTabs {
     func register(_ window: NSWindow, for reference: SessionReference) {
         windows[reference.tabKey] = WindowBox(window)
         rejoinDashboard()
-        guard joining.remove(reference.tabKey) != nil else { return }
-        addToFrontTabs(window)
+        guard let host = joining.removeValue(forKey: reference.tabKey) else { return }
+        addToTabs(of: host.window, window)
     }
 
-    /// Puts a session's or a draft's window after the tabs of the window in front, as the
-    /// tabbing preference says. A draft opened from the tab bar's + is among them already.
-    func addToFrontTabs(_ window: NSWindow) {
-        guard let host = frontWindow(besides: window), prefersTabs(beside: host) else { return }
+    /// Puts a draft opened from the app after the tabs of the window it was opened from. A draft
+    /// opened from the tab bar's + is among them already.
+    func addDraftToTabs(_ window: NSWindow) {
+        let host = draftHost?.window
+        draftHost = nil
+        addToTabs(of: host, window)
+    }
+
+    /// Puts a session's or a draft's window after the tabs of the window it was opened from, as the
+    /// tabbing preference says.
+    private func addToTabs(of host: NSWindow?, _ window: NSWindow) {
+        // The host is the window in front when the session was opened, found before its window
+        // appeared: macOS can put the new window among the dashboard's tabs on its own, hiding the
+        // dashboard, so the window in front by now can be another one entirely.
+        guard let host = host ?? frontWindow(besides: window), host !== window, prefersTabs(beside: host) else { return }
+        if host.tabGroup?.windows.contains(window) == true {
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
         // After the last tab rather than the one in front, so several opened at once keep the
         // order they were chosen in.
         (host.tabGroup?.windows.last ?? host).addTabbedWindow(window, ordered: .above)
@@ -146,7 +169,7 @@ final class SessionTabs {
         selected.makeKeyAndOrderFront(nil)
     }
 
-    private func frontWindow(besides window: NSWindow) -> NSWindow? {
+    private func frontWindow(besides window: NSWindow? = nil) -> NSWindow? {
         NSApp.orderedWindows.first { $0 !== window && $0.tabbingIdentifier == Self.tabbingIdentifier && $0.isVisible }
     }
 

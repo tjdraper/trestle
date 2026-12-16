@@ -164,7 +164,7 @@ private struct DraftTabWindow: NSViewRepresentable {
             // Once SwiftUI has put the window on screen, since a tab joins a window that's showing.
             DispatchQueue.main.async { [weak self, weak window] in
                 guard let self, let window, joinsFront else { return }
-                tabs.addToFrontTabs(window)
+                tabs.addDraftToTabs(window)
             }
         }
     }
