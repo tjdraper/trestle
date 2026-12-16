@@ -58,6 +58,7 @@ struct Composer: View {
                     }
                 }
             }
+            if let setAsideNote { SendingInsteadNote(text: setAsideNote) }
             ComposerFooter(runner: link.name, follower: follower)
             if let failure {
                 Text(failure).font(.callout).foregroundStyle(.red)
@@ -149,21 +150,15 @@ struct Composer: View {
         .controlSize(.small)
     }
 
-    @ViewBuilder private var sendButton: some View {
-        if isTurnRunning && text.isEmpty && attachments.isEmpty {
-            Button("Stop", systemImage: "stop.circle.fill", action: stopTurn)
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .font(.title2)
-                .help("Stop the turn (⌘.)")
-        } else {
-            Button("Send", systemImage: "arrow.up.circle.fill") { send() }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .font(.title2)
-                .disabled(!canSend)
-                .help(sendHelp)
-        }
+    private var sendButton: some View {
+        SendButton(
+            stops: isTurnRunning && text.isEmpty && attachments.isEmpty, canSend: canSend,
+            setsAside: setAsideNote != nil, help: setAsideNote ?? sendHelp, send: { send() }, stop: stopTurn
+        )
+    }
+
+    private var setAsideNote: String? {
+        SendingInsteadNote.text(for: follower?.waiting ?? [], canSteer: line?.canSteer == true)
     }
 
     private var sendHelp: String {
@@ -258,7 +253,7 @@ struct Composer: View {
         guard canSend else { return }
         let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let sending = attachments
-        submit(prompt, attachments: sending, stoppingTurn: stoppingTurn) {
+        submit(prompt, attachments: sending, stoppingTurn: stoppingTurn, settingAside: follower?.waiting ?? []) {
             attachments.removeAll { attachment in sending.contains { $0 === attachment } }
             if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
                 text = ""
@@ -274,7 +269,8 @@ struct Composer: View {
     }
 
     private func submit(
-        _ prompt: String, attachments sending: [PromptAttachment], stoppingTurn: Bool = false, sent: (() -> Void)? = nil
+        _ prompt: String, attachments sending: [PromptAttachment], stoppingTurn: Bool = false,
+        settingAside waiting: [SessionFollower.Waiting] = [], sent: (() -> Void)? = nil
     ) {
         // A person sent it, so a settings command in it carries their say-so (spec §5).
         let byPerson = line?.needsPerson(toSend: prompt) ?? false
@@ -289,6 +285,7 @@ struct Composer: View {
                 let follower = try await target.session(on: link)
                 if stoppingTurn { try await link.stopTurn(follower) }
                 try await link.send(content, attachments: sending, byPerson: byPerson, applying: changes, to: follower)
+                if !waiting.isEmpty { await link.setAside(waiting, for: follower) }
                 draft?.sent(on: link)
                 held.removeAll { changes.contains($0) }
                 sent?()

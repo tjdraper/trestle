@@ -27,7 +27,8 @@ struct SessionBar: View {
             }
         }
         .background(.bar)
-        .onChange(of: follower.waiting.map(\.id)) { _, ids in
+        .onChange(of: follower.waiting.map(\.id)) { old, ids in
+            for answered in Set(old).subtracting(ids) { FormAnswers.forget(answered) }
             index = min(index, max(ids.count - 1, 0))
             failure = nil
         }

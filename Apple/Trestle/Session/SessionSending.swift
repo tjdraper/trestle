@@ -100,6 +100,22 @@ extension RunnerLink {
         }
     }
 
+    /// Turns down what the session waited on when a person sent a prompt in its place: a form is
+    /// declined, so the agent hears its questions were skipped, and a permission request is denied
+    /// once. The prompt goes first, so the agent reads it as soon as it moves on. One answered
+    /// meanwhile, here or elsewhere, is left as it is.
+    func setAside(_ waiting: [SessionFollower.Waiting], for follower: SessionFollower) async {
+        for request in waiting {
+            switch request {
+            case .form(let form):
+                try? await answerForm(form.formId, action: "decline", content: nil, for: follower)
+            case .permission(let permission):
+                guard let deny = permission.denyOnceOptionId else { continue }
+                try? await answerPermission(permission.permissionId, optionId: deny, for: follower)
+            }
+        }
+    }
+
     /// Answers a form with what a person filled in or chose in the bar.
     func answerForm(_ formId: String, action: String, content: [String: JSONValue]?, for follower: SessionFollower) async throws {
         guard let connection else { throw ConnectionError.closed }
@@ -110,5 +126,17 @@ extension RunnerLink {
             follower.answerFailed(formId)
             throw error
         }
+    }
+}
+
+extension PermissionRequest {
+    /// The option that denies just this once, which sending a prompt instead chooses. Never one that
+    /// denies from now on, which a person has to choose themselves.
+    var denyOnceOptionId: String? {
+        guard case .array(let options) = request["options"] else { return nil }
+        return options.lazy.compactMap { option -> String? in
+            guard option["kind"] == .string("reject_once"), case .string(let id) = option["optionId"] else { return nil }
+            return id
+        }.first
     }
 }
