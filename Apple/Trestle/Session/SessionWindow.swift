@@ -61,6 +61,9 @@ struct SessionWindow: View {
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
+                NoticesButton()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 TranscriptWidthPills(width: Binding(get: { width }, set: { widthChoice = $0.rawValue }))
                     .labelsHidden()
                     .help("How wide the conversation runs in this window")

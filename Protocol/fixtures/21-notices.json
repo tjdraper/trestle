@@ -1,0 +1,30 @@
+{
+  "description": "The Mac app reads what it shows as notices. The Claude line reports a usage limit it has hit, passed through from ACP's quota, with when it resets. After someone guesses a pairing code on the tailnet, the runner counts the failed attempts in runner/status, and sends runner/changed to every signed-in connection, as runner/status would answer each one, so a Unix-socket client gets app and the iPad does not. The runner finds it can't list two project folders: one without permission, and one waiting on a privacy prompt nobody has answered.",
+  "connections": {
+    "mac": {"transport": "local", "interactive": true},
+    "ipad": {"transport": "tls", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "2026.2", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "2026.1"}}}},
+    {"connection": "ipad", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "2026.2", "platform": "iPadOS"}, "interactive": true}}},
+    {"connection": "ipad", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
+    {"connection": "ipad", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "auth/token", "params": {"deviceId": "d_4c1e", "token": "t_8d3f"}}},
+    {"connection": "ipad", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"token": "t_a91b", "expiresAt": "2026-12-16T11:00:00Z", "runner": {"name": "Ivy", "version": "2026.1"}}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "lines/list", "params": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"lines": [{"lineId": "claude", "name": "Claude", "state": "running", "harness": {"version": "2.1.330", "minimum": "2.1.328", "updatable": true}, "login": {"state": "authenticated"}, "quota": {"pools": [{"poolId": "five-hour", "label": "Claude usage", "state": "exhausted", "meters": [{"meterId": "five-hour", "label": "5 hours", "usedPercent": 100, "window": "5h", "resetsAt": "2026-12-16T15:00:00Z", "status": "exceeded"}]}]}}]}}},
+
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "runner/status", "params": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"runner": {"name": "Ivy", "version": "2026.1", "build": "2026.1", "os": "macOS", "arch": "arm64", "app": "/Applications/Trestle.app", "pairingFailures": {"count": 3, "latest": "2026-12-16T10:00:00Z"}}}}},
+
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "runner/changed", "params": {"runner": {"name": "Ivy", "version": "2026.1", "build": "2026.1", "os": "macOS", "arch": "arm64", "app": "/Applications/Trestle.app", "pairingFailures": {"count": 4, "latest": "2026-12-16T10:05:00Z"}}}}},
+    {"connection": "ipad", "from": "runner", "message": {"jsonrpc": "2.0", "method": "runner/changed", "params": {"runner": {"name": "Ivy", "version": "2026.1", "build": "2026.1", "os": "macOS", "arch": "arm64", "pairingFailures": {"count": 4, "latest": "2026-12-16T10:05:00Z"}}}}},
+
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "projects/changed", "params": {"projects": [
+      {"projectId": "p_1", "path": "/Users/example/Documents/notes-app", "name": "notes-app", "sessionCount": 2, "updatedAt": "2026-12-16T09:40:00Z", "favorite": true, "access": "denied"},
+      {"projectId": "p_2", "path": "/Volumes/Work/site", "name": "site", "sessionCount": 0, "updatedAt": null, "favorite": false, "access": "waiting"},
+      {"projectId": "p_3", "path": "/Users/example/Scratch/demo", "name": "demo", "sessionCount": 1, "updatedAt": "2026-12-15T17:02:00Z", "favorite": false}
+    ]}}}
+  ]
+}

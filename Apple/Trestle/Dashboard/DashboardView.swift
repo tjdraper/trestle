@@ -16,6 +16,10 @@ struct DashboardView: View {
         .searchFocused($isSearchFocused)
         .toolbar {
             ToolbarItem {
+                NoticesButton()
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
                 DashboardFilters(model: model)
             }
             ToolbarItem {

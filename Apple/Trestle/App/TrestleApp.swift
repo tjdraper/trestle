@@ -5,6 +5,7 @@ struct TrestleApp: App {
     @State private var runners = RunnersStore()
     @State private var tabs = SessionTabs()
     @State private var downloads = FileDownloads()
+    @State private var notices = NoticesStore()
     #if os(macOS)
     @State private var palette = CommandPalettePresenter()
     @State private var updater = AppUpdater()
@@ -39,6 +40,10 @@ struct TrestleApp: App {
             .environment(runners)
             .environment(tabs)
             .environment(downloads)
+            .environment(notices)
+            #if os(macOS)
+            .environment(updater)
+            #endif
             .task { runners.start() }
         }
 
@@ -73,6 +78,10 @@ struct TrestleApp: App {
             #endif
             .environment(runners)
             .environment(tabs)
+            .environment(notices)
+            #if os(macOS)
+            .environment(updater)
+            #endif
             .task {
                 runners.start()
                 PreloadedTranscriptPage.preload()

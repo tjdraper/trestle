@@ -349,6 +349,7 @@ func (s *Server) checkPassword(c *conn, m request, password string) bool {
 func (s *Server) pair(c *conn, m request) {
 	limiter := s.Network.Auth.Limiter()
 	if wait := limiter.AddressBlocked(c.address); wait > 0 {
+		s.pairingFailed()
 		s.refuseAuthentication(c, m, &authentication.RateLimitedError{RetryAfter: wait})
 		return
 	}
@@ -368,6 +369,7 @@ func (s *Server) pair(c *conn, m request) {
 	if malformed || !open {
 		limiter.Failed(c.address, "")
 		s.log.Warn("refused a pairing attempt", "address", c.address)
+		s.pairingFailed()
 		c.fail(m.ID, codePairingRefused, "Pairing isn't open, or the code is wrong or used.", nil)
 		return
 	}
@@ -387,6 +389,7 @@ func (s *Server) pair(c *conn, m request) {
 	}
 	window, ok := s.Network.Windows.Take(p.Token)
 	if !ok {
+		s.pairingFailed()
 		c.fail(m.ID, codePairingRefused, "Pairing isn't open, or the code is wrong or used.", nil)
 		return
 	}

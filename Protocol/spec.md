@@ -143,11 +143,13 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 `runner/status` answers with the runner's name, version, and platform:
 
 ```json
-{"runner": {"name": "Ivy", "version": "2026.1", "build": "2026.1", "os": "macOS", "arch": "arm64", "app": "/Applications/Trestle.app"}}
+{"runner": {"name": "Ivy", "version": "2026.1", "build": "2026.1", "os": "macOS", "arch": "arm64", "app": "/Applications/Trestle.app", "pairingFailures": {"count": 3, "latest": "2026-12-16T10:00:00Z"}}}
 ```
 
 - **`build`** is the build of the app or package that carries the runner, which goes up with every release, so a client compares it to tell an older runner from a newer one. It's left out of a runner built outside a release, such as from source.
 - **`app`** is the path of the `Trestle.app` that carries the runner, on a Mac, so the app can tell a runner registered from another copy of itself. Only a client on the Unix socket gets it.
+- **`pairingFailures`** is how many `pairing/pair` attempts failed in the last 24 hours, and when the latest did: a wrong, used, or expired token, no pairing window open, or an address refused for too many failures (§4). It's left out when there were none. The runner keeps the count in memory only, so a restart forgets it, and logs only the count. A client shows it as a notice, since someone on the network may be guessing.
+- **`runner/changed`** carries `runner`, exactly as `runner/status` would answer that connection, to every signed-in connection whenever `pairingFailures` changes. The runner sends at most one every 10 seconds, so a flood of attempts from many addresses can't flood the clients, and the one after the wait carries the latest state.
 
 `runner/restart` restarts the runner, as after updating it (§4 of the plan). It answers at once with `turnsRunning`, the number of turns under way. The runner then starts no new turn, refusing a prompt with `restarting` (1006), and waits for the turns under way, and the prompts already waiting behind them, to end, for at most 10 minutes. It cancels any still running, closes every connection with `connection/closing` and the reason `runnerStopping`, and exits, so launchd or systemd starts it again, from the binary now at its path. A runner run in a terminal only exits. A runner acting as a device is refused it (§5).
 
@@ -166,6 +168,7 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
   "harness": {"version": "2.1.330", "minimum": "2.1.328", "latest": "2.1.331", "updatable": true},
   "capabilities": {"prompt": {"image": true, "audio": false, "embeddedContext": true}, "setTitle": true, "delete": true, "read": true, "steer": true},
   "login": {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]},
+  "quota": {"pools": [{"poolId": "five-hour", "label": "Claude usage", "state": "available", "meters": [{"meterId": "five-hour", "usedPercent": 40, "window": "5h", "resetsAt": "2026-12-16T15:00:00Z", "status": "ok"}]}]},
   "oversight": {"modes": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"], "configOptions": {"mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]}},
   "settingsCommands": ["plugin", "mcp", "permissions"],
   "offered": {
@@ -180,6 +183,7 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 - **`harness.latest`** is the newest release the harness publishes, from where its own updater looks, when it's newer than `harness.version`, and left out otherwise. The runner checks about once a day, and again after an update. `harness.updatable` is `true` when the manifest names an update command, so `line/harness/update` can run it.
 - **While `harnessMissing`,** `harness.loginShell` names the login shell whose PATH the runner searched, such as `zsh`, and `harness.loginShellFailed` is `true` when that shell couldn't be read, so only the runner's own PATH was searched. On the Mac that's usually the shell waiting on a privacy prompt, such as for iCloud Drive, that nobody has answered. A client says the harness wasn't found on that shell's PATH, rather than that it isn't installed, since a terminal running another shell may find it. The runner also searches the manifest's fallback folders (`Lines/README.md`). Listing lines checks a missing harness again, reading the login shell's PATH again at most every few seconds.
 - **`login`** is ACP's authentication status, passed through with ACP's own values: `state` is `authenticated`, `unauthenticated`, `not_required`, or `unknown`, and a client treats any other value as `unknown`. `accounts` is for display only, and clients never log it. ACP's `auth/status` is still unstable, so the runner uses it only when the line advertises it. Otherwise the line reports `unknown` until a request fails with ACP's `auth_required`, then `unauthenticated` until a login succeeds.
+- **`quota`** is the line's usage limits, as ACP's `quota/status` answers it, passed through unchanged, so a client reads the fields it knows and ignores the rest. `pools` lists each pool of usage, such as a 5-hour and a weekly one: `poolId`, and optionally `label`, `description`, and `state` (`available`, `exhausted`, `unavailable`, or another value, which a client treats as `available`), and its `meters`, each with `meterId` and optionally `label`, `usedPercent`, `used`, `limit`, `remaining`, `unit`, `window`, `resetsAt` (ISO 8601), and `status` (`ok`, `warning`, `exceeded`, or another value, which a client treats as `ok`). ACP's quota is still unstable, so the runner asks `quota/status` once the line has started, only when the line advertises `agentCapabilities.quota`, and replaces what it keeps with each `quota/status_update`. The runner advertises nothing for it in `initialize`. `quota` is left out when the line doesn't report one, and while the line isn't running. Clients never log it.
 - **`oversight`** and **`settingsCommands`** are the manifest's (§5 and `Lines/README.md`): its modes and the values of each config option that changes oversight, from most oversight to least, and the slash commands that change settings. A client uses them to ask a person before sending a change that needs one, rather than after the runner refuses it. The runner decides with its own copy either way.
 - **`offered`** is what the line last offered a session, so a client can show a session's options and commands before the session is open in its line, such as in a draft of a new one. `acp` is the line's last answer to `session/new` as `session/open` passes it (§9): its modes, models, and config options, with their values in a new session. Until a session starts, it's the last answer to `session/load` or `session/resume`. `commands` is the `availableCommands` of the line's last `available_commands_update` from any session. The runner keeps both in its store, across restarts, and leaves out `offered` until it has either. They're the lists the harness offered, never its settings, and a session's own come in its events once it's open.
 - **`line/changed`** carries a whole line whenever any of it changes, to every signed-in connection.
@@ -218,14 +222,16 @@ The runner runs the manifest's login command, such as `claude auth login`, in a 
 
 ## 7. Projects and folders on disk
 
-A project is a folder on the runner's computer where sessions run (§6 of the plan). Each project is `{"projectId", "path", "name", "sessionCount", "updatedAt", "favorite"}`, where `name` is the folder's name and `favorite` is whether it's one of the runner's favorite projects.
+A project is a folder on the runner's computer where sessions run (§6 of the plan). Each project is `{"projectId", "path", "name", "sessionCount", "updatedAt", "favorite"}`, where `name` is the folder's name and `favorite` is whether it's one of the runner's favorite projects. It also has `access` when the runner can't list the folder: `denied` when it lacks permission to, and `waiting` when listing hasn't finished within 5 seconds, which on a Mac means a privacy prompt for `Trestle.app` that nobody has answered, since macOS blocks the read until someone does. `access` is left out when the folder can be read or is missing, and a session in a folder with `access` can fail or stall.
+
+The runner checks every project's folder when it starts, when a project is added, and about every 5 minutes, by reading one entry of it on a goroutine of its own, so a blocked read stalls nothing. It runs one check per folder at a time, and a read that finishes late updates the result. It logs only how many folders are `denied` and `waiting`.
 
 - `projects/list` answers with `projects`: the favorites first, in their order, then the rest by path.
 - `projects/add` with `path` answers with `project`. Starting a session in a folder adds it too.
 - `projects/remove` with `projectId` forgets the project in Trestle. Its sessions stay in the harness, and the project comes back when one is listed again.
 - `projects/organize` with `projectId` and `favorite` adds the project to the favorites, at the end, or takes it out, and answers `{}`.
 - `projects/orderFavorites` with `projectIds` puts those favorites first, in that order, with any it leaves out after them in their order, and answers `{}`. An ID that isn't a favorite is ignored, so two devices reordering at once never fail.
-- **`projects/changed`** comes to every connection subscribed to the session list (§8) when a project is added, removed, or organized, or the favorites' order changes, with the whole list in `projects`, as `projects/list` answers it.
+- **`projects/changed`** comes to every connection subscribed to the session list (§8) when a project is added, removed, or organized, the favorites' order changes, or any project's `access` changes, with the whole list in `projects`, as `projects/list` answers it.
 - `files/browse` with `path`, or without it for the home folder, answers with `path`, `parent` (`null` at the root), and `folders`, each `{"name", "path"}`. It lists folders only, so a client can choose a project folder on another computer.
 - `files/search` with `path`, an absolute folder, and `query` answers with up to 50 `files`, each `{"path", "folder"}`, its path relative to `path` and whether it's a folder, best match first, for mentioning a project's files in a prompt. A match has the query's characters in order, ignoring case, and ranks higher the more of them start one of the path's parts, follow one another, or fall in its last part, then shorter paths first. An empty query answers with the shortest paths first. In a Git repository it searches what `git ls-files --cached --others --exclude-standard` lists, and the folders holding them, and otherwise every file and folder below `path` except hidden ones, up to 20,000 entries either way. It keeps a folder's listing for a few seconds, since a client searches again with each keystroke. A `path` that isn't an absolute folder is refused with `-32602`.
 
@@ -564,6 +570,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `runners/forget` | client | | | §12 |
 | `runners/relay` | client | | | §12 |
 | `connection/closing` | runner | | | §13 |
+| `runner/changed` | runner | | | §6 |
 | `line/changed` | runner | | | §6 |
 | `line/login/prompt` | runner | | | §6 |
 | `line/login/finished` | runner | | | §6 |

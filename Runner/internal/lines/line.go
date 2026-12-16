@@ -52,6 +52,9 @@ type Info struct {
 	Harness      *HarnessInfo  `json:"harness,omitempty"`
 	Capabilities *Capabilities `json:"capabilities,omitempty"`
 	Login        LoginStatus   `json:"login"`
+	// Quota is ACP's quota status, as the line sent it. It's left out when the line doesn't report
+	// one. Its contents are for display only, and never logged.
+	Quota json.RawMessage `json:"quota,omitempty"`
 	// Oversight and SettingsCommands are the manifest's, so a client asks a person before a change
 	// the runner would refuse without one.
 	Oversight        Oversight `json:"oversight"`
@@ -149,6 +152,9 @@ type Line struct {
 	// reportsLogin is whether the line answers auth/status and sends auth/status_update.
 	reportsLogin bool
 	login        LoginStatus
+	// reportsQuota is whether the line answers quota/status and sends quota/status_update.
+	reportsQuota bool
+	quota        json.RawMessage
 	offered      Offered
 	conn         *acp.Conn
 }
@@ -169,6 +175,7 @@ func (l *Line) Info() Info {
 		State:        l.state,
 		Capabilities: l.caps,
 		Login:        l.login,
+		Quota:        slices.Clone(l.quota),
 
 		Oversight:        l.manifest.Oversight,
 		SettingsCommands: l.manifest.Settings,
@@ -418,12 +425,20 @@ func (l *Line) run(ctx context.Context) error {
 		l.mu.Lock()
 		l.conn = conn
 		l.state = StateRunning
-		reportsLogin := l.reportsLogin
+		reportsLogin, reportsQuota := l.reportsLogin, l.reportsQuota
 		l.mu.Unlock()
 		l.registry.publish(l)
 		l.registry.log.Info("line started", "lineId", l.manifest.ID, "harnessVersion", harness.version, "harnessFoundIn", harness.foundIn())
-		if reportsLogin {
-			go l.refreshLogin(ctx, conn)
+		if reportsLogin || reportsQuota {
+			// One after the other, so a line's replies come in a fixed order.
+			go func() {
+				if reportsLogin {
+					l.refreshLogin(ctx, conn)
+				}
+				if reportsQuota {
+					l.refreshQuota(ctx, conn)
+				}
+			}()
 		}
 		select {
 		case <-p.exited:
@@ -435,6 +450,7 @@ func (l *Line) run(ctx context.Context) error {
 	l.mu.Lock()
 	l.conn = nil
 	l.mu.Unlock()
+	l.setQuota(nil)
 	p.stop()
 	<-served
 	if ctx.Err() != nil {
@@ -485,6 +501,7 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 			Auth struct {
 				Status json.RawMessage `json:"status"`
 			} `json:"auth"`
+			Quota json.RawMessage `json:"quota"`
 		} `json:"agentCapabilities"`
 		Meta struct {
 			// The Claude adapter's extension for reading a stored session without opening it.
@@ -529,6 +546,7 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		ReadStatusOnly: offered(read.Filters.Subagents),
 	}
 	l.reportsLogin = offered(agent.Auth.Status)
+	l.reportsQuota = offered(agent.Quota)
 	return nil
 }
 
@@ -543,6 +561,10 @@ func (l *Line) notified(method string, params json.RawMessage) {
 		if json.Unmarshal(params, &status) == nil && status.State != "" {
 			l.setLogin(status)
 		}
+		return
+	}
+	if method == "quota/status_update" {
+		l.setQuota(params)
 		return
 	}
 	if h := l.registry.sessionHandler(); h != nil {
@@ -576,6 +598,38 @@ func (l *Line) setLogin(status LoginStatus) {
 	l.mu.Unlock()
 	if changed {
 		l.registry.log.Info("line login state", "lineId", l.manifest.ID, "state", status.State)
+		l.registry.publish(l)
+	}
+}
+
+// refreshQuota asks the line for its quota status. ACP's quota/status is still unstable, so it's
+// asked only of a line that advertises it.
+func (l *Line) refreshQuota(ctx context.Context, conn *acp.Conn) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var status json.RawMessage
+	if err := conn.Call(ctx, "quota/status", nil, &status); err != nil {
+		return
+	}
+	l.setQuota(status)
+}
+
+// setQuota keeps the line's latest quota status. A status that isn't a JSON object is ignored.
+// Only whether it changed is logged, since a line's usage is the account's.
+func (l *Line) setQuota(status json.RawMessage) {
+	var compact bytes.Buffer
+	if len(status) > 0 {
+		var object map[string]json.RawMessage
+		if json.Unmarshal(status, &object) != nil || object == nil || json.Compact(&compact, status) != nil {
+			return
+		}
+	}
+	l.mu.Lock()
+	changed := !bytes.Equal(compact.Bytes(), l.quota)
+	l.quota = slices.Clone(compact.Bytes())
+	l.mu.Unlock()
+	if changed {
+		l.registry.log.Info("line quota changed", "lineId", l.manifest.ID, "reported", compact.Len() > 0)
 		l.registry.publish(l)
 	}
 }

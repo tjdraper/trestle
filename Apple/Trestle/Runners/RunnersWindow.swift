@@ -101,7 +101,7 @@ struct RunnerStatusDot: View {
         case .connected: .green
         case .connecting: .yellow
         case .unreachable: .gray
-        case .refused: .red
+        case .refused, .incompatible: .red
         }
     }
 
@@ -111,17 +111,25 @@ struct RunnerStatusDot: View {
         case .connecting: "Connecting"
         case .unreachable: "Not reachable"
         case .refused: "Refused"
+        case .incompatible: "Needs updating"
         }
     }
 }
 
 extension RunnerLink {
+    func incompatibilityText(runnerIsNewer: Bool) -> String {
+        runnerIsNewer
+            ? "\(name)’s runner is newer than this copy of Trestle works with. Update Trestle here."
+            : "\(name)’s runner is older than this copy of Trestle works with. Update Trestle on \(name)."
+    }
+
     var statusSummary: String {
         switch status {
         case .connected: "Connected"
         case .connecting: "Connecting…"
         case .unreachable: "Not reachable"
         case .refused: "Needs pairing again"
+        case .incompatible: "Needs updating"
         }
     }
 }

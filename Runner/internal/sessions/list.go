@@ -494,6 +494,7 @@ func (m *Coordinator) projectList(ctx context.Context) ([]map[string]any, *Error
 	if err != nil {
 		return nil, errInternal
 	}
+	m.access.checkNew(m.ctx, projectPaths(projects))
 	out := []map[string]any{}
 	for _, p := range projects {
 		id := projectID(p)
@@ -506,7 +507,7 @@ func (m *Coordinator) projectList(ctx context.Context) ([]map[string]any, *Error
 				count++
 			}
 		}
-		out = append(out, projectJSON(p, count, latest))
+		out = append(out, m.projectJSON(p, count, latest))
 	}
 	return out, nil
 }
@@ -515,10 +516,22 @@ func projectID(p store.Project) string {
 	return "p_" + strconv.FormatInt(p.ID, 10)
 }
 
-func projectJSON(p store.Project, count int, latest any) map[string]any {
-	return map[string]any{
+func (m *Coordinator) projectJSON(p store.Project, count int, latest any) map[string]any {
+	project := map[string]any{
 		"projectId": projectID(p), "path": p.Path, "name": filepath.Base(p.Path),
 		"sessionCount": count, "updatedAt": latest, "favorite": p.Favorite,
+	}
+	if access := m.access.of(p.Path); access != "" {
+		project["access"] = access
+	}
+	return project
+}
+
+func (m *Coordinator) folderAccessChanged() {
+	denied, waiting := m.access.counts()
+	m.log.Info("project folder access changed", "denied", denied, "waiting", waiting)
+	if m.ctx.Err() == nil {
+		m.wg.Go(m.projectsChanged)
 	}
 }
 
@@ -561,7 +574,8 @@ func (m *Coordinator) AddProject(ctx context.Context, path string, answer Answer
 		answer(nil, errInternal)
 		return
 	}
-	answer(map[string]any{"project": projectJSON(p, 0, nil)}, nil)
+	m.access.checkNew(m.ctx, []string{p.Path})
+	answer(map[string]any{"project": m.projectJSON(p, 0, nil)}, nil)
 	m.projectsChanged()
 }
 

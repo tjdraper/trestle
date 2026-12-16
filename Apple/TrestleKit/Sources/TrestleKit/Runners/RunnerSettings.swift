@@ -148,6 +148,13 @@ public struct RunnerStatus: Codable, Sendable, Equatable {
     public let arch: String?
     /// The path of the Trestle.app carrying the runner, on a Mac.
     public let app: String?
+    /// Failed pairing attempts in the last 24 hours, since the runner last started.
+    public let pairingFailures: PairingFailures?
+}
+
+public struct PairingFailures: Codable, Sendable, Equatable {
+    public let count: Int
+    public let latest: Date
 }
 
 extension RunnerConnection {

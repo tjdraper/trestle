@@ -144,6 +144,11 @@ type Coordinator struct {
 
 	files fileListings
 
+	// access is whether each project's folder can be listed, and accessEvery how often
+	// WatchFolders checks again.
+	access      *folderAccess
+	accessEvery time.Duration
+
 	mu          sync.Mutex
 	sessions    map[string]*Session
 	children    map[harnessKey]*Session
@@ -173,6 +178,8 @@ func New(ctx context.Context, registry *lines.Registry, db *store.Store, keeper 
 		requests:    map[string]*request{},
 		subscribers: map[Follower]*subscription{},
 	}
+	m.accessEvery = accessChecksEvery
+	m.access = newFolderAccess(m.folderAccessChanged)
 	m.restoreOffers()
 	registry.HandleSessions(m)
 	registry.Subscribe(m.lineChanged)

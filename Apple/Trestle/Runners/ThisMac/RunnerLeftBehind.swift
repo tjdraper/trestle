@@ -40,6 +40,8 @@ final class RunnerLeftBehind {
 
     /// What to ask the person about, while they haven't answered.
     private(set) var asking: Versions?
+    /// What the person chose to update later, which waits among the notices.
+    private(set) var postponed: Versions?
     private(set) var progress = Progress.idle
     private var answered: Versions?
 
@@ -52,6 +54,8 @@ final class RunnerLeftBehind {
         guard link.isLocal, let connection = link.connection,
               let status = try? await connection.status(), let versions = Self.behind(status) else {
             Self.restartsAfterRelaunch = false
+            postponed = nil
+            if case .restarting = progress { progress = .idle }
             return
         }
         Self.logger.info("This Mac's runner is behind this copy of Trestle: otherCopy=\(versions.otherCopy != nil, privacy: .public)")
@@ -60,20 +64,29 @@ final class RunnerLeftBehind {
             await bringUp(link, versions)
         } else if versions != answered {
             asking = versions
+        } else if progress == .idle {
+            postponed = versions
         }
         #endif
     }
 
     func updateNow(_ link: RunnerLink) {
-        guard let versions = asking else { return }
+        guard let versions = asking ?? postponed else { return }
         asking = nil
+        postponed = nil
         answered = versions
         Task { await bringUp(link, versions) }
     }
 
     func later() {
-        answered = asking
+        guard let versions = asking else { return }
+        answered = versions
+        postponed = versions
         asking = nil
+    }
+
+    func dismissFailure() {
+        if case .failed = progress { progress = .idle }
     }
 
     private func bringUp(_ link: RunnerLink, _ versions: Versions) async {

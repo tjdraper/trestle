@@ -55,6 +55,8 @@ public struct Line: Codable, Sendable, Equatable, Identifiable {
     /// person (spec §5).
     public let settingsCommands: [String]?
     public let offered: LineOffers?
+    /// The harness's usage limits, as the line last reported them through ACP's `quota/status`.
+    public let quota: Quota?
 
     public var id: String { lineId }
 
@@ -83,6 +85,30 @@ public struct Line: Codable, Sendable, Equatable, Identifiable {
         default: .unknown
         }
     }
+}
+
+/// ACP's quota status, passed through by the runner (spec §6). ACP's own values are strings, read
+/// through `isExhausted` and `isExceeded`, since a line may send one this client doesn't know.
+public struct Quota: Codable, Sendable, Equatable {
+    public struct Pool: Codable, Sendable, Equatable {
+        public let poolId: String
+        public let label: String?
+        public let state: String?
+        public let meters: [Meter]
+
+        public var isExhausted: Bool { state == "exhausted" }
+    }
+
+    public struct Meter: Codable, Sendable, Equatable {
+        public let meterId: String
+        public let label: String?
+        public let resetsAt: Date?
+        public let status: String?
+
+        public var isExceeded: Bool { status == "exceeded" }
+    }
+
+    public let pools: [Pool]
 }
 
 public struct LoginAccount: Codable, Sendable, Equatable {

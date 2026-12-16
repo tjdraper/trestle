@@ -5,7 +5,8 @@ import Testing
 
 /// The runner's notifications the client decodes as their types, rather than leaving as `.other`.
 private let decodedMethods: Set = [
-    "connection/closing", "line/changed", "settings/changed", "line/login/prompt", "line/login/finished", "pairing/completed",
+    "connection/closing", "line/changed", "runner/changed", "settings/changed", "line/login/prompt", "line/login/finished",
+    "pairing/completed",
     "projects/changed", "sessions/changed", "session/event", "session/caughtUp", "session/state", "session/reset",
     "permission/requested", "permission/resolved", "form/requested", "form/resolved",
 ]

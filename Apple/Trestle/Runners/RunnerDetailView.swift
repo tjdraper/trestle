@@ -62,6 +62,9 @@ private struct ConnectionSection: View {
             case .refused(let reason):
                 Label(reason, systemImage: "exclamationmark.octagon")
                     .foregroundStyle(.red)
+            case .incompatible(let runnerIsNewer):
+                Label(link.incompatibilityText(runnerIsNewer: runnerIsNewer), systemImage: "exclamationmark.octagon")
+                    .foregroundStyle(.red)
             case .connected:
                 EmptyView()
             }

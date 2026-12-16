@@ -41,13 +41,25 @@ The first session did the engine part:
 
 A rehearsal update on Ivy found that a runner built before this slice reports no build or app, and doesn't know `runner/restart`. The app now treats such a runner as older, and restarts it with `launchctl kickstart -k`. It also found that a runner left behind loses the folder access macOS gave Trestle.app once the app is replaced, so sessions under it can't read a removable volume until it restarts.
 
-Left for the second session:
+The second session built the notices area (`Apple/Trestle/Notices/`), a bell with a count in the dashboard's and session windows' toolbars, opening a panel:
 
-- The notices area, and everything on its list. Sparkle's scheduled update should become a notice in place of its window, through Sparkle's gentle reminders, as Locus Git Gui's `UpdateReminder` does. The runner's restart progress and "Later" on the runner dialog belong there too.
-- The done-when checks, which need you: a session run by Ivy's runner can't install a build without ending its own turn. GitHub Pages also needs turning on (`Scripts/README.md`).
+- Sparkle's scheduled update waits there through gentle reminders, in place of its window. The runner's restart progress, a failed restart, and "Later" on the runner dialog are there too.
+- The runner now sends what the rest of the list needs: each line's `quota`, ACP's own, passed through from the Claude adapter's `quota/status`; `pairingFailures` in `runner/status`, with `runner/changed`; and each project's `access`, `denied` or `waiting` on a macOS prompt, checked every 5 minutes (spec §6 and §7, fixture 21).
+- A runner on a protocol version the app doesn't speak is now its own status, `incompatible`, rather than unreachable.
+- The dashboard's Needs You no longer lists line problems, which are notices now. Updating a harness from Settings or a notice shares `HarnessUpdates`.
+- Checked in a Debug build on Ivy: the bell, its count, and a real "Claude 2.1.348 is available on Ivy" notice.
+
+Left, which needs you, since a session run by Ivy's runner can't install a build without ending its own turn:
+
+- The done-when checks, in installed builds. GitHub Pages also needs turning on (`Scripts/README.md`).
 - Check in an installed build that registering the runner again from a second copy of the app works, since `SMAppService` is asked to unregister the other copy's agent from this one.
+- Check the notices that need an installed build or a real failure to appear: a Sparkle update, Login Items turned off, a folder the runner can't open, and a usage limit.
 
 Follow-ups:
+
+- The runner checks every project's folder at start, so a Mac whose projects include a folder Trestle.app was never allowed to open sees macOS's prompt then, naming Trestle. That's when someone can answer it, but it may come as a surprise.
+- `runner/changed` isn't sent when failed pairings age out of the day the runner counts, so the app drops ones over a day old itself.
+- `socket/network.go` logs the address of a refused pairing attempt, which predates this slice.
 
 - The Claude line compares with the `latest` channel. A Mac set to Claude's `stable` channel (`autoUpdatesChannel`) would be offered a release `claude update` doesn't install.
 - `Scripts/build-runner-linux.sh` doesn't set the runner's build yet (G5).

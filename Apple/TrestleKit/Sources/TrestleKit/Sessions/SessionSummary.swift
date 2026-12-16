@@ -55,8 +55,26 @@ public struct Project: Codable, Sendable, Equatable, Identifiable {
     public let updatedAt: Date?
     /// One of the runner's favorites, which `projects/list` gives first, in their order.
     public let favorite: Bool?
+    /// The runner's own value, read through `folderAccess`.
+    public let access: String?
 
     public var id: String { projectId }
+
+    public enum FolderAccess: Sendable, Equatable {
+        case readable
+        /// The runner may not read the folder.
+        case denied
+        /// Reading the folder hasn't finished, which on a Mac means a privacy prompt nobody answered.
+        case waiting
+    }
+
+    public var folderAccess: FolderAccess {
+        switch access {
+        case "denied": .denied
+        case "waiting": .waiting
+        default: .readable
+        }
+    }
 }
 
 /// Trestle's own folder for organizing a runner's sessions (spec §8).

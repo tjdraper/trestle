@@ -2,11 +2,13 @@
 import SwiftUI
 
 /// Asks to bring this Mac's runner up to this copy of Trestle, each time the app connects to it.
+/// Later leaves it among the notices.
 struct AsksAboutRunnerLeftBehind: ViewModifier {
     @Environment(RunnersStore.self) private var runners
-    @State private var leftBehind = RunnerLeftBehind()
+    @Environment(NoticesStore.self) private var notices
 
     func body(content: Content) -> some View {
+        let leftBehind = notices.leftBehind
         content
             .task(id: runners.local?.status == .connected) {
                 if let local = runners.local, local.status == .connected { await leftBehind.check(local) }
@@ -21,11 +23,13 @@ struct AsksAboutRunnerLeftBehind: ViewModifier {
                 }
                 Button("Later", role: .cancel, action: leftBehind.later)
             } message: { versions in
-                Text(Self.message(for: versions))
+                Text(RunnerLeftBehind.message(for: versions))
             }
     }
+}
 
-    private static func message(for versions: RunnerLeftBehind.Versions) -> String {
+extension RunnerLeftBehind {
+    static func message(for versions: Versions) -> String {
         let finish = "A turn under way finishes first."
         if let otherCopy = versions.otherCopy {
             return "The runner is version \(versions.runnerVersion), from the copy of Trestle at \(otherCopy). "

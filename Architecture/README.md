@@ -48,6 +48,7 @@ In the app (`Apple/Trestle/`):
 - `Transcript/`
 - `Composer/`
 - `PermissionRequests/`
+- `Notices/`
 - `Notifications/`
 - `Updates/`
 - `BuildExpiry/`

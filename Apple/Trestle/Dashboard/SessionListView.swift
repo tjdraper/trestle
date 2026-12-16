@@ -37,14 +37,8 @@ struct SessionListView: View {
         let all = model.items(in: runners.links)
         let pinned = model.place == .pinned ? [] : all.filter(\.summary.pinned)
         let needsYou = model.place == .all ? all.filter { model.needsYou($0) && !$0.summary.pinned } : []
-        let lineProblems = model.place == .all && !model.isFiltered ? self.lineProblems : []
-        if !needsYou.isEmpty || !lineProblems.isEmpty {
-            Section("Needs You") {
-                ForEach(lineProblems, id: \.line.lineId) { problem in
-                    LoginProblemRow(link: problem.link, line: problem.line) { model.failure = $0 }
-                }
-                rows(needsYou)
-            }
+        if !needsYou.isEmpty {
+            Section("Needs You") { rows(needsYou) }
         }
         if !pinned.isEmpty {
             Section("Pinned") { rows(pinned) }
@@ -96,13 +90,6 @@ struct SessionListView: View {
         }
     }
 
-    /// Lines on connected runners that can't start sessions as they are.
-    private var lineProblems: [(link: RunnerLink, line: Line)] {
-        runners.links.filter { $0.status == .connected }.flatMap { link in
-            link.lines.filter(\.needsAttention).map { (link, $0) }
-        }
-    }
-
     private var title: String {
         switch model.place {
         case .all: "All Sessions"
@@ -121,7 +108,7 @@ struct SessionListView: View {
             if !model.search.isSearching, model.search.results.isEmpty {
                 ContentUnavailableView.search(text: model.query)
             }
-        } else if model.items(in: runners.links).isEmpty, lineProblems.isEmpty || model.place != .all {
+        } else if model.items(in: runners.links).isEmpty {
             if model.isFiltered {
                 ContentUnavailableView {
                     Label("No Matching Sessions", systemImage: "line.3.horizontal.decrease.circle")

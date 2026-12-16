@@ -21,12 +21,17 @@ final class RunnerLink: Identifiable {
         case unreachable
         /// The runner won't take this device back, such as after revoking it. Not tried again.
         case refused(String)
+        /// The runner and this app speak versions of the protocol that don't work together. Tried
+        /// again after a while, since updating either one fixes it.
+        case incompatible(runnerIsNewer: Bool)
     }
 
     let kind: Kind
     private(set) var name: String
     private(set) var status = Status.connecting
     private(set) var version: String?
+    /// What the runner last said about itself in `runner/status` or `runner/changed`.
+    private(set) var runnerStatus: RunnerStatus?
     private(set) var lines: [Line] = []
     private(set) var settings: RunnerSettings?
     private(set) var devices: [Device] = []
@@ -36,6 +41,7 @@ final class RunnerLink: Identifiable {
     /// The device that paired through a window this device opened, most recent first.
     private(set) var pairedDevice: (pairingId: String, device: Device)?
     let sessions = RunnerSessions()
+    let harnessUpdates = HarnessUpdates()
     /// The sessions this device's windows follow, which follow again after reconnecting.
     private var followers: [String: SessionFollower] = [:]
 
@@ -80,7 +86,9 @@ final class RunnerLink: Identifiable {
         var delay = Duration.seconds(1)
         var next = adopted
         while !Task.isCancelled {
-            status = .connecting
+            // A runner that keeps failing the same way keeps its status between attempts, so what
+            // the app shows about it doesn't flicker.
+            if !status.lastsBetweenAttempts { status = .connecting }
             do {
                 let connection = if let next { next } else { try await connect() }
                 next = nil
@@ -93,19 +101,13 @@ final class RunnerLink: Identifiable {
                     Self.logger.info("Runner refused this device: \(String(describing: reason), privacy: .public)")
                     return
                 }
-            } catch let error as ProtocolError where error.code == ProtocolError.signInFailed {
-                status = .refused("This runner doesn't know this device anymore. Pair with it again.")
-                return
-            } catch ConnectionError.wrongKey {
-                status = .refused("This runner's key changed, so it isn't the runner you paired with. Pair with it again.")
-                Self.logger.error("Refused a runner whose key changed")
-                return
+                status = .unreachable
             } catch {
-                Self.logger.info("Couldn't reach a runner: \(String(describing: type(of: error)), privacy: .public)")
+                status = Status.after(error)
+                if case .refused = status { return }
             }
             connection = nil
             guard !Task.isCancelled else { return }
-            status = .unreachable
             try? await Task.sleep(for: delay)
             delay = min(delay * 2, .seconds(30))
         }
@@ -135,6 +137,7 @@ final class RunnerLink: Identifiable {
         lines = try await connection.lines()
         settings = try await connection.settings()
         devices = try await connection.devices()
+        runnerStatus = try? await connection.status()
         try await sessions.load(from: connection)
         status = .connected
         Self.logger.info("Connected to a runner")
@@ -154,6 +157,8 @@ final class RunnerLink: Identifiable {
             if let index = lines.firstIndex(where: { $0.lineId == line.lineId }) { lines[index] = line } else { lines.append(line) }
         case .settingsChanged(let changed):
             settings = changed
+        case .runnerChanged(let changed):
+            runnerStatus = changed
         case .loginPrompt(let prompt):
             login?.receive(prompt)
         case .loginFinished(let finished):
@@ -301,5 +306,37 @@ final class RunnerLink: Identifiable {
             try? await sessions.reloadProjects(from: connection)
         }
         return follower
+    }
+}
+
+extension RunnerLink.Status {
+    private static let logger = Logger(subsystem: AppLog.subsystem, category: "Runners")
+
+    var lastsBetweenAttempts: Bool {
+        switch self {
+        case .unreachable, .incompatible: true
+        case .connecting, .connected, .refused: false
+        }
+    }
+
+    /// What connecting to or following a runner failing with `error` means. A refusal isn't tried again.
+    static func after(_ error: any Error) -> Self {
+        switch error {
+        case let error as ProtocolError where error.code == ProtocolError.signInFailed:
+            return .refused("This runner doesn't know this device anymore. Pair with it again.")
+        case ConnectionError.wrongKey:
+            logger.error("Refused a runner whose key changed")
+            return .refused("This runner's key changed, so it isn't the runner you paired with. Pair with it again.")
+        case ConnectionError.unsupportedVersion(let runnerVersion):
+            logger.error("A runner speaks another protocol version: \(runnerVersion, privacy: .public)")
+            return .incompatible(runnerIsNewer: runnerVersion > RunnerConnection.protocolVersion)
+        case let error as ProtocolError where error.code == ProtocolError.unsupportedVersion:
+            // Only a runner newer than every version this app speaks refuses it.
+            logger.error("A runner refused this app's protocol version")
+            return .incompatible(runnerIsNewer: true)
+        default:
+            logger.info("Couldn't reach a runner: \(String(describing: type(of: error)), privacy: .public)")
+            return .unreachable
+        }
     }
 }

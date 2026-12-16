@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -246,5 +247,30 @@ func TestLoginShellEnvironmentIsAskedAgainAfterAFailure(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Errorf("the login shell was asked %d times, want 2: once, and once after the failure aged", calls)
+	}
+}
+
+func TestLinePassesItsQuotaThrough(t *testing.T) {
+	// Arrange
+	_, c := startLine(t, "quota.json", "2.1.330")
+
+	// Act
+	waitUntil(t, "the line reports its exhausted pool", func() bool {
+		return strings.Contains(string(c.last().Quota), `"exhausted"`)
+	})
+
+	// Assert
+	got := c.last().Quota
+	if !strings.Contains(string(got), `"futureField":1`) {
+		t.Errorf("quota %s lost a field the runner doesn't know", got)
+	}
+	var seen bool
+	c.mu.Lock()
+	for _, i := range c.infos {
+		seen = seen || strings.Contains(string(i.Quota), `"available"`)
+	}
+	c.mu.Unlock()
+	if !seen {
+		t.Error("the answer to quota/status was never published")
 	}
 }

@@ -68,6 +68,10 @@ type Server struct {
 	// Restart starts restarting the runner and returns how many turns are under way. Set it
 	// before Serve, or leave it nil to refuse restarting.
 	Restart func() int
+	// failedPairings are the pairing attempts that failed in the last day, and runnerNotices
+	// spaces out the runner/changed they cause.
+	failedPairings *failedPairings
+	runnerNotices  *runnerNotices
 	// uid is the only user whose connections are served: the runner's own.
 	uid int
 
@@ -91,11 +95,19 @@ type Server struct {
 
 // NewServer makes a server that serves only connections from the runner's own user.
 func NewServer(runner Runner, log *slog.Logger) *Server {
-	return &Server{
+	s := &Server{
 		runner: runner, log: log, uid: os.Getuid(),
+		runnerNotices: &runnerNotices{interval: runnerChangedInterval},
 		signInTimeout: 30 * time.Second, idleTimeout: 90 * time.Second, networkChanged: make(chan struct{}, 1),
 		conns: map[*conn]struct{}{}, logins: map[string]*relayedLogin{}, unauthenticated: map[string]int{},
 	}
+	s.failedPairings = newFailedPairings(func() time.Time {
+		if s.Network != nil && s.Network.Now != nil {
+			return s.Network.Now()
+		}
+		return time.Now()
+	})
+	return s
 }
 
 // followers returns every connection that has said hello.

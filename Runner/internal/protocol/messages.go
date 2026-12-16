@@ -96,6 +96,7 @@ var Messages = []Message{
 	{Method: "runners/forget", Sender: SentByClient, LocalOnly: true},
 	{Method: "runners/relay", Sender: SentByClient, LocalOnly: true},
 	{Method: "connection/closing", Sender: SentByRunner},
+	{Method: "runner/changed", Sender: SentByRunner},
 	{Method: "line/changed", Sender: SentByRunner},
 	{Method: "line/login/prompt", Sender: SentByRunner},
 	{Method: "line/login/finished", Sender: SentByRunner},

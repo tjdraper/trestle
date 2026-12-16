@@ -139,6 +139,37 @@
       ]
      }
     }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "quota/status"
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "pools": [
+       {
+        "poolId": "claude-5h",
+        "label": "Claude usage",
+        "state": "available",
+        "meters": [
+         {
+          "meterId": "five-hour",
+          "usedPercent": 10,
+          "status": "ok"
+         }
+        ]
+       }
+      ]
+     }
+    }
    }
   ]
  ]

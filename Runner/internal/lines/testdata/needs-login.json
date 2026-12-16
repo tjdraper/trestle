@@ -1,5 +1,5 @@
 {
- "description": "Recorded from claude-agent-acp 0.117.1 with an empty CLAUDE_CONFIG_DIR, without auth.status: a request fails with ACP's auth_required.",
+ "description": "Recorded from claude-agent-acp 0.117.1 with an empty CLAUDE_CONFIG_DIR, without auth.status, after it answers quota/status: a request fails with ACP's auth_required.",
  "runs": [
   [
    {
@@ -95,6 +95,37 @@
         "supported": true
        }
       }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "quota/status"
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "pools": [
+       {
+        "poolId": "claude-5h",
+        "label": "Claude usage",
+        "state": "available",
+        "meters": [
+         {
+          "meterId": "five-hour",
+          "usedPercent": 10,
+          "status": "ok"
+         }
+        ]
+       }
+      ]
      }
     }
    },
