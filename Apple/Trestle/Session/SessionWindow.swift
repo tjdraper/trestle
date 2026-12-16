@@ -52,6 +52,10 @@ struct SessionWindow: View {
                     .help("Show the dashboard (⌘0)")
             }
             ToolbarItem(placement: .primaryAction) {
+                WindowStatus(status: status)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) {
                 TranscriptWidthPills(width: Binding(get: { width }, set: { widthChoice = $0.rawValue }))
                     .labelsHidden()
                     .help("How wide the conversation runs in this window")
@@ -92,6 +96,41 @@ struct SessionWindow: View {
         return [link.name, project].compactMap(\.self).joined(separator: " · ")
     }
 }
+
+#if os(macOS)
+/// The session's status as a symbol, since the tab that shows it is hidden when the window has
+/// only one.
+private struct WindowStatus: View {
+    let status: SessionStatus
+
+    var body: some View {
+        Group {
+            switch status {
+            case .working:
+                ProgressView().controlSize(.small)
+            case .needsYou, .inTerminal, .problem, .unread:
+                if let name = status.name {
+                    Image(systemName: name.systemImage).foregroundStyle(color)
+                }
+            case .none:
+                EmptyView()
+            }
+        }
+        .help(status.name?.title ?? "")
+        .accessibilityElement()
+        .accessibilityLabel(status.name?.title ?? "")
+    }
+
+    private var color: Color {
+        switch status {
+        case .needsYou: .orange
+        case .problem: .red
+        case .unread: .accentColor
+        default: .secondary
+        }
+    }
+}
+#endif
 
 /// ⌘↑, ⌘↓, Page Up, and Page Down scroll the transcript wherever the focus is in its window.
 private struct TranscriptScrollKeys: View {

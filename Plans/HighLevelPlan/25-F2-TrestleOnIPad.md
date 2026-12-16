@@ -11,5 +11,6 @@ Read how Locus Git Gui's iOS version does tabs on iPad first (`LocusGitGuiIOS/`)
 - **The native bar** for permission requests and forms (E4).
 - **Files from sessions** (E8), previewed with Quick Look and saved to Files or shared.
 - **Reconnecting** after the app was in the background, from where it left off (§7).
+- **Reading a session,** by the Mac's rule (E3): a session counts as read only while it's the selected tab, in a scene that's in the foreground and active. Switching tabs, sending the app to the background, or locking the iPad stops reading it, and a session left in another tab or window stays unread. Today the iPad never reads a session, so one read only there stays unread everywhere.
 
-**Done when:** on your iPad you can open a session on Ivy and one on Clu in tabs, send a prompt with a photo attached, answer a permission request, search across both runners, and pick up where you left off after the app was in the background; and the iPad items in `TestFlightChecks.md` pass.
+**Done when:** on your iPad you can open a session on Ivy and one on Clu in tabs, send a prompt with a photo attached, answer a permission request, search across both runners, see a session read on the iPad clear its unread mark on the Mac, and pick up where you left off after the app was in the background; and the iPad items in `TestFlightChecks.md` pass.

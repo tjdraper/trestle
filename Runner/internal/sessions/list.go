@@ -108,6 +108,7 @@ func (m *Coordinator) indexRow(ctx context.Context, l *lines.Line, harnessID str
 // entry is what a summary is made from.
 type entry struct {
 	harnessID, cwd, title, updatedAt, state, stopReason string
+	turnEndedAt                                         time.Time
 	// failure is how the last turn failed, as session/state carries it.
 	failure map[string]any
 	// watched is whether a person follows the session, which keeps it read.
@@ -121,7 +122,7 @@ func (s *Session) entryLocked() entry {
 		watched = watched || reads && f.Interactive()
 	}
 	return entry{
-		harnessID: s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt,
+		harnessID: s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt, turnEndedAt: s.turnEndedAt,
 		state: s.state, stopReason: s.stopReason, failure: s.failure, watched: watched,
 	}
 }
@@ -141,6 +142,7 @@ func (m *Coordinator) entryOf(l *lines.Line, r row) entry {
 		if s.inLine || len(s.followers) > 0 {
 			held := s.entryLocked()
 			e.state, e.stopReason, e.failure, e.watched = held.state, held.stopReason, held.failure, held.watched
+			e.turnEndedAt = held.turnEndedAt
 		}
 		s.mu.Unlock()
 	}
@@ -215,13 +217,16 @@ func unread(e entry, meta store.SessionMeta, readSince time.Time) bool {
 	if e.watched || e.state == StateRunning || e.state == StateWaitingOnPerson || e.state == StateHeldByTerminal {
 		return false
 	}
-	updatedAt, err := time.Parse(time.RFC3339Nano, e.updatedAt)
-	if err != nil {
-		return false
-	}
 	readAt := readSince
 	if meta.ReadAt.After(readAt) {
 		readAt = meta.ReadAt
+	}
+	if e.turnEndedAt.After(readAt) {
+		return true
+	}
+	updatedAt, err := time.Parse(time.RFC3339Nano, e.updatedAt)
+	if err != nil {
+		return false
 	}
 	return updatedAt.After(readAt.Add(slack))
 }

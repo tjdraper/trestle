@@ -505,6 +505,45 @@ func TestAPersonFollowingWithoutReadingLeavesASessionUnread(t *testing.T) {
 	}
 }
 
+func TestATurnEndingJustAfterAPersonStopsReadingLeavesItUnread(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "two-sessions.json")
+	ctx := context.Background()
+	anHourAgo := strconv.FormatInt(time.Now().Add(-time.Hour).UnixMilli(), 10)
+	if err := m.store.SetSettings(ctx, map[string]string{"readSince": anHourAgo}); err != nil {
+		t.Fatal(err)
+	}
+	person, agent := newFollower("person", true), newFollower("agent", false)
+	for range 2 {
+		if _, err := call(func(a Answer) { m.New(ctx, agent, "claude", t.TempDir(), a) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := call(func(a Answer) { m.Open(ctx, person, OpenParams{SessionID: sessionB}, a) }); err != nil {
+		t.Fatal(err)
+	}
+	pa, pb := prompt("go A"), prompt("go B")
+	pa.SessionID, pb.SessionID = sessionA, sessionB
+
+	// Act
+	if _, err := call(func(a Answer) { m.SetReading(ctx, person, sessionB, false, a) }); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = call(func(a Answer) { m.Prompt(ctx, agent, pa, a) })
+	_, _ = call(func(a Answer) { m.Prompt(ctx, agent, pb, a) })
+	agent.waitFor(t, "the end of B's turn", isState(sessionB, StateIdle))
+	r, err := call(func(a Answer) { m.Open(ctx, agent, OpenParams{SessionID: sessionB}, a) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	unread := r.(map[string]any)["session"].(map[string]any)["unread"]
+
+	// Assert
+	if unread != true {
+		t.Errorf("a turn ending right after the person looked away is unread %v, want true", unread)
+	}
+}
+
 func TestSubscribersHearOfAFavoriteAfterTheClientThatAddedItLeaves(t *testing.T) {
 	// Arrange
 	m := startCoordinator(t, "idle.json")

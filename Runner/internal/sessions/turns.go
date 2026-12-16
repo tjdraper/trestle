@@ -174,6 +174,7 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.
 	defer s.mu.Unlock()
 	s.resolveAllLocked()
 	s.updatedAt = now()
+	s.turnEndedAt = time.Now()
 	if !s.inLine {
 		// The line stopped, and lineStopped has already ended the turn.
 		return

@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 /// Makes a session's window one of the session tabs, shows its status on its tab, and says whether
-/// a person can see it: its tab is the selected one, in a window that's on screen.
+/// a person is reading it: its tab is the selected one, in the active window. A window left on
+/// screen behind another doesn't count, as in Messages.
 struct SessionTabWindow: NSViewRepresentable {
     let tabs: SessionTabs
     let reference: SessionReference
@@ -45,19 +46,14 @@ final class SessionTabWindowView: NSView {
         watching = []
         guard let window else { return }
         window.tabbingIdentifier = SessionTabs.tabbingIdentifier
-        let names: [Notification.Name] = [
+        let windowChanges: [Notification.Name] = [
             NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification,
-            NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
-            NSWindow.willCloseNotification,
+            NSWindow.didResignKeyNotification, NSWindow.didMiniaturizeNotification,
+            NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification,
         ]
-        for name in names {
-            let changes = NotificationCenter.default.notifications(named: name, object: window).map { _ in () }
-            watching.append(Task { [weak self, weak window] in
-                for await _ in changes {
-                    if name == NSWindow.willCloseNotification, let window { self?.tabs.unregister(window) }
-                    self?.checkSeen()
-                }
-            })
+        for name in windowChanges { watch(name, from: window) }
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            watch(name, from: NSApp)
         }
         showStatus()
         // Once SwiftUI has put the window on screen, since a tab joins a window that's showing.
@@ -68,9 +64,19 @@ final class SessionTabWindowView: NSView {
         }
     }
 
+    private func watch(_ name: Notification.Name, from object: some AnyObject & Sendable) {
+        let changes = NotificationCenter.default.notifications(named: name, object: object).map { _ in () }
+        watching.append(Task { [weak self, weak window] in
+            for await _ in changes {
+                if name == NSWindow.willCloseNotification, let window { self?.tabs.unregister(window) }
+                self?.checkSeen()
+            }
+        })
+    }
+
     private func checkSeen() {
         guard let window else { return }
-        let seen = window.isVisible && !window.isMiniaturized && window.occlusionState.contains(.visible)
+        let seen = NSApp.isActive && window.isKeyWindow && window.occlusionState.contains(.visible)
             && (window.tabGroup?.selectedWindow ?? window) === window
         guard seen != wasSeen else { return }
         wasSeen = seen

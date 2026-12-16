@@ -32,10 +32,13 @@ type Session struct {
 	// outside it, closing it, and deleting it. Only one runs at a time.
 	op sync.Mutex
 
-	mu          sync.Mutex
-	cwd         string
-	title       string
-	updatedAt   string
+	mu        sync.Mutex
+	cwd       string
+	title     string
+	updatedAt string
+	// turnEndedAt is when a turn the runner ran last ended. The harness moves updatedAt
+	// afterward, so it can't say whether a turn ended after a person stopped reading.
+	turnEndedAt time.Time
 	state       string
 	stopReason  string
 	failure     map[string]any
