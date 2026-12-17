@@ -3,14 +3,15 @@ import SwiftUI
 import TrestleKit
 
 /// The composer on iPhone, out of the transcript's way until it's wanted: a pill of glass over the
-/// transcript's foot with the context, +, and the start of an unsent prompt, which opens the
-/// composer on a glass panel with the keyboard. A swipe down the panel, or hiding the keyboard,
-/// puts it back, and its corner button grows it to the top of the screen and back.
+/// transcript's foot with +, the start of an unsent prompt, and the context, which opens the
+/// composer on a glass panel with the keyboard. A swipe down the panel or the transcript puts it
+/// back, as sending does, and its corner button grows it to the top of the screen and back.
 struct PhoneComposer: View {
     let link: RunnerLink
-    let follower: SessionFollower
+    let target: Composer.Target
     @Binding var text: String
     @Binding var attachments: [PromptAttachment]
+    var onSend: (() -> Void)?
 
     @State private var isOpen = false
     @State private var isExpanded = false
@@ -32,13 +33,8 @@ struct PhoneComposer: View {
 
     private var pill: some View {
         HStack(spacing: 10) {
-            if let usage = follower.info.usage {
-                ContextRing(usage: usage, commands: [], isHeld: false) { _ in
-                    // With no commands, the pill's ring offers none to run; the open panel's does.
-                }
-            }
             AttachButton { attachments += $0 }
-            Button(action: open) {
+            Button { isOpen = true } label: {
                 Text(pillText)
                     .lineLimit(1)
                     .foregroundStyle(text.isEmpty ? .secondary : .primary)
@@ -47,6 +43,12 @@ struct PhoneComposer: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(text.isEmpty ? "Message the agent" : "Continue the message")
+            if let usage = target.follower?.info.usage {
+                ContextRing(usage: usage, commands: [], isHeld: false) { _ in
+                    // With no commands, the pill's ring offers none to run; the open panel's does.
+                }
+                .padding(.trailing, 6)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -62,60 +64,81 @@ struct PhoneComposer: View {
 
     private var panel: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Capsule()
-                    .fill(.secondary)
-                    .frame(width: 36, height: 5)
-                    .padding(.top, 8)
-                    .accessibilityHidden(true)
-                HStack {
-                    Spacer()
-                    Button(isExpanded ? "Make Smaller" : "Fill Screen",
-                           systemImage: isExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-                        isExpanded.toggle()
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 36)
-                }
-            }
-            .frame(height: 36)
-            .contentShape(.rect)
-            // On the grabber's strip alone, so it doesn't take a drag meant for the text.
-            .gesture(swipeDown)
+            Capsule()
+                .fill(.secondary)
+                .frame(width: 36, height: 5)
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
             Composer(
-                link: link, target: .session(follower), width: .full, text: $text, attachments: $attachments,
-                panel: ComposerPanel(hideKeyboard: close, sent: close)
+                link: link, target: target, width: .full, text: $text, attachments: $attachments, panel: hooks, onSend: onSend
             )
             .environment(\.composerFillsHeight, isExpanded)
+            .layoutPriority(isExpanded ? -1 : 0)
         }
-        .frame(maxWidth: .infinity)
-        // All the room above the keyboard, which the text takes whatever the controls leave.
         .frame(maxHeight: isExpanded ? .infinity : nil, alignment: .top)
+        .overlay(alignment: .topTrailing) { expandButton }
+        // Behind everything, for a swipe that starts between the controls.
+        .background { Color.clear.swipesDown(hooks) }
         .glassEffect(.regular, in: .rect(cornerRadius: 26))
         .offset(y: drag)
     }
 
-    private var swipeDown: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in drag = max(0, value.translation.height) }
-            .onEnded { value in
-                if value.translation.height > 80 || value.predictedEndTranslation.height > 200 {
-                    close()
-                }
-                withAnimation(.snappy) { drag = 0 }
-            }
+    private var expandButton: some View {
+        Button(isExpanded ? "Make Smaller" : "Fill Screen",
+               systemImage: isExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+            isExpanded.toggle()
+        }
+        .labelStyle(.iconOnly)
+        .font(.system(size: 15))
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .frame(width: 48, height: 36)
+        .contentShape(.rect)
     }
 
-    private func open() {
-        isOpen = true
+    private var hooks: ComposerPanel {
+        ComposerPanel(
+            isExpanded: isExpanded, close: close,
+            swiped: { drag = max(0, $0) },
+            swipeEnded: { distance, predicted in
+                if distance > 80 || predicted > 200 { close() }
+                withAnimation(.snappy) { drag = 0 }
+            }
+        )
     }
 
     private func close() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        isExpanded = false
+        guard isOpen else { return }
         isOpen = false
+        isExpanded = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
+/// Content the whole height of an iPhone's screen, with what floats over its foot, such as the
+/// composer, never taller than the screen.
+struct PhoneFloatingFoot<Content: View, Foot: View>: View {
+    /// Given how much of its foot is covered.
+    @ViewBuilder let content: (CGFloat) -> Content
+    @ViewBuilder let foot: Foot
+    @State private var footHeight: CGFloat = 0
+
+    var body: some View {
+        // Exactly the room it's offered, whatever is in it. The keyboard's reader measures this view,
+        // and the composer's height comes from that, so a foot that could make it taller would never
+        // stop growing.
+        GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                content(footHeight)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                foot
+                    // Its own height, not the frame's around it, which is as tall as the screen.
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { footHeight = $0 }
+                    .frame(maxHeight: proxy.size.height, alignment: .bottom)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+        }
     }
 }
 #endif

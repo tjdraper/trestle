@@ -43,7 +43,6 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F3:** On the iPad, the title's menu lists the tabs too, and the tab bar, width, and text size controls are as before.
 - [ ] **F3:** On the iPhone, back from the list to the sidebar's places shows none chosen. Tapping All Sessions, or any other, opens it, and going back and forth never lands on All Sessions by itself.
 - [ ] **F3:** With the transcript at its end, bringing up the keyboard keeps its last message in view above the composer.
-- [ ] **F3:** While the keyboard is up on the iPhone, a button beside send hides it.
 - [ ] **F3:** A long prompt grows the composer to about a third of the room above the keyboard, then scrolls, on the iPhone and the iPad.
 - [ ] **F3:** Notices on the iPhone opens at half height with a title and Done, which closes it.
 - [ ] **F3:** An image copied from the transcript pastes into the composer as an attachment. Save to Photos on it asks for access once, then saves, without the app closing.
@@ -62,7 +61,14 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F3:** Swiping down a transcript just after opening it scrolls it, rather than bouncing as if at the top. While a reply streams, scrolling it is smooth and stays where the finger leaves it.
 - [ ] **F3:** Jump to End reaches the end on the first tap, even mid-glide.
 - [ ] **F3:** After the runner on Ivy is updated, a session switched to Haiku and low effort shows Haiku and low when opened again later, on the iPhone and the Mac.
-- [ ] **F3:** On the iPhone, the composer is a glass pill showing the context ring, +, and "Message the agent", or the start of an unsent prompt. Tapping it opens the composer on glass with the keyboard. A swipe down its grabber, the keyboard button, or sending puts it back to the pill, keeping what was typed.
+- [ ] **F3:** On the iPhone, the composer is a glass pill showing the context ring, +, and "Message the agent", or the start of an unsent prompt. Tapping it opens the composer on glass with the keyboard. A swipe down its grabber or between its controls, or sending, puts it back to the pill, keeping what was typed. A swipe in the text scrolls it.
 - [ ] **F3:** The panel's corner button grows it to all the room above the keyboard with the text at the top and the controls at the bottom, and the same button shrinks it.
 - [ ] **F3:** The transcript's last message scrolls clear of the pill, and Jump to End sits above it.
 - [ ] **F3:** The Aa button shows the formatting bar on iPhone, iPad, and Mac, and it stays on after the app is quit. Bold, italic, and code wrap a selection, and again take the markers off. The lists and quote prefix each selected line, code block fences them, and link leaves the cursor for the address. Undo takes each back. On the Mac and with an iPad's keyboard, ⌘B, ⌘I, and ⌘E work with the bar hidden.
+- [ ] **F3:** On the iPhone, swiping down the transcript until the finger reaches the composer puts it and the keyboard away. A shorter swipe scrolls and leaves both. Choosing a photo or a file leaves the panel open.
+- [ ] **F3:** The full-screen composer stops below the title bar with an attachment, a long prompt, and the formatting bar, and its corner button is easy to tap.
+- [ ] **F3:** The formatting button stays where it is as its bar opens and closes, on the iPhone and the iPad, and + and it are the same size.
+- [ ] **F3:** A new session on the iPhone has the pill, which opens the same composer, and sending from it opens the session.
+- [ ] **F3:** Sending a prompt, with and without an image, follows the reply to its end, also after scrolling up first. Opening and closing the composer keeps the end in view.
+- [ ] **F3:** With the runners updated, changing a session's mode, model, or effort on one device shows on another that has it open, without opening it again.
+- [ ] **F3:** The app doesn't freeze while a session works, with the composer as a pill, open, and full screen.

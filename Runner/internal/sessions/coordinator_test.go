@@ -982,3 +982,70 @@ func TestEveryDeviceGetsWhenTheTurnStarted(t *testing.T) {
 		t.Errorf("a device opening it between turns got %v, want none", at)
 	}
 }
+
+func TestAModeOneDeviceSwitchesToReachesTheOthers(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "set-mode.json")
+	ctx := context.Background()
+	mac, phone := newFollower("Trestle on macOS", true), newFollower("Trestle on iOS", true)
+	if _, err := call(func(a Answer) { m.New(ctx, mac, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(func(a Answer) { m.Open(ctx, phone, OpenParams{SessionID: sessionA}, a) }); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := call(func(a Answer) { m.SetMode(ctx, phone, SetModeParams{SessionID: sessionA, ModeID: "plan"}, a) })
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []*follower{mac, phone} {
+		f.waitFor(t, "the mode", func(m message) bool {
+			u, _ := m.Params["update"].(map[string]any)
+			return u["sessionUpdate"] == "current_mode_update" && u["currentModeId"] == "plan"
+		})
+	}
+}
+
+func TestAnOptionOneDeviceChangesReachesTheOthersWithWhatItChanged(t *testing.T) {
+	// Arrange
+	f := newFollower("Trestle on macOS", true)
+	s := &Session{
+		id: sessionA, m: &Coordinator{heldLimit: 1 << 20}, stream: newStream(), followers: map[Follower]bool{f: true},
+		acp: map[string]json.RawMessage{
+			"configOptions": json.RawMessage(`[{"id":"model","currentValue":"opus"},{"id":"effort","currentValue":"medium"}]`),
+		},
+		options: map[string]string{"model": "opus", "effort": "medium"},
+	}
+	current := func(m message) map[string]any {
+		values := map[string]any{}
+		u, _ := m.Params["update"].(map[string]any)
+		options, _ := u["configOptions"].([]any)
+		for _, o := range options {
+			option := o.(map[string]any)
+			values[option["id"].(string)] = option["currentValue"]
+		}
+		return values
+	}
+
+	// Act
+	s.mu.Lock()
+	s.optionChangedLocked("model", "haiku", json.RawMessage(`[{"id":"model","currentValue":"haiku"}]`))
+	s.optionChangedLocked("model", "sonnet", nil)
+	s.mu.Unlock()
+
+	// Assert
+	sent := f.messages()
+	if len(sent) != 2 {
+		t.Fatalf("got %v, want an event for each change", sent)
+	}
+	if got := current(sent[0]); len(got) != 1 || got["model"] != "haiku" {
+		t.Errorf("the first change sent %v, want only Haiku, which has no effort", got)
+	}
+	if got := current(sent[1]); len(got) != 1 || got["model"] != "sonnet" {
+		t.Errorf("a change the line answered without options sent %v, want Sonnet", got)
+	}
+}

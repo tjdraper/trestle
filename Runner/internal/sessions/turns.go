@@ -452,7 +452,7 @@ func (m *Coordinator) setOption(ctx context.Context, f Follower, p SetModeParams
 		err = s.line.Call(ctx, "session/set_config_option", map[string]any{"sessionId": s.harnessID, "configId": p.ConfigID, "value": p.Value}, &res)
 		if err == nil {
 			s.mu.Lock()
-			s.learnOptionsLocked(res.ConfigOptions)
+			s.optionChangedLocked(p.ConfigID, next, res.ConfigOptions)
 			s.mu.Unlock()
 		}
 	}
@@ -462,7 +462,7 @@ func (m *Coordinator) setOption(ctx context.Context, f Follower, p SetModeParams
 	}
 	if mode {
 		s.mu.Lock()
-		s.modeID = p.ModeID
+		s.modeChangedLocked(p.ModeID)
 		s.mu.Unlock()
 	}
 	answer(struct{}{}, nil)

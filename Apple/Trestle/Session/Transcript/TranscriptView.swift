@@ -12,7 +12,12 @@ struct TranscriptView: View {
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
 
     var body: some View {
-        TranscriptWebView(webView: bridge.webView)
+        #if os(macOS)
+        let page = TranscriptWebView(webView: bridge.webView)
+        #else
+        let page = TranscriptWebView(webView: bridge.webView, bottomInset: bottomInset)
+        #endif
+        page
             .overlay(alignment: .bottomTrailing) {
                 if !bridge.isAtEnd {
                     Button("Jump to End", systemImage: "arrow.down") { bridge.scroll("end") }
@@ -56,10 +61,12 @@ private struct TranscriptWebView: NSViewRepresentable {
 #else
 private struct TranscriptWebView: UIViewRepresentable {
     let webView: WKWebView
+    let bottomInset: CGFloat
 
     func makeUIView(context _: Context) -> TranscriptHost { TranscriptHost() }
 
     func updateUIView(_ host: TranscriptHost, context _: Context) {
+        host.bottomInset = bottomInset
         host.show(webView)
     }
 }
@@ -69,11 +76,39 @@ private struct TranscriptWebView: UIViewRepresentable {
 /// being taken down, and taking that down would pull the web view out of the new screen, so a host
 /// on screen takes it back. A screen showing another session, as the quick switcher's, shows that
 /// session's web view in place of the last one.
-final class TranscriptHost: UIView {
+final class TranscriptHost: UIView, UIGestureRecognizerDelegate {
+    /// How much of the foot the composer floats over.
+    var bottomInset: CGFloat = 0
     private var webView: WKWebView?
     /// The host each web view belongs in: the newest one given it, or one on screen once that one
     /// has left, so two hosts on screen during a push don't take it from each other.
     private static let owners = NSMapTable<WKWebView, TranscriptHost>.weakToWeakObjects()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(dragged))
+        pan.cancelsTouchesInView = false
+        pan.delegate = self
+        addGestureRecognizer(pan)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Puts the keyboard away once a finger dragging the transcript down reaches the composer, as in
+    /// Messages, so scrolling back to read while typing leaves it. The web view's own setting for it
+    /// needs the page to scroll, and the transcript scrolls inside the page.
+    @objc private func dragged(_ pan: UIPanGestureRecognizer) {
+        guard pan.state == .changed, pan.translation(in: self).y > 0,
+              pan.location(in: self).y > bounds.height - bottomInset + 16 else { return }
+        window?.endEditing(true)
+    }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
+        true
+    }
 
     func show(_ webView: WKWebView) {
         if self.webView !== webView { Self.owners.setObject(self, forKey: webView) }

@@ -176,7 +176,10 @@ struct SessionWindow: View {
             FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
             SessionBar(link: link, follower: follower, width: width)
             WorkingLine(state: follower.state, width: width, since: follower.turnStartedAt)
-            Composer(link: link, target: .session(follower), width: width, text: $prompt.text, attachments: $prompt.attachments)
+            Composer(
+                link: link, target: .session(follower), width: width, text: $prompt.text, attachments: $prompt.attachments,
+                onSend: { bridge.scroll("end") }
+            )
         }
     }
 

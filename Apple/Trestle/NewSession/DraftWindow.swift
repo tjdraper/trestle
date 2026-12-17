@@ -18,16 +18,19 @@ struct DraftWindow: View {
     private var prompt: PromptDraft { keptPrompt ?? ownPrompt }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             if let draft {
-                DraftPlacePickers(draft: draft)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if let link = runners.links.first(where: { $0.id == draft.runnerID }), link.status == .connected {
-                    Composer(
-                        link: link, target: .draft(draft), width: width, text: Bindable(prompt).text,
-                        attachments: Bindable(prompt).attachments
-                    )
+                #if os(iOS)
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    phoneLayout(draft)
+                } else {
+                    stack(draft)
                 }
+                #else
+                stack(draft)
+                #endif
+            } else {
+                Color.clear
             }
         }
         .background(TranscriptBackground.color)
@@ -57,6 +60,40 @@ struct DraftWindow: View {
         .onChange(of: draft?.reference) { _, started in
             if let started { reference = started }
         }
+    }
+
+    private func stack(_ draft: SessionDraft) -> some View {
+        VStack(spacing: 0) {
+            DraftPlacePickers(draft: draft)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let link = connectedLink(draft) {
+                Composer(
+                    link: link, target: .draft(draft), width: width, text: Bindable(prompt).text,
+                    attachments: Bindable(prompt).attachments
+                )
+            }
+        }
+    }
+
+    #if os(iOS)
+    /// The composer a session on iPhone has, as a pill until it's tapped.
+    private func phoneLayout(_ draft: SessionDraft) -> some View {
+        PhoneFloatingFoot { covered in
+            DraftPlacePickers(draft: draft)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, covered)
+        } foot: {
+            if let link = connectedLink(draft) {
+                PhoneComposer(
+                    link: link, target: .draft(draft), text: Bindable(prompt).text, attachments: Bindable(prompt).attachments
+                )
+            }
+        }
+    }
+    #endif
+
+    private func connectedLink(_ draft: SessionDraft) -> RunnerLink? {
+        runners.links.first { $0.id == draft.runnerID && $0.status == .connected }
     }
 }
 

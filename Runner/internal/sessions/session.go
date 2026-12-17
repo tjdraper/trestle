@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"strconv"
 	"sync"
 	"time"
@@ -202,6 +203,41 @@ func (s *Session) learnLocked(kind string, update json.RawMessage) {
 		if json.Unmarshal(update, &u) == nil {
 			s.learnOptionsLocked(u.ConfigOptions)
 		}
+	}
+}
+
+// modeChangedLocked keeps a mode the line switched to on request, and tells every follower, since
+// the line may tell nobody. One the line announced already is left at that.
+func (s *Session) modeChangedLocked(modeID string) {
+	if s.modeID == modeID {
+		return
+	}
+	s.modeID = modeID
+	s.emitLocked("session/event", map[string]any{"update": map[string]any{
+		"sessionUpdate": "current_mode_update", "currentModeId": modeID,
+	}})
+}
+
+// optionChangedLocked keeps an option the line changed on request, and tells every follower, since
+// the Claude adapter tells nobody. answered is every option as the line says they are now, since
+// changing one can change another, such as a model without the effort chosen for the last one.
+func (s *Session) optionChangedLocked(configID, value string, answered json.RawMessage) {
+	var all []json.RawMessage
+	if json.Unmarshal(answered, &all) == nil && len(all) > 0 {
+		acp := maps.Clone(s.acp)
+		if acp == nil {
+			acp = map[string]json.RawMessage{}
+		}
+		acp["configOptions"] = answered
+		s.acp = acp
+		s.learnOptionsLocked(answered)
+	} else if s.options != nil && value != "" {
+		s.options[configID] = value
+	}
+	if options, ok := s.acpLocked()["configOptions"]; ok {
+		s.emitLocked("session/event", map[string]any{"update": map[string]any{
+			"sessionUpdate": "config_option_update", "configOptions": options,
+		}})
 	}
 }
 

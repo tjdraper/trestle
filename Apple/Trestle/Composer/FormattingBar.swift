@@ -48,10 +48,13 @@ struct FormattingToggle: View {
             .buttonStyle(.borderless)
             .foregroundStyle(isShown ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             #else
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
-            .tint(isShown ? .accentColor : .secondary)
+            .font(.system(size: 13, weight: .medium))
+            .buttonStyle(ComposerCircleButtonStyle(isOn: isShown))
             #endif
+            // A tap animates the button it was on. With the bar's row coming or going in the same step,
+            // the button alone would slide in from where it was in a composer of the other height,
+            // unless it moves as one with the row around it.
+            .geometryGroup()
             .accessibilityAddTraits(isShown ? .isSelected : [])
             .help(isShown ? "Hide formatting" : "Show formatting")
     }

@@ -21,6 +21,8 @@ struct Composer: View {
     @Binding var attachments: [PromptAttachment]
     /// Set when the composer sits in the iPhone's panel, which draws its own surface around it.
     var panel: ComposerPanel?
+    /// Called as a prompt is sent, for the transcript to follow the reply.
+    var onSend: (() -> Void)?
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
     @State private var isSending = false
     @State private var failure: String?
@@ -31,9 +33,6 @@ struct Composer: View {
     /// one. Typing only hides a suggestion until the box is empty again.
     @State private var dismissedSuggestion: String?
     @AppStorage(FormattingBar.shownKey) private var showsFormatting = false
-    #if os(iOS)
-    @State private var isEditing = false
-    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -43,8 +42,12 @@ struct Composer: View {
                         .padding(.bottom, 4)
                 }
                 editor
-                if showsFormatting { FormattingBar(proxy: completer.proxy, isEnabled: !isHeld) }
+                    .fillsComposer(panel?.isExpanded == true, atLeast: 48)
+                if showsFormatting {
+                    FormattingBar(proxy: completer.proxy, isEnabled: !isHeld)
+                }
                 controls
+                    .swipesDown(panel)
             }
             .padding(.leading, 16)
             .padding(.top, 14)
@@ -67,11 +70,17 @@ struct Composer: View {
                     }
                 }
             }
-            if let setAsideNote { SendingInsteadNote(text: setAsideNote) }
-            ComposerFooter(runner: link.name, follower: follower)
-            if let failure {
-                Text(failure).font(.callout).foregroundStyle(.red)
+            .fillsComposer(panel?.isExpanded == true)
+            Group {
+                if let setAsideNote { SendingInsteadNote(text: setAsideNote) }
+                ComposerFooter(runner: link.name, follower: follower)
+                    .swipesDown(panel)
+                if let failure {
+                    Text(failure).font(.callout).foregroundStyle(.red)
+                }
             }
+            // In line with the text and the controls, clear of the panel's round corners.
+            .padding(.horizontal, panel == nil ? 0 : 12)
         }
         .composerColumn(width, isInPanel: panel != nil)
         .background(FormattingShortcuts(proxy: completer.proxy))
@@ -96,7 +105,7 @@ struct Composer: View {
         }
         .padding(.trailing, 6)
         #if os(iOS)
-        .tracksEditing(of: completer.proxy, in: $isEditing)
+        .onKeyboardPutAway(from: completer.proxy) { panel?.close() }
         .onAppear {
             // The panel opens for typing, so the keyboard comes up with it.
             guard panel != nil else { return }
@@ -138,7 +147,7 @@ struct Composer: View {
     }
 
     private var controls: some View {
-        ComposerControlRows(isHeld: isHeld, hideKeyboard: hideKeyboard) {
+        ComposerControlRows(isHeld: isHeld) {
             AttachButton { attachments += $0 }.disabled(isHeld)
             FormattingToggle()
         } mode: {
@@ -152,18 +161,6 @@ struct Composer: View {
         } send: {
             sendButton
         }
-    }
-
-    private var hideKeyboard: (() -> Void)? {
-        #if os(iOS)
-        guard isEditing || panel != nil else { return nil }
-        return {
-            completer.proxy.textView?.resignFirstResponder()
-            panel?.hideKeyboard()
-        }
-        #else
-        nil
-        #endif
     }
 
     private var sendButton: some View {
@@ -221,7 +218,7 @@ struct Composer: View {
             if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
                 text = ""
                 completer.sent()
-                panel?.sent()
+                panel?.close()
             }
         }
     }
@@ -243,6 +240,7 @@ struct Composer: View {
         let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: cwd ?? "")
         isSending = true
         failure = nil
+        onSend?()
         Task {
             defer { isSending = false }
             do {
@@ -260,39 +258,6 @@ struct Composer: View {
                 // A refused attachment shows why in its chip.
                 if !sending.contains(where: { $0.failure != nil }) { failure = FailureText.describe(error) }
             }
-        }
-    }
-}
-
-/// What the iPhone's panel does when the composer in it puts the keyboard away or sends.
-struct ComposerPanel {
-    let hideKeyboard: () -> Void
-    let sent: () -> Void
-}
-
-private extension View {
-    /// The prompt's own rounded box, which the iPhone's panel draws in its place.
-    @ViewBuilder
-    func composerBox(isShown: Bool) -> some View {
-        if isShown {
-            background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
-                .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
-        } else {
-            self
-        }
-    }
-
-    /// In line with the transcript under it, or the panel's own width.
-    @ViewBuilder
-    func composerColumn(_ width: TranscriptWidth, isInPanel: Bool) -> some View {
-        if isInPanel {
-            padding(.horizontal, 4).padding(.bottom, 6).frame(maxWidth: .infinity)
-        } else {
-            transcriptColumn(width)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
-                .background(TranscriptBackground.color)
         }
     }
 }

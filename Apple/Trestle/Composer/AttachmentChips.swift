@@ -39,11 +39,11 @@ struct AttachButton: View {
         } label: {
             Label("Attach", systemImage: "plus")
                 .labelStyle(.iconOnly)
+                .font(.system(size: 17))
         }
         .menuIndicator(.hidden)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .tint(.secondary)
+        .menuStyle(.button)
+        .buttonStyle(ComposerCircleButtonStyle())
         .photosPicker(isPresented: $isChoosingPhotos, selection: $photos, matching: .images, preferredItemEncoding: .compatible)
         .onChange(of: photos) { _, chosen in
             guard !chosen.isEmpty else { return }

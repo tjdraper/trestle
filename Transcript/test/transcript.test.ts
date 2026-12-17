@@ -21,7 +21,8 @@ const html = await readFile("src/index.html", "utf8");
 const bundle = await readFile("build/bundle/transcript.js", "utf8");
 const pages: HappyWindow[] = [];
 
-function openTranscript() {
+// `prepare` changes the page before the bundle runs in it.
+function openTranscript(prepare?: (window: HappyWindow) => void) {
     const happy = new HappyWindow({
         settings: {
             // Only the transcript's own bundle is evaluated. Session content is data the tests pass in.
@@ -43,6 +44,7 @@ function openTranscript() {
         return new window.DOMRect(0, 0, 600, this.tagName === "ARTICLE" ? 40 : 0);
     } as never;
     window.document.write(html.replace(/<script[^>]*><\/script>/, ""));
+    prepare?.(happy);
     happy.eval(bundle);
     const document = window.document;
     const root = document.getElementById("transcript");
@@ -621,4 +623,113 @@ test("the page loads only its own files, with no inline script", () => {
         scripts.map((script) => [script[1]?.includes('src="transcript.js"'), script[2]]),
         [[true, ""]],
     );
+});
+
+describe("following the end", () => {
+    // happy-dom does no layout, so the test says how tall things are, and when they changed.
+    function openWithLayout({ touch = false } = {}) {
+        const size = { item: 100, viewport: 300 };
+        const resized = new Map<string, () => void>();
+        const page = openTranscript((window) => {
+            (window as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: touch });
+            (window as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+                private readonly callback: () => void;
+                constructor(callback: () => void) {
+                    this.callback = callback;
+                }
+                observe(element: { id: string; className: string }): void {
+                    resized.set(element.id || element.className, this.callback);
+                }
+            };
+        });
+        const { root, window } = page;
+        const items = () => root.querySelectorAll("article").length;
+        Object.defineProperty(root, "clientHeight", { get: () => size.viewport });
+        Object.defineProperty(root, "scrollHeight", { get: () => items() * size.item });
+        window.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+            const height = this.tagName === "ARTICLE" ? size.item : this.className === "items" ? items() * size.item : 0;
+            return new window.DOMRect(0, 0, 600, height);
+        } as never;
+        const say = (text: string) => ({
+            method: "session/event",
+            params: {
+                update: { sessionUpdate: "user_message_chunk", messageId: text, content: { type: "text", text } },
+            },
+        });
+        page.events(["one", "two", "three", "four", "five"].map(say));
+        const end = () => root.scrollHeight - root.clientHeight;
+        const scrollTo = (top: number) => {
+            root.scrollTop = top;
+            root.dispatchEvent(new window.Event("scroll"));
+        };
+        // What was drawn changed height, and the page gets to its next frame, with nothing from the app.
+        const contentResized = async () => {
+            resized.get("items")?.();
+            await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
+        };
+        return { ...page, size, say, end, scrollTo, contentResized };
+    }
+
+    test("an image that loads late keeps the end in view", async () => {
+        const page = openWithLayout();
+        assert.equal(page.root.scrollTop, page.end());
+
+        page.size.item = 180;
+        await page.contentResized();
+
+        assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("the keyboard going away isn't taken for scrolling up", () => {
+        const page = openWithLayout();
+
+        // The view grows, which moves the position up, and an image loads before the scroll event.
+        page.size.viewport = 420;
+        page.size.item = 104;
+        page.scrollTo(80);
+        page.events([page.say("six")]);
+
+        assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("the composer opening on a touch screen isn't taken for scrolling up", () => {
+        const page = openWithLayout({ touch: true });
+
+        // The list shrank and grew again before the scroll event for it, so only its position shows it.
+        page.size.item = 120;
+        page.scrollTo(80);
+        page.events([page.say("six")]);
+
+        assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("a flick up on a touch screen lets go of the end", () => {
+        const page = openWithLayout({ touch: true });
+
+        page.root.dispatchEvent(new page.window.Event("touchstart"));
+        page.root.dispatchEvent(new page.window.Event("touchend"));
+        page.scrollTo(120);
+        page.events([page.say("six")]);
+
+        assert.equal(page.root.scrollTop, 120);
+    });
+
+    test("scrolling up stays where it was left while a reply streams", () => {
+        const page = openWithLayout();
+
+        page.scrollTo(40);
+        page.events([page.say("six")]);
+
+        assert.equal(page.root.scrollTop, 40);
+    });
+
+    test("sending follows the end again after scrolling up", () => {
+        const page = openWithLayout();
+        page.scrollTo(40);
+
+        page.receive({ type: "scroll", to: "end" });
+        page.events([page.say("six")]);
+
+        assert.equal(page.root.scrollTop, page.end());
+    });
 });

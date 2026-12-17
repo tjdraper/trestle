@@ -11,20 +11,22 @@ struct PhoneSessionLayout: View {
     let width: TranscriptWidth
     @Bindable var prompt: PromptDraft
     @Environment(FileDownloads.self) private var downloads
-    @State private var footHeight: CGFloat = 0
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            TranscriptView(bridge: bridge, width: width, bottomInset: footHeight)
+        PhoneFloatingFoot { covered in
+            TranscriptView(bridge: bridge, width: width, bottomInset: covered)
+        } foot: {
             VStack(spacing: 0) {
                 FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
                 SessionBar(link: link, follower: follower, width: width)
                 WorkingLine(state: follower.state, width: width, since: follower.turnStartedAt)
                     // Over the transcript's text, which would show through it.
                     .background(TranscriptBackground.color.opacity(0.92))
-                PhoneComposer(link: link, follower: follower, text: $prompt.text, attachments: $prompt.attachments)
+                PhoneComposer(
+                    link: link, target: .session(follower), text: $prompt.text, attachments: $prompt.attachments,
+                    onSend: { bridge.scroll("end") }
+                )
             }
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { footHeight = $0 }
         }
     }
 }

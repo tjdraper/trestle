@@ -183,13 +183,14 @@ struct MarkdownEditor: UIViewRepresentable {
 }
 
 extension View {
-    /// Whether the editor has the keyboard, for the composer's button that hides it.
-    func tracksEditing(of proxy: EditorProxy, in isEditing: Binding<Bool>) -> some View {
-        onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { note in
-            if note.object as? UITextView === proxy.textView { isEditing.wrappedValue = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { note in
-            if note.object as? UITextView === proxy.textView { isEditing.wrappedValue = false }
+    /// Calls `action` when the person puts the keyboard away, such as by swiping down the transcript.
+    /// The editor also loses it to something shown over the screen, such as the photo picker, which
+    /// comes back to it.
+    func onKeyboardPutAway(from proxy: EditorProxy, perform action: @escaping () -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { note in
+            guard let textView = note.object as? UITextView, textView === proxy.textView,
+                  let root = textView.window?.rootViewController, root.presentedViewController == nil else { return }
+            action()
         }
     }
 }
