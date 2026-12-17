@@ -21,7 +21,9 @@ struct RunnerDetailView: View {
             if link.status == .connected {
                 LinesSection(link: link)
                 DevicesSection(link: link)
-                if !link.notifications.isTooOld {
+                if link.notifications.isTooOld {
+                    Section("iPhone and iPad Notifications") { NotificationsNeedUpdate(link: link) }
+                } else {
                     PushKeySection(link: link)
                 }
                 if link.settings != nil {

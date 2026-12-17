@@ -85,7 +85,7 @@ For notifications on iPhone and iPad, which each runner sends through Apple's pu
 
 Go to developer.apple.com/account → Certificates, Identifiers & Profiles → Keys → **+**, name it, tick **Apple Push Notifications service (APNs)**, and under **Configure** choose the **Sandbox & Production** environment and the **Team Scoped (All Topics)** restriction. TestFlight builds use production and Debug builds the sandbox. Download the `.p8` (Apple only lets you download it once) and back it up somewhere safe.
 
-Then give it to each runner, in Trestle's Settings: choose the runner, and under Push Notifications choose the file. A paired runner, such as one on Linux, gets it over the same connection. The runner keeps its own copy, in the Keychain on a Mac and a file only your account can read on Linux, so the download can be deleted once every runner has it.
+Then give it to each runner, in Trestle's Settings: choose the runner, and under iPhone and iPad Notifications choose the file. A paired runner, such as one on Linux, gets it over the same connection. The runner keeps its own copy, in the Keychain on a Mac and a file only your account can read on Linux, so the download can be deleted once every runner has it.
 
 ### Sparkle signing key
 

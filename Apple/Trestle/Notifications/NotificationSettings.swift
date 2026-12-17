@@ -57,6 +57,15 @@ struct NotificationSettings: View {
     }
 }
 
+/// In place of a runner's notifications when it's older than they are.
+struct NotificationsNeedUpdate: View {
+    let link: RunnerLink
+
+    var body: some View {
+        Text("Update Trestle on \(link.name) to set up its notifications.").foregroundStyle(.secondary)
+    }
+}
+
 private struct RunnerNotificationsSection: View {
     let link: RunnerLink
     @State private var outcome: String?
@@ -66,7 +75,7 @@ private struct RunnerNotificationsSection: View {
             if link.status != .connected {
                 Text("\(link.name) isn’t connected.").foregroundStyle(.secondary)
             } else if link.notifications.isTooOld {
-                Text("Update Trestle on \(link.name) to choose its notifications.").foregroundStyle(.secondary)
+                NotificationsNeedUpdate(link: link)
             } else if let current = link.notifications.current {
                 Toggle("When a session needs you", isOn: choice(\.needsYou))
                 Toggle("When a session finishes", isOn: choice(\.finished))

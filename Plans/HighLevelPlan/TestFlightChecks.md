@@ -74,9 +74,9 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F3:** The app doesn't freeze while a session works, with the composer as a pill, open, and full screen.
 - [x] **F3:** Swiping past the end or the top of a transcript stretches and bounces back smoothly, as in other iPhone apps, also while a reply streams in. The reply goes on showing during the bounce, and the transcript follows it again afterwards, without Jump to End appearing.
 - [x] **F3:** On the Mac, scrolling past either end of a transcript with the trackpad bounces back smoothly, and scrolling up while a reply streams stays where it's left.
-- [ ] **F4:** The first time the app connects to a runner, it asks to send notifications. Settings › Notifications lists each runner with its two switches, and Send a Test Notification shows one. The same on the iPad.
-- [ ] **F4:** With the app closed on the iPhone, a session on Ivy that asks for permission notifies it within a few seconds, with the session's title, "Ivy", and "Needs you". Tapping it opens the session with the request waiting. The same from Clu.
-- [ ] **F4:** With "When a session needs you" off for Ivy on the iPhone, the same request doesn't notify the iPhone, and still notifies the iPad and the Mac.
+- [x] **F4:** The first time the app connects to a runner, it asks to send notifications. Settings › Notifications lists each runner with its two switches, and Send a Test Notification shows one. The same on the iPad.
+- [x] **F4:** With the app closed on the iPhone, a session on Ivy that asks for permission notifies it within a few seconds, with the session's title, "Ivy", and "Needs you". Tapping it opens the session with the request waiting. The same from Clu.
+- [x] **F4:** With "When a session needs you" off for Ivy on the iPhone, the same request doesn't notify the iPhone, and still notifies the iPad and the Mac.
 - [ ] **F4:** A session that finishes while nobody reads it notifies the iPhone. One being read on the Mac doesn't. A request in a session open on the Mac notifies the iPhone only if it's still unanswered after 30 seconds.
 - [ ] **F4:** A request answered on the Mac takes its notification off the iPhone the next time Trestle opens there.
 - [ ] **F4:** With the app open on the iPhone, another session's notification shows as a banner, and none shows for the session on screen.

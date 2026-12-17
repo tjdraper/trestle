@@ -39,7 +39,7 @@ struct PushKeySection: View {
                 Text(failure).foregroundStyle(.red)
             }
         } header: {
-            Text("Push Notifications")
+            Text("iPhone and iPad Notifications")
         } footer: {
             Text("""
             \(link.name) notifies iPhones and iPads with a key from your Apple Developer account, a .p8 file made under \
