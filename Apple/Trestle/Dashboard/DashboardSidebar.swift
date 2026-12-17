@@ -8,9 +8,11 @@ struct DashboardSidebar: View {
     @Environment(SessionTabs.self) private var tabs
     #endif
     @Bindable var model: DashboardModel
+    /// Where the sidebar points, when the window decides it, as a phone's does.
+    var selection: Binding<SidebarPlace?>?
 
     var body: some View {
-        List(selection: Binding<SidebarPlace?>(get: { model.place }, set: { model.place = $0 ?? .all })) {
+        List(selection: selection ?? Binding(get: { model.place }, set: { model.place = $0 ?? .all })) {
             if !withFavorites.isEmpty {
                 Section("Favorites") {
                     ForEach(withFavorites) { link in

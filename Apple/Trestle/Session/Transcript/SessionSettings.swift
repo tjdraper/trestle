@@ -8,21 +8,38 @@ struct SessionSettings: View {
     @State private var runners = TrustedImageRunners.runners
     @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
 
+    /// A phone's screen is narrower than any width there is to choose, so its conversation is always
+    /// as wide as the screen.
+    private var isPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
+
+    private var footer: String {
+        isPhone
+            ? "The text size is the same in every session, and changes from a session's title menu too."
+            : """
+            Each window can choose its own width from its toolbar, and go back to this one with \
+            View › Conversation Width. View › Bigger and Smaller change the text size in every window.
+            """
+    }
+
     var body: some View {
         Form {
             Section {
-                LabeledContent("Conversation width: \(defaultWidth.title)") {
-                    TranscriptWidthPills(width: $defaultWidth).labelsHidden().fixedSize()
+                if !isPhone {
+                    LabeledContent("Conversation width: \(defaultWidth.title)") {
+                        TranscriptWidthPills(width: $defaultWidth).labelsHidden().fixedSize()
+                    }
                 }
                 LabeledContent("Text size") {
                     TranscriptTextSizeControl()
                 }
             } footer: {
-                Text("""
-                Each window can choose its own width from its toolbar, and go back to this one with \
-                View › Conversation Width. View › Bigger and Smaller change the text size in every window.
-                """)
-                    .foregroundStyle(.secondary)
+                Text(footer).foregroundStyle(.secondary)
             }
             Section {
                 if hosts.isEmpty {

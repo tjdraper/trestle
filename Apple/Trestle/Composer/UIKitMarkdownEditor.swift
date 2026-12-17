@@ -274,10 +274,22 @@ final class ComposerTextView: UITextView {
 
     override func paste(_ sender: Any?) {
         let pasteboard = UIPasteboard.general
-        guard let onAttach, !pasteboard.hasStrings, let image = pasteboard.image, let png = image.pngData() else {
+        guard let onAttach, !Self.hasText(besidesImageAddress: pasteboard), let image = pasteboard.image,
+              let png = image.pngData()
+        else {
             return super.paste(sender)
         }
         onAttach([PromptAttachment(pastedPNG: png)])
+    }
+
+    /// An image copied from a web page, such as the transcript, carries its address as text beside
+    /// it, which isn't what a person copying the image means to paste.
+    private static func hasText(besidesImageAddress pasteboard: UIPasteboard) -> Bool {
+        guard pasteboard.hasStrings else { return false }
+        return (pasteboard.strings ?? []).contains { string in
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.contains(where: \.isWhitespace) || URL(string: trimmed)?.scheme == nil
+        }
     }
 
     /// A text view leaves Paste off for a copied image.

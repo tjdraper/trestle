@@ -20,6 +20,10 @@ struct TabbedWindow: View {
     /// A phone keeps tabs open behind the quick switcher without a bar to see them in, so they pile
     /// up, and each kept screen holds a web view following its session.
     private static let screensKeptAtCompactWidth = 4
+    /// How far a swipe from the leading edge has moved the session in front aside, uncovering the
+    /// dashboard, as a navigation stack's back swipe does.
+    @State private var backSwipe: CGFloat = 0
+    @State private var width: CGFloat = 0
 
     init(value: Binding<WindowTabs?>) {
         _value = value
@@ -56,14 +60,53 @@ struct TabbedWindow: View {
         ZStack {
             ForEach(tabs.window.tabs.filter(made.contains), id: \.self) { tab in
                 let isFront = tab == tabs.window.front
+                let isUncovered = tab == .dashboard && backSwipe > 0
                 screen(tab)
                     .environment(\.isFrontTab, isFront)
                     .disabled(!isFront)
-                    .opacity(isFront ? 1 : 0)
+                    .opacity(isFront || isUncovered ? 1 : 0)
                     .accessibilityHidden(!isFront)
+                    .offset(x: isFront ? backSwipe : 0)
+                    .shadow(color: .black.opacity(isFront && backSwipe > 0 ? 0.2 : 0), radius: 8)
                     .zIndex(isFront ? 1 : 0)
             }
         }
+        .overlay(alignment: .leading) {
+            if sizeClass == .compact, tabs.window.front != .dashboard {
+                backSwipeEdge
+            }
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    }
+
+    /// A session at a compact width isn't pushed on a navigation stack, since several stay open
+    /// behind the quick switcher, so the system's back swipe has nothing to go back to. This strip
+    /// along the leading edge does it instead.
+    private var backSwipeEdge: some View {
+        Color.clear
+            .frame(width: 16)
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                    .onChanged { drag in
+                        made.insert(.dashboard)
+                        backSwipe = max(0, drag.translation.width)
+                    }
+                    .onEnded { drag in
+                        let goesBack = drag.translation.width > width / 3 || drag.predictedEndTranslation.width > width / 2
+                        guard goesBack else {
+                            withAnimation(.snappy(duration: 0.25)) { backSwipe = 0 }
+                            return
+                        }
+                        withAnimation(.snappy(duration: 0.25)) {
+                            backSwipe = width
+                        } completion: {
+                            tabs.window.front = .dashboard
+                            backSwipe = 0
+                        }
+                    }
+            )
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder

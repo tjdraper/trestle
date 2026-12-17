@@ -27,6 +27,10 @@ struct Composer: View {
     /// The suggestion showing when a prompt was sent, hidden until the harness predicts the next
     /// one. Typing only hides a suggestion until the box is empty again.
     @State private var dismissedSuggestion: String?
+    #if os(iOS)
+    @Environment(\.composerTextMaxHeight) private var textMaxHeight
+    @State private var isEditing = false
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -91,6 +95,15 @@ struct Composer: View {
             )
         }
         .padding(.trailing, 6)
+        #if os(iOS)
+        .frame(maxHeight: textMaxHeight)
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { note in
+            if note.object as? UITextView === completer.proxy.textView { isEditing = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { note in
+            if note.object as? UITextView === completer.proxy.textView { isEditing = false }
+        }
+        #endif
     }
 
     private func handle(_ key: MarkdownEditor.Key) -> Bool {
@@ -126,7 +139,7 @@ struct Composer: View {
     }
 
     private var controls: some View {
-        ComposerControlRows(isHeld: isHeld) {
+        ComposerControlRows(isHeld: isHeld, hideKeyboard: hideKeyboard) {
             AttachButton { attachments += $0 }.disabled(isHeld)
         } mode: {
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
@@ -139,6 +152,14 @@ struct Composer: View {
         } send: {
             sendButton
         }
+    }
+
+    private var hideKeyboard: (() -> Void)? {
+        #if os(iOS)
+        isEditing ? { completer.proxy.textView?.resignFirstResponder() } : nil
+        #else
+        nil
+        #endif
     }
 
     private var sendButton: some View {

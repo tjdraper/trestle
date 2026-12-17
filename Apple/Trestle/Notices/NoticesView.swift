@@ -8,13 +8,47 @@ struct NoticesView: View {
     let perform: (Notice.Action) -> Void
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dismiss) private var dismiss
     #endif
 
+    private var isInSheet: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
+        #if os(iOS)
+        if sizeClass == .compact {
+            // A phone shows the panel as a sheet, which needs a way to close it that can be seen.
+            NavigationStack {
+                list
+                    .navigationTitle("Notices")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { dismiss() }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        } else {
+            list
+        }
+        #else
+        list
+        #endif
+    }
+
+    private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Notices")
-                    .font(.headline)
+                if !isInSheet {
+                    Text("Notices")
+                        .font(.headline)
+                }
                 if notices.isEmpty {
                     Text("Nothing needs attention.")
                         .font(.callout)
@@ -33,14 +67,13 @@ struct NoticesView: View {
             .padding(14)
         }
         #if os(iOS)
-        // A phone shows it as a sheet, as wide as the screen.
-        .frame(width: sizeClass == .compact ? nil : 380)
-        .frame(maxWidth: sizeClass == .compact ? .infinity : nil)
+        .frame(width: isInSheet ? nil : 380)
+        .frame(maxWidth: isInSheet ? .infinity : nil)
         #else
         .frame(width: 380)
         #endif
-        .frame(maxHeight: 520)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxHeight: isInSheet ? .infinity : 520)
+        .fixedSize(horizontal: false, vertical: !isInSheet)
     }
 }
 

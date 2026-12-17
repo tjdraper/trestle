@@ -27,3 +27,16 @@ Session 1 built the phone's layout, seen in the simulator only as far as it can 
 - **The dashboard** shows the list first, with Needs You at its top, and the sidebar's places one screen back. Search sits on the list's column, at the bottom on a phone, since on the split view a phone put it with the sidebar.
 - **Answering from the dashboard.** A session waiting on a permission request or a form shows Answer in its row, on iPad too. It opens a sheet with the session's bar (`Dashboard/QuickAnswerSheet.swift`), which follows the session without reading it and closes once nothing waits.
 - **Narrow layouts.** The composer's controls go on two rows when one doesn't fit, with the pickers above (`Composer/ComposerControlRows.swift`). A permission request's buttons stack when they don't fit side by side. The login sheet has a navigation bar on iPhone and iPad, Settings shows the runners' list first at a compact width with Done on it, and Notices is as wide as the screen there.
+
+Session 2 followed the first TestFlight run on the iPhone:
+
+- **The sidebar's places** show none as chosen on a phone while they're in front, and choosing the one shown already opens it again. Going back to them no longer picks All Sessions, which had sent the dashboard back into it.
+- **Back from a session** by swiping from the leading edge, with the session following the finger over the dashboard, since a session isn't pushed on a navigation stack the system's swipe could use.
+- **Hiding the keyboard:** a button beside send while the keyboard is up at a compact width, since the iPhone's keyboard has no key or bar for it.
+- **The composer's text** is limited to a third of the room above the keyboard on iPhone and iPad, then scrolls (`Composer/ComposerHeightLimit.swift`). The Mac keeps its limit of 12 lines.
+- **Notices** on a phone is a sheet with a title and Done, opening at half height.
+- **Pasting an image** copied from the transcript attaches it, rather than pasting its `blob:` address, which a web view copies beside it. Text beside an image still pastes as text.
+- **Save to Photos** crashed, since the app didn't say why it adds to the photo library. It does now.
+- **The iPhone stays in portrait,** since landscape leaves no room for the composer above the keyboard. The iPad turns as before.
+- **Settings › Sessions** has no width on iPhone, whose conversation always runs the screen's width.
+- **The transcript at its end** stays there when its view gets shorter, such as when the keyboard comes up, whatever scroll events came with the change. In the simulator the end stayed in view with and without this, so whether it fixes what the iPhone showed is for the next TestFlight run.

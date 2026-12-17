@@ -5,11 +5,17 @@ import SwiftUI
 /// fit, with the pickers above.
 struct ComposerControlRows<Attach: View, Mode: View, Ring: View, Pickers: View, Send: View>: View {
     let isHeld: Bool
+    /// While the software keyboard is up at a compact width, such as on iPhone, whose keyboard has
+    /// no key to put it away and no bar above its keys for one.
+    let hideKeyboard: (() -> Void)?
     @ViewBuilder let attach: Attach
     @ViewBuilder let mode: Mode
     @ViewBuilder let ring: Ring
     @ViewBuilder let pickers: Pickers
     @ViewBuilder let send: Send
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     #if os(macOS)
     private static var spacing: CGFloat { 2 }
@@ -33,6 +39,7 @@ struct ComposerControlRows<Attach: View, Mode: View, Ring: View, Pickers: View, 
                     attach
                     ring
                     Spacer(minLength: 8)
+                    hideKeyboardButton
                     send
                 }
             }
@@ -57,8 +64,23 @@ struct ComposerControlRows<Attach: View, Mode: View, Ring: View, Pickers: View, 
             .padding(.horizontal, 4)
             .disabled(isHeld)
             .help("Dictate")
+            #else
+            hideKeyboardButton
             #endif
             send
         }
+    }
+
+    @ViewBuilder
+    private var hideKeyboardButton: some View {
+        #if os(iOS)
+        if let hideKeyboard, sizeClass == .compact {
+            Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down", action: hideKeyboard)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .tint(.secondary)
+        }
+        #endif
     }
 }

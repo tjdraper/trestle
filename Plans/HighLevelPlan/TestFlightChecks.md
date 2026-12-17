@@ -41,3 +41,12 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F3:** Settings, from the sidebar's gear, lists the runners first with Done, and Add a Runner and Pair a Device fit the iPhone and pair.
 - [ ] **F3:** Text size, from the title's menu in a session, makes the transcript and composer text smaller and bigger.
 - [ ] **F3:** On the iPad, the title's menu lists the tabs too, and the tab bar, width, and text size controls are as before.
+- [ ] **F3:** On the iPhone, back from the list to the sidebar's places shows none chosen. Tapping All Sessions, or any other, opens it, and going back and forth never lands on All Sessions by itself.
+- [ ] **F3:** Swiping from the left edge of a session slides it aside over the dashboard and goes back to it. A short swipe springs back.
+- [ ] **F3:** With the transcript at its end, bringing up the keyboard keeps its last message in view above the composer.
+- [ ] **F3:** While the keyboard is up on the iPhone, a button beside send hides it.
+- [ ] **F3:** A long prompt grows the composer to about a third of the room above the keyboard, then scrolls, on the iPhone and the iPad.
+- [ ] **F3:** Notices on the iPhone opens at half height with a title and Done, which closes it.
+- [ ] **F3:** An image copied from the transcript pastes into the composer as an attachment. Save to Photos on it asks for access once, then saves, without the app closing.
+- [ ] **F3:** The iPhone app stays in portrait when the phone turns. The iPad still turns.
+- [ ] **F3:** Settings › Sessions on the iPhone has the text size and no width.

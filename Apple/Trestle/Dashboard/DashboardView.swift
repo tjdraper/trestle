@@ -13,6 +13,7 @@ struct DashboardView: View {
     /// At a compact width, such as on iPhone, the list comes first, with what needs you at its top,
     /// and the sidebar's places are back from it.
     @State private var compactColumn = NavigationSplitViewColumn.detail
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
     var body: some View {
@@ -66,7 +67,7 @@ struct DashboardView: View {
         #else
         // The toolbar goes on a column, since iPadOS shows none put on the split view as a whole.
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            DashboardSidebar(model: model)
+            DashboardSidebar(model: model, selection: sidebarSelection)
         } detail: {
             SessionListView(model: model)
                 // On the list's column, since at a compact width one on the split view goes with
@@ -79,9 +80,26 @@ struct DashboardView: View {
                 .showsTabBar()
                 .quickSwitcher(isDashboard: true)
         }
-        .onChange(of: model.place) { compactColumn = .detail }
         #endif
     }
+
+    #if os(iOS)
+    /// At a compact width, the sidebar's places are a list leading to the sessions, so none shows as
+    /// chosen while the list is in front, and choosing the one shown already opens it again. Going
+    /// back to the places leaves the sessions where they were.
+    private var sidebarSelection: Binding<SidebarPlace?> {
+        Binding {
+            sizeClass == .compact && compactColumn == .sidebar ? nil : model.place
+        } set: { place in
+            if let place {
+                model.place = place
+                compactColumn = .detail
+            } else if sizeClass != .compact {
+                model.place = .all
+            }
+        }
+    }
+    #endif
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem {

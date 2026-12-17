@@ -86,6 +86,8 @@ struct SessionWindow: View {
         .navigationBarTitleDisplayMode(.inline)
         // The transcript is a web page, whose scrolling draws no edge under a bar of glass alone.
         .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        // Inside the room made for the keyboard, so the limit counts only what's above it.
+        .limitsComposerHeight()
         .avoidsOnlyDockedKeyboard()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

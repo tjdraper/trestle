@@ -34,6 +34,7 @@ export class VirtualList {
     private frame = 0;
     private lastAtEnd: boolean | undefined;
     private lastScrollTop = 0;
+    private lastClientHeight = 0;
     // The position this list last set, so its own scroll event isn't taken for a person's.
     private setScrollTop: number | undefined;
 
@@ -56,7 +57,7 @@ export class VirtualList {
             },
             { passive: true },
         );
-        new ResizeObserver(() => this.schedule()).observe(scroller);
+        new ResizeObserver(() => this.resized()).observe(scroller);
     }
 
     setItems(items: Item[], changed: Iterable<Item>, added: boolean): void {
@@ -135,6 +136,18 @@ export class VirtualList {
                 this.render();
             });
         }
+    }
+
+    // A view made shorter, as when the iPhone's keyboard comes up under the composer, keeps the end
+    // in view when it showed before, whatever scroll events came with the change.
+    private resized(): void {
+        const height = this.scroller.clientHeight;
+        if (height < this.lastClientHeight && this.lastAtEnd) {
+            this.stickToEnd = true;
+            this.pendingAnchor = undefined;
+        }
+        this.lastClientHeight = height;
+        this.schedule();
     }
 
     private scrolled(): void {
