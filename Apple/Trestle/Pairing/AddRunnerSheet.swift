@@ -38,7 +38,9 @@ struct AddRunnerSheet: View {
             }
         }
         .padding(24)
+        #if os(macOS)
         .frame(width: 480)
+        #endif
         .fileImporter(isPresented: $isChoosingImage, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return }
             Task {

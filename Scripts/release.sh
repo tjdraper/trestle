@@ -10,11 +10,15 @@
 # build/rehearsal/, for a server on this Mac's loopback address. Rehearse two versions in turn,
 # install the first, point it at the rehearsal feed, and let it update to the second.
 #
+# With --testflight, archives Trestle for iPhone and iPad from the working tree, at the project's
+# version and the next build number, and uploads it to TestFlight for internal testers.
+#
 # One-time setup is in Scripts/README.md.
 #
 # Usage:
 #   Scripts/release.sh <version>                a release to publish, such as 2026.1
 #   Scripts/release.sh --rehearsal <version>    a release to try on this Mac
+#   Scripts/release.sh --testflight             Trestle for iPhone and iPad, to TestFlight
 #   Scripts/release.sh store-key <AuthKey_KEYID.p8> <issuer ID>
 #                                               keep the notary key in the Keychain, once
 #
@@ -27,6 +31,9 @@ readonly GITHUB_REPO="tjdraper/trestle"
 # The team's App Store Connect API key, in the login Keychain, shared with the other apps' release
 # scripts.
 readonly ASC_KEYCHAIN_SERVICE="${TRESTLE_ASC_KEYCHAIN_SERVICE:-App Store Connect API Key}"
+readonly ASC_API="https://api.appstoreconnect.apple.com/v1"
+# TestFlight builds stop opening this long after they're uploaded.
+readonly TESTFLIGHT_DAYS=90
 # Sparkle only downloads over HTTP or HTTPS. Plain HTTP is allowed to the loopback address, and
 # every update is still checked against the Sparkle signing key.
 readonly REHEARSAL_PORT="${TRESTLE_REHEARSAL_PORT:-8485}"
@@ -98,7 +105,7 @@ store_key() {
     echo "Stored key $key_id in the login Keychain. You can delete $key_file now."
 }
 
-# notarytool only takes the key as a file, so it's written somewhere private for the length of the
+# notarytool and xcodebuild only take the key as a file, so it's written somewhere private for the length of the
 # run and removed on the way out, however the run ends.
 read_asc_key() {
     asc_key_id="$(keychain_value key-id)"
@@ -107,6 +114,125 @@ read_asc_key() {
     trap 'rm -rf "$asc_key_dir"' EXIT
     asc_key_path="$asc_key_dir/AuthKey_$asc_key_id.p8"
     keychain_value private-key | base64 --decode > "$asc_key_path"
+}
+
+# GETs $1 from the App Store Connect API.
+asc_get() {
+    local token
+    token="$(swift "$REPO_ROOT/Scripts/asc-token.swift" "$asc_key_path" "$asc_key_id" "$asc_issuer_id")" \
+        || fail "couldn't sign an App Store Connect API token with the key in the Keychain"
+    curl --silent --show-error --globoff --fail-with-body \
+        -H "Authorization: Bearer $token" "$ASC_API$1"
+}
+
+send_to_testflight() {
+    step "Checking prerequisites"
+    [[ -f "$SIGNING_CONFIG" ]] \
+        || fail "copy Apple/Configuration/Signing.template.xcconfig to Apple/Configuration/Signing.local.xcconfig and fill it in"
+    for tool in jq swift; do
+        command -v "$tool" >/dev/null || fail "$tool is missing"
+    done
+    read_asc_key
+
+    # The project carries the version of the last Mac release, so the iPhone and iPad app never
+    # claims a version the Mac app and the runner don't have.
+    local version
+    version="$(grep -oE 'MARKETING_VERSION = [^;]+;' "$PBXPROJ" | sort -u | sed -E 's/.* = (.*);/\1/')"
+    [[ "$version" =~ ^[0-9]{4}\.[0-9]+(\.[0-9]+)?$ ]] \
+        || fail "the project's MARKETING_VERSION should be one release version, got: $(tr '\n' ' ' <<<"$version")"
+
+    # Read from the project, since the bundle ID prefix is set in each clone's own configuration.
+    local bundle_id
+    bundle_id="$(xcodebuild -showBuildSettings -project "$PROJECT" -scheme "$APP" -configuration Release \
+        -destination "generic/platform=iOS" 2>/dev/null | awk '$1 == "PRODUCT_BUNDLE_IDENTIFIER" { print $3; exit }')"
+    [[ -n "$bundle_id" && "$bundle_id" != .* ]] \
+        || fail "couldn't read the app's bundle ID; check BUNDLE_ID_PREFIX in Apple/Configuration/Signing.local.xcconfig"
+
+    if [[ -n "$(git status --porcelain)" ]]; then
+        echo "The working tree has uncommitted changes. They go into this build."
+    fi
+
+    step "Checking App Store Connect"
+    local app_json app_id builds_json highest build
+    app_json="$(asc_get "/apps?filter[bundleId]=$bundle_id&fields[apps]=name")" \
+        || fail "App Store Connect turned down the API key: $app_json"
+    app_id="$(jq -r '.data[0].id // empty' <<<"$app_json")"
+    [[ -n "$app_id" ]] || fail "App Store Connect has no app with bundle ID $bundle_id (see Scripts/README.md)"
+
+    # Build numbers are a count that goes up with every upload, whatever the version, since a
+    # TestFlight build is uploaded again under the same version to replace one about to expire.
+    builds_json="$(asc_get "/builds?filter[app]=$app_id&sort=-uploadedDate&fields[builds]=version&limit=200")" \
+        || fail "couldn't list the app's builds: $builds_json"
+    highest="$(jq -r '.data[].attributes.version' <<<"$builds_json" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)"
+    build=$(( ${highest:-0} + 1 ))
+
+    local work_dir="$REPO_ROOT/build/testflight"
+    # Saved where Xcode's Organizer lists it, for its crash reports.
+    local archive
+    archive="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/$APP $version ($build) iOS.xcarchive"
+    local build_date
+    build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    local auth=(
+        -allowProvisioningUpdates
+        -authenticationKeyPath "$asc_key_path"
+        -authenticationKeyID "$asc_key_id"
+        -authenticationKeyIssuerID "$asc_issuer_id"
+    )
+
+    rm -rf "$work_dir" "$archive"
+    mkdir -p "$work_dir"
+
+    step "Archiving $APP $version ($build) for iPhone and iPad"
+    xcodebuild archive \
+        -project "$PROJECT" \
+        -scheme "$APP" \
+        -configuration Release \
+        -destination "generic/platform=iOS" \
+        -archivePath "$archive" \
+        -quiet \
+        "${auth[@]}" \
+        MARKETING_VERSION="$version" \
+        CURRENT_PROJECT_VERSION="$build" \
+        TRESTLE_BUILD_DATE="$build_date"
+
+    local plist="$archive/Products/Applications/$APP.app/Info.plist"
+    [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]] || fail "the archive isn't version $version"
+    [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$build" ]] || fail "the archive isn't build $build"
+    [[ "$(plutil -extract TrestleBuildDate raw "$plist")" == "$build_date" ]] || fail "the archive has no build date"
+
+    echo
+    read -r -p "Upload $APP $version ($build) to TestFlight for internal testers? An upload can't be undone. [y/N] " answer
+    [[ "$answer" == "y" || "$answer" == "Y" ]] || fail "cancelled; nothing was uploaded"
+
+    # Internal only: the iPhone and iPad app is never sent to App Review, and other people build
+    # their own (§2 of the plan).
+    cat > "$work_dir/ExportOptions.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key><string>app-store-connect</string>
+    <key>destination</key><string>upload</string>
+    <key>signingStyle</key><string>automatic</string>
+    <key>uploadSymbols</key><true/>
+    <key>manageAppVersionAndBuildNumber</key><false/>
+    <key>testFlightInternalTestingOnly</key><true/>
+</dict>
+</plist>
+EOF
+
+    step "Uploading to TestFlight"
+    xcodebuild -exportArchive \
+        -archivePath "$archive" \
+        -exportOptionsPlist "$work_dir/ExportOptions.plist" \
+        -exportPath "$work_dir/export" \
+        "${auth[@]}"
+
+    cat <<EOF
+
+Uploaded $APP $version ($build). It shows in the TestFlight app once Apple has processed it, and
+stops opening on $(date -v+"${TESTFLIGHT_DAYS}"d "+%B %-d, %Y").
+EOF
 }
 
 # --- Arguments -------------------------------------------------------------
@@ -121,6 +247,11 @@ case "${1:-}" in
     --rehearsal)
         rehearsal=1
         shift
+        ;;
+    --testflight)
+        [[ $# -eq 1 ]] || usage
+        send_to_testflight
+        exit 0
         ;;
 esac
 [[ $# -eq 1 ]] || usage
@@ -399,4 +530,8 @@ appcast points at it:
 If you stop here, undo the version and the appcast entry with:
 
   git checkout -- "$PBXPROJ" docs
+
+Then send $VERSION for iPhone and iPad to TestFlight from the release commit:
+
+  Scripts/release.sh --testflight
 EOF

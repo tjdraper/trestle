@@ -33,6 +33,20 @@ A build from this Mac carries no quarantine flag, so Gatekeeper never checks it,
 
 Installing a build replaces the runner sessions run under. A session started by this Mac's runner (`TRESTLE_LINE` is set) ends its own turn by doing so, so it builds the rehearsal and leaves installing to you.
 
+## iPhone and iPad
+
+```
+Scripts/release.sh --testflight
+```
+
+Archives Trestle for iPhone and iPad from the working tree and uploads it to TestFlight for internal testers. It's separate from a Mac release, since TestFlight is also how work in progress reaches a real device, and uncommitted changes go into the build. After a Mac release, run it from the release commit, so your devices have the released version.
+
+- **The version** is the project's, which is the last Mac release's, so the iPhone and iPad app never claims a version the Mac app and the runner don't have.
+- **The build number** is a count that goes up by one with each upload, whatever the version, read from App Store Connect. A build about to expire is replaced by uploading the same version again, which the Mac's version-as-build scheme can't do.
+- **The build date** is stamped into `Info.plist` as `TrestleBuildDate`, an ISO 8601 UTC time, and is empty in every other build. TestFlight builds stop opening 90 days after upload, and the app works out its expiry from it (F5).
+
+The archive is saved where Xcode's Organizer lists it. The script asks before uploading, since an upload can't be undone, and prints the date the build stops opening. Internal-only builds can never be sent to App Review, and the iPhone and iPad app never is: anyone else builds their own.
+
 ## Copies you build yourself
 
 The update feed and Sparkle's public key come from `UPDATES_SITE` and `UPDATES_PUBLIC_KEY` in `Apple/Configuration/Signing.local.xcconfig`. Left empty, the app never updates itself, so a copy built and signed by someone else is never replaced by one of the published builds. Debug builds never update.
@@ -43,9 +57,9 @@ The update feed and Sparkle's public key come from `UPDATES_SITE` and `UPDATES_P
 
 Xcode → Settings → Accounts → your Apple ID → Manage Certificates → **+** → **Developer ID Application**. Only the account holder can create it. `security find-identity -v -p codesigning` lists it once it's in the keychain.
 
-### Notarization credentials
+### App Store Connect API key
 
-Notarizing uses the team's App Store Connect API key, the same one the other apps' scripts use, read from the login Keychain under the service **App Store Connect API Key**. `security` reads those items without asking, so a release runs over SSH, once the Keychain is unlocked there with `security unlock-keychain`. The key is written to a private temporary folder for the run, since `notarytool` only takes a file, and deleted when the run ends, however it ends.
+Notarizing and uploading to TestFlight use the team's App Store Connect API key, the same one the other apps' scripts use, read from the login Keychain under the service **App Store Connect API Key**. `security` reads those items without asking, so a release runs over SSH, once the Keychain is unlocked there with `security unlock-keychain`. The key is written to a private temporary folder for the run, since `notarytool` and `xcodebuild` only take a file, and deleted when the run ends, however it ends.
 
 If the key isn't in the Keychain yet, make one at App Store Connect → Users and Access → Integrations → Team Keys → **+**, with the **Admin** role, download the `.p8` (Apple only lets you download it once), and run:
 
@@ -54,6 +68,16 @@ Scripts/release.sh store-key ~/Downloads/AuthKey_<Key ID>.p8 <Issuer ID>
 ```
 
 then delete the `.p8`. Running it again replaces the key. To keep it under another service name, set `TRESTLE_ASC_KEYCHAIN_SERVICE`.
+
+The key needs the **Admin** role: uploading to TestFlight from the command line creates and updates provisioning profiles.
+
+### App Store Connect app record
+
+For TestFlight. App Store Connect → Apps → **+** → New App, with only iOS ticked, the app's bundle ID (`<prefix>.Trestle`, the same as the Mac app's), and a name of your choosing. App Store names are unique across all apps, so "Trestle" alone may be taken; the name only shows in TestFlight. The script looks the app up by bundle ID and stops if it isn't there.
+
+Then, under TestFlight → Internal Testing, add a group with yourself in it and turn on automatic distribution, so each upload reaches your devices once Apple has processed it. Install the TestFlight app on each iPhone and iPad and sign in with the same Apple Account.
+
+The app only uses the encryption built into iOS, its TLS and CryptoKit, so `ITSAppUsesNonExemptEncryption` is `NO` and TestFlight doesn't ask about export compliance for each build.
 
 ### Sparkle signing key
 

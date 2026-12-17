@@ -8,6 +8,7 @@ struct SessionListView: View {
     @Environment(SessionTabs.self) private var tabs
     @Environment(\.openWindow) private var openWindow
     @Bindable var model: DashboardModel
+    @State private var isAddingRunner = false
 
     var body: some View {
         List(selection: $model.selection) {
@@ -109,7 +110,18 @@ struct SessionListView: View {
                 ContentUnavailableView.search(text: model.query)
             }
         } else if model.items(in: runners.links).isEmpty {
-            if model.isFiltered {
+            if runners.links.isEmpty {
+                ContentUnavailableView {
+                    Label("No Runners", systemImage: "server.rack")
+                } description: {
+                    Text("Pair with the runner on one of your computers to see its sessions.")
+                } actions: {
+                    Button("Add a Runner…") { isAddingRunner = true }
+                }
+                .sheet(isPresented: $isAddingRunner) {
+                    AddRunnerSheet { model.place = .runner($0.id) }
+                }
+            } else if model.isFiltered {
                 ContentUnavailableView {
                     Label("No Matching Sessions", systemImage: "line.3.horizontal.decrease.circle")
                 } actions: {

@@ -13,5 +13,6 @@ Read how Locus Git Gui's iOS version does its quick switcher on iPhone first (`L
 - **Reading a session,** as on iPad: only while it's the session on screen with the app in the foreground and active, so one left behind the quick switcher or in the background stays unread.
 - **Answering a permission request** quickly, from the dashboard without opening the session.
 - **Logging in to a harness** on another computer from the phone (§5).
+- **Runners and pairing** on iPhone: the runners, their settings, and Add a Runner, in place of F1's No Runners stopgap on the dashboard. The runners window and first run are Mac-only today.
 
 **Done when:** on your iPhone you can switch between three open sessions with only the one on screen counted as read, answer a permission request from the dashboard, send a prompt, and complete a relayed Claude login with a separate `CLAUDE_CONFIG_DIR`; and the iPhone items in `TestFlightChecks.md` pass.

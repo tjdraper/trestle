@@ -31,8 +31,8 @@ struct DashboardView: View {
             \.sessionCommands, SessionCommands(model: model, links: runners.links, ids: model.selection, tabs: tabs, openWindow: openWindow)
         )
         .focusedSceneValue(\.isEditingDashboardText, isSearchFocused || model.renamingSessionID != nil)
-        .frame(minWidth: 760, minHeight: 480)
         #if os(macOS)
+        .frame(minWidth: 760, minHeight: 480)
         .background(DashboardTabWindow(tabs: tabs))
         #endif
         .onChange(of: model.query) { search() }
