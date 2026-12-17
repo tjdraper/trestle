@@ -49,7 +49,7 @@ Check off a slice here when its "done when" is true.
 
 ### Phase F: iPad and iPhone
 
-- [ ] [F1. iOS release script and first TestFlight build](25-F1-IOSReleaseScriptAndFirstTestFlightBuild.md): Engine, 1 session, needs you
+- [x] [F1. iOS release script and first TestFlight build](25-F1-IOSReleaseScriptAndFirstTestFlightBuild.md): Engine, 1 session, needs you
 - [ ] [F2. Trestle on iPad](26-F2-TrestleOnIPad.md): UI, 1–2 sessions, TestFlight
 - [ ] [F3. Trestle on iPhone](27-F3-TrestleOnIPhone.md): UI, 1–2 sessions, TestFlight
 - [ ] [F4. Push notifications](28-F4-PushNotifications.md): Mixed, 1–2 sessions, TestFlight, needs you
