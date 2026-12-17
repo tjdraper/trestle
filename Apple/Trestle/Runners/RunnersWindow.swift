@@ -64,11 +64,21 @@ struct RunnersWindow: View {
         .sheet(isPresented: $isAddingRunner) {
             AddRunnerSheet { selection = .runner($0.id) }
         }
-        .onAppear { selection = selection ?? runners.links.first.map { .runner($0.id) } }
+        .onAppear {
+            selection = selection ?? runners.links.first.map { .runner($0.id) }
+            showRequestedRunner()
+        }
+        .onChange(of: runners.settingsRunnerID) { showRequestedRunner() }
         .onChange(of: runners.links.map(\.id)) { _, ids in
             if case .runner(let id) = selection, ids.contains(id) { return }
             if selection != .sessions { selection = ids.first.map(Page.runner) }
         }
+    }
+
+    private func showRequestedRunner() {
+        guard let id = runners.settingsRunnerID else { return }
+        runners.settingsRunnerID = nil
+        selection = .runner(id)
     }
 }
 

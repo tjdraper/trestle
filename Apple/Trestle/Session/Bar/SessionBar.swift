@@ -24,6 +24,10 @@ struct SessionBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12)
                 .transcriptColumn(width)
+                #if os(iOS)
+                // A button on iPad is only its text unless it's given a border, unlike a Mac's.
+                .buttonStyle(.bordered)
+                #endif
             }
         }
         .background(.bar)
@@ -102,7 +106,7 @@ struct SessionBar: View {
             Label("\(line.name) on \(link.name) needs you to log in.", systemImage: "person.crop.circle.badge.exclamationmark")
             Spacer()
             Button("Log In…") { act { try await link.startLogin(line) } }
-                .keyboardShortcut(.defaultAction)
+                .defaultAction()
         }
     }
 
@@ -152,5 +156,18 @@ struct SessionBar: View {
 private struct TakeOverRefused: LocalizedError {
     var errorDescription: String? {
         "The terminal still has this session open. Quit Claude in the terminal, then take over."
+    }
+}
+
+extension View {
+    /// The button Return presses. The Mac draws it in the accent color for its shortcut alone, and
+    /// an iPad needs the style too.
+    @ViewBuilder
+    func defaultAction() -> some View {
+        #if os(iOS)
+        keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+        #else
+        keyboardShortcut(.defaultAction)
+        #endif
     }
 }

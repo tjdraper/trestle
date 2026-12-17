@@ -52,7 +52,7 @@ struct ContextRing: View {
         }
         .animation(.easeOut(duration: 0.12), value: isShowingTip)
         #endif
-        .popover(isPresented: $isShowingDetails, arrowEdge: .top) {
+        .popover(isPresented: $isShowingDetails, arrowEdge: Self.arrowEdge) {
             ContextDetails(usage: usage, fullness: fullness, commands: isHeld ? [] : commands) { command in
                 isShowingDetails = false
                 run(command)
@@ -64,6 +64,13 @@ struct ContextRing: View {
     }
 
     private var fullness: ContextFullness { ContextFullness(usage) }
+
+    #if os(macOS)
+    private static let arrowEdge = Edge.top
+    #else
+    /// Above the ring, which sits near the bottom of the screen.
+    private static let arrowEdge = Edge.bottom
+    #endif
 
     private var tip: String { "Context: \(fullness.percent) used" }
 }
@@ -135,6 +142,8 @@ private struct ContextDetails: View {
         }
         .padding(16)
         .frame(width: 320)
+        // An iPad's popover otherwise takes its greatest height, and centers the numbers off its top.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var bar: some View {

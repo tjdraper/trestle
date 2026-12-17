@@ -134,7 +134,7 @@ struct FolderBrowser: View {
     private func list() async {
         guard let connection = link.connection, !typed.folder.isEmpty else { return }
         do {
-            listing = try await connection.browse(typed.expanded(typed.folder, home: home))
+            listing = try await connection.browse(TypedPath.expanded(typed.folder, home: home))
             listingFailure = nil
         } catch {
             listing = nil
@@ -145,7 +145,7 @@ struct FolderBrowser: View {
     /// Chooses the path as typed, once the runner says it's a folder it can read.
     private func choose() {
         guard let connection = link.connection else { return }
-        var chosen = typed.expanded(path.trimmingCharacters(in: .whitespaces), home: home)
+        var chosen = TypedPath.expanded(path.trimmingCharacters(in: .whitespaces), home: home)
         if chosen.count > 1, chosen.hasSuffix("/") { chosen.removeLast() }
         isChoosing = true
         Task {
@@ -192,7 +192,7 @@ struct TypedPath {
     /// The folder above the typed one, once it's typed up to its last `/`.
     func parentFolder(home: String?) -> String? {
         guard name.isEmpty, !folder.isEmpty else { return nil }
-        let full = expanded(folder, home: home)
+        let full = Self.expanded(folder, home: home)
         guard full != "/", full.hasPrefix("/") else { return nil }
         let withoutSlash = full.dropLast()
         guard let slash = withoutSlash.lastIndex(of: "/") else { return nil }
@@ -200,7 +200,7 @@ struct TypedPath {
     }
 
     /// `~` is the runner's home folder, since the runner takes only absolute paths.
-    func expanded(_ path: String, home: String?) -> String {
+    static func expanded(_ path: String, home: String?) -> String {
         guard let home, path == "~" || path.hasPrefix("~/") else { return path }
         return home + path.dropFirst()
     }

@@ -42,7 +42,7 @@ struct FormRequestView: View {
                     if let url { openURL(url) }
                     answer("accept", nil)
                 }
-                .keyboardShortcut(.defaultAction)
+                .defaultAction()
                 .disabled(url == nil)
             }
         }

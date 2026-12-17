@@ -33,28 +33,32 @@ struct TabMenus: Commands {
 
 #if os(iOS)
 import SwiftUI
+import UIKit
 
-/// The Window menu's commands for an iPad window's tabs, with Safari's shortcuts, for a hardware
-/// keyboard.
+/// The commands for an iPad window's tabs, with Safari's shortcuts, for a hardware keyboard.
+/// ⌃Tab isn't one of them, since iPadOS takes it to move the focus first.
 struct TabMenus: Commands {
     @FocusedValue(\.windowTabs) private var tabs
 
     var body: some Commands {
-        CommandGroup(after: .newItem) {
+        // In place of the system's Close, which takes ⌘W for the whole window.
+        CommandGroup(replacing: .saveItem) {
             Button("Close Tab") {
                 guard let tabs else { return }
                 tabs.window.close(tabs.window.front)
             }
             .keyboardShortcut("w")
             .disabled(tabs == nil || tabs?.window.front == .dashboard)
+            Button("Close Window", action: closeWindow)
+                .keyboardShortcut("w", modifiers: [.command, .shift])
         }
         CommandGroup(before: .windowArrangement) {
             Button("Show Dashboard") { tabs?.window.front = .dashboard }
                 .keyboardShortcut("0")
             Button("Show Next Tab") { tabs?.window.selectNeighbor(1) }
-                .keyboardShortcut(.tab, modifiers: .control)
+                .keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Show Previous Tab") { tabs?.window.selectNeighbor(-1) }
-                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                .keyboardShortcut("[", modifiers: [.command, .shift])
             Divider()
             ForEach(1 ..< 9) { number in
                 Button("Select Tab \(number)") { tabs?.window.select(at: number - 1) }
@@ -67,6 +71,15 @@ struct TabMenus: Commands {
             .keyboardShortcut("9")
             Divider()
         }
+    }
+
+    /// The window in front, which iPadOS keeps from its own Close once it's replaced.
+    private func closeWindow() {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }
+        guard let scene else { return }
+        UIApplication.shared.requestSceneSessionDestruction(scene.session, options: nil)
     }
 }
 #endif

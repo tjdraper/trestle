@@ -11,6 +11,8 @@ import TrestleKit
 final class RunnersStore {
     private(set) var links: [RunnerLink] = []
     private(set) var loadFailure: String?
+    /// The runner the settings show next, such as one whose Runner Settings a person chose.
+    var settingsRunnerID: String?
     private let keychain = DeviceKeychain()
     private static let logger = Logger(subsystem: AppLog.subsystem, category: "Runners")
 

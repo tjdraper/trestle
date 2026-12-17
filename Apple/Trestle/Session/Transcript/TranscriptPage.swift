@@ -99,6 +99,8 @@ final class PreloadedTranscriptPage {
         webView.unregisterDraggedTypes()
         #else
         webView.isOpaque = false
+        // A swipe down the transcript puts the keyboard away, as in Messages.
+        webView.scrollView.keyboardDismissMode = .interactive
         #endif
         configuration.userContentController.add(messages, name: "trestle")
         Task { [webView] in

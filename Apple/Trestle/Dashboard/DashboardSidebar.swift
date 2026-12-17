@@ -67,6 +67,7 @@ struct DashboardSidebar: View {
 
 /// A runner, its connection's state, and its projects, most recently used first.
 private struct RunnerSidebarItem: View {
+    @Environment(RunnersStore.self) private var runners
     let model: DashboardModel
     let link: RunnerLink
     @State private var isExpanded = true
@@ -94,9 +95,15 @@ private struct RunnerSidebarItem: View {
             .tag(SidebarPlace.runner(link.id))
             .contextMenu {
                 #if os(macOS)
-                Button("Runner Settings…") { openWindow(id: RunnersWindow.id) }
+                Button("Runner Settings…") {
+                    runners.settingsRunnerID = link.id
+                    openWindow(id: RunnersWindow.id)
+                }
                 #else
-                Button("Runner Settings", systemImage: "gearshape") { tabs.isShowingSettings = true }
+                Button("Runner Settings", systemImage: "gearshape") {
+                    runners.settingsRunnerID = link.id
+                    tabs.isShowingSettings = true
+                }
                 #endif
             }
         }

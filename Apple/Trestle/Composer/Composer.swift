@@ -39,9 +39,15 @@ struct Composer: View {
                 controls
             }
             .padding(.leading, 16)
-            .padding(.trailing, 8)
             .padding(.top, 14)
+            #if os(macOS)
+            .padding(.trailing, 8)
             .padding(.bottom, 8)
+            #else
+            // Room for a finger around the controls along the bottom.
+            .padding(.trailing, 10)
+            .padding(.bottom, 10)
+            #endif
             .background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
             .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
@@ -80,7 +86,8 @@ struct Composer: View {
         )
         .overlay(alignment: .topLeading) {
             PromptPlaceholder(
-                text: text, placeholder: placeholder, suggestion: suggestion, commandHint: commandHint, textSize: textSize
+                text: text, placeholder: placeholder, suggestion: suggestion, commandHint: commandHint, textSize: textSize,
+                takeSuggestion: takeSuggestion
             )
         }
         .padding(.trailing, 6)
@@ -88,7 +95,7 @@ struct Composer: View {
 
     private func handle(_ key: MarkdownEditor.Key) -> Bool {
         if let completions { return completer.handle(key, in: completions, text: text) }
-        if let suggestion, handle(key, suggestion: suggestion) { return true }
+        if suggestion != nil, takesSuggestion(key) { return true }
         switch key {
         case .send:
             send()
@@ -107,14 +114,27 @@ struct Composer: View {
     }
 
     /// Tab or → fills in the suggestion without sending it.
-    private func handle(_ key: MarkdownEditor.Key, suggestion: String) -> Bool {
+    private func takesSuggestion(_ key: MarkdownEditor.Key) -> Bool {
         guard key == .tab || key == .rightArrow else { return false }
-        completer.proxy.replace(NSRange(location: 0, length: 0), with: suggestion)
+        takeSuggestion()
         return true
     }
 
+    private func takeSuggestion() {
+        guard let suggestion else { return }
+        completer.proxy.replace(NSRange(location: 0, length: 0), with: suggestion)
+    }
+
     private var controls: some View {
-        HStack(spacing: 2) {
+        #if os(macOS)
+        controlRow.font(.callout).controlSize(.small)
+        #else
+        controlRow
+        #endif
+    }
+
+    private var controlRow: some View {
+        HStack(spacing: Self.controlSpacing) {
             AttachButton { attachments += $0 }.disabled(isHeld)
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
             if let usage = info.usage {
@@ -135,28 +155,24 @@ struct Composer: View {
             #endif
             sendButton
         }
-        .font(.callout)
-        .controlSize(.small)
     }
+
+    #if os(macOS)
+    private static let controlSpacing: CGFloat = 2
+    #else
+    private static let controlSpacing: CGFloat = 8
+    #endif
 
     private var sendButton: some View {
         SendButton(
             stops: isTurnRunning && text.isEmpty && attachments.isEmpty, canSend: canSend,
-            setsAside: setAsideNote != nil, help: setAsideNote ?? sendHelp, send: { send() }, stop: stopTurn
+            setsAside: setAsideNote != nil, help: setAsideNote ?? SendButton.help(isTurnRunning: isTurnRunning, line: line),
+            send: { send() }, stop: stopTurn
         )
     }
 
     private var setAsideNote: String? {
         SendingInsteadNote.text(for: follower?.waiting ?? [], canSteer: line?.canSteer == true)
-    }
-
-    private var sendHelp: String {
-        switch (isTurnRunning, line) {
-        case (false, _): "Send the prompt (Return)"
-        case (true, let line?) where line.canSteer:
-            "Send it now, and \(line.name) reads it at its next step (Return), or stop the turn and send (⌥Return)"
-        case (true, _): "Send after the turn ends (Return), or stop it and send (⌥Return)"
-        }
     }
 
     /// The prompt the harness predicts next, shown in the empty box until it's dismissed.

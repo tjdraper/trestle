@@ -20,7 +20,7 @@ Read how Locus Git Gui's iOS version does tabs on iPad first (`LocusGitGuiIOS/`)
 
 Session 1 built the window and the connection:
 
-- **Tabs.** Each iPad window holds its tabs as its scene value (`Tabs/WindowTabs.swift`), so iPadOS restores them: the dashboard first, as on the Mac, then sessions and drafts. `Tabs/TabbedWindow.swift` keeps a tab's screen alive behind the others and disables it, so the buttons in a hidden session's bar don't take Return. Values for the menu bar come only from the tab in front (`focusedSceneValueInFront`). The menu bar has Close Tab (⌘W), Show Dashboard (⌘0), ⌃Tab and ⌃⇧Tab, ⌘1 to ⌘9, and Bigger and Smaller text.
+- **Tabs.** Each iPad window holds its tabs as its scene value (`Tabs/WindowTabs.swift`), so iPadOS restores them: the dashboard first, as on the Mac, then sessions and drafts. `Tabs/TabbedWindow.swift` keeps a tab's screen alive behind the others and disables it, so the buttons in a hidden session's bar don't take Return. Values for the menu bar come only from the tab in front (`focusedSceneValueInFront`). The menu bar has Close Tab (⌘W), Close Window (⌘⇧W), Show Dashboard (⌘0), ⌘⇧] and ⌘⇧[, ⌘1 to ⌘9, and Bigger and Smaller text. ⌃Tab isn't used, since iPadOS takes it to move the focus, and the system's Close is replaced, since it took ⌘W for the window.
 - **Reading** follows the Mac's rule: the tab in front, in an active scene. One session open in two iPad windows is followed once, and read while either window reads it (`Runners/SessionViewers.swift`).
 - **Reconnecting.** Back from the background, each runner's connection is checked at once, and replaced when it doesn't answer within 5 seconds. Followed sessions pick up from their last position.
 - **Settings and pairing.** The runners and their settings open as a sheet from the sidebar's gear, a runner's context menu, or a notice. Add a Runner and Pair a Device put their buttons in a navigation bar on iPad.
@@ -33,3 +33,15 @@ Session 2 built the composer and files:
 - **Text size** starts at 17 points on iPad and iPhone, the system's body size there, rather than the Mac's 13.
 
 The simulator can't pair, and the composer shows only with a connected runner, so none of session 2 was seen running before TestFlight.
+
+Session 3 followed the first TestFlight run:
+
+- **Each tab's toolbar sits above the tab bar,** as the Mac's does, on a solid bar, since the transcript is a web page whose scrolling draws no edge under glass. The tab bar is a top inset under each screen's toolbar (`showsTabBar()`), in the dashboard's list column. Session tabs have the conversation width and text size controls there.
+- **The transcript takes the iPad's colors,** so the composer's background matches it in dark mode.
+- **Only a docked keyboard moves the composer** (`Composer/DockedKeyboardAvoidance.swift`, from Locus Git Gui). The keyboard's shortcut bar has a button to hide it, and swiping down the transcript hides it.
+- **Touch-sized controls:** bordered menus for mode, model, and effort, a bordered +, a larger send, bordered buttons in the permission bar with the default one prominent, and bordered runner and folder buttons on a new session.
+- **The context popover** sizes to its content and opens above the ring.
+- **A suggestion's key is a button** on iPad, reading "Use" without a hardware keyboard.
+- **The folder chooser** is a sheet on iPad (`NewSession/FolderPickerSheet.swift`): a path field, the runner's projects, and browsing folder by folder.
+- **Tab shortcuts:** ⌘W closes a tab in place of the system's Close, ⌘⇧W closes the window, and ⌘⇧] and ⌘⇧[ move between tabs, since iPadOS takes ⌃Tab for focus.
+- **Runner Settings** from a runner's context menu opens Settings at that runner, on the Mac too.

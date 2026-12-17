@@ -76,6 +76,9 @@ struct SessionWindow: View {
         }
         #else
         .navigationBarTitleDisplayMode(.inline)
+        // The transcript is a web page, whose scrolling draws no edge under a bar of glass alone.
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .avoidsOnlyDockedKeyboard()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 WindowStatus(status: status)
@@ -83,6 +86,13 @@ struct SessionWindow: View {
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 NoticesButton()
+            }
+            ToolbarItem(placement: .primaryAction) {
+                TranscriptWidthPills(width: Binding(get: { width }, set: { widthChoice = $0.rawValue }))
+                    .labelsHidden()
+            }
+            ToolbarItem(placement: .primaryAction) {
+                TranscriptTextSizeControl()
             }
         }
         // A person reads the tab in front of a window in the foreground. Locking the iPad or

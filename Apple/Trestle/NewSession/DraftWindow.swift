@@ -27,8 +27,9 @@ struct DraftWindow: View {
         .attachesDroppedFiles(to: $attachments)
         .navigationTitle("New Session")
         #if os(iOS)
-        // Its tab names it, and the pickers below say "New Session" too.
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .avoidsOnlyDockedKeyboard()
         #endif
         .focusedSceneValueInFront(\.newSessionPlace, draft.map { DraftPlace(runnerID: $0.runnerID, path: $0.cwd) })
         #if os(macOS)
@@ -58,18 +59,14 @@ private struct DraftPlacePickers: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            #if os(macOS)
+            // An iPad's toolbar says so already.
             Text("New Session").font(.title2.weight(.semibold))
+            #endif
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
                 GridRow {
                     Text("Runner").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                    Picker("Runner", selection: $draft.runnerID) {
-                        ForEach(runners.links) { link in
-                            Text(link.status == .connected ? link.name : "\(link.name) (\(link.statusSummary))")
-                                .tag(link.id)
-                                .disabled(link.status != .connected)
-                        }
-                    }
-                    .labelsHidden()
+                    runnerPicker
                 }
                 if let lines = link?.lines, lines.count > 1 {
                     GridRow {
@@ -86,7 +83,11 @@ private struct DraftPlacePickers: View {
                 }
                 GridRow {
                     Text("Folder").foregroundStyle(.secondary)
+                    #if os(macOS)
                     folderMenu
+                    #else
+                    folderButton
+                    #endif
                 }
             }
             .frame(width: 380)
@@ -94,6 +95,7 @@ private struct DraftPlacePickers: View {
             if let line = link?.lines.first, link?.lines.count == 1, line.status != .running || line.needsLogin {
                 Text("\(line.name): \(line.summary)").font(.callout).foregroundStyle(.secondary)
             }
+            #if os(macOS)
             if isBrowsing, let link {
                 FolderBrowser(link: link, startingAt: draft.cwd) { chosen in
                     draft.cwd = chosen
@@ -103,8 +105,16 @@ private struct DraftPlacePickers: View {
                 }
                 .frame(width: 460, height: 300)
             }
+            #endif
         }
         .padding()
+        #if os(iOS)
+        .sheet(isPresented: $isBrowsing) {
+            if let link {
+                FolderPickerSheet(link: link) { draft.cwd = $0 }
+            }
+        }
+        #endif
         .onChange(of: draft.runnerID) {
             isBrowsing = false
             draft.runnerChanged(in: runners.links)
@@ -116,6 +126,37 @@ private struct DraftPlacePickers: View {
     private var projects: [Project] {
         (link?.sessions.projects ?? []).sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
     }
+
+    private var runnerPicker: some View {
+        let picker = Picker("Runner", selection: $draft.runnerID) {
+            ForEach(runners.links) { link in
+                Text(link.status == .connected ? link.name : "\(link.name) (\(link.statusSummary))")
+                    .tag(link.id)
+                    .disabled(link.status != .connected)
+            }
+        }
+        .labelsHidden()
+        #if os(macOS)
+        return picker
+        #else
+        return Menu {
+            picker.pickerStyle(.inline)
+        } label: {
+            MenuLabel(text: link?.name ?? "Choose a Runner")
+        }
+        .buttonStyle(.bordered)
+        #endif
+    }
+
+    #if os(iOS)
+    private var folderButton: some View {
+        Button { isBrowsing = true } label: {
+            MenuLabel(text: draft.cwd.map { ($0 as NSString).lastPathComponent } ?? "Choose a Folder")
+        }
+        .buttonStyle(.bordered)
+        .disabled(link?.connection == nil)
+    }
+    #endif
 
     private var folderMenu: some View {
         Menu {
@@ -135,6 +176,20 @@ private struct DraftPlacePickers: View {
         .help(draft.cwd ?? "Choose the folder the session runs in")
     }
 }
+
+#if os(iOS)
+/// A choice's current value, with the arrows that say a tap changes it.
+private struct MenuLabel: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text)
+            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+        }
+    }
+}
+#endif
 
 #if os(macOS)
 /// Makes a draft's window one of the session tabs, and puts one opened from the app beside the

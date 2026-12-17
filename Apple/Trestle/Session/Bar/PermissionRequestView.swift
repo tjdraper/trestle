@@ -49,7 +49,7 @@ struct PermissionRequestView: View {
     private func button(for option: Option) -> some View {
         let button = Button(option.name) { answer(option.id) }
         if option.id == options.first(where: { $0.kind.hasPrefix("allow") })?.id {
-            button.keyboardShortcut(.defaultAction)
+            button.defaultAction()
         } else if option.id == options.first(where: { $0.kind.hasPrefix("reject") })?.id {
             button.keyboardShortcut(.cancelAction)
         } else {

@@ -37,6 +37,21 @@ struct TranscriptAppearance: Equatable {
                 if let css = Self.css(color) { properties[name] = .string(css) }
             }
         }
+        #else
+        let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+        let colors: [String: UIColor] = [
+            "--text": .label,
+            "--text-secondary": .secondaryLabel,
+            "--background": .systemBackground,
+            "--surface": .secondarySystemBackground,
+            "--separator": .separator,
+            "--accent": .tintColor,
+            "--selection": .tintColor.withAlphaComponent(0.3),
+            "--error": .systemRed,
+        ]
+        for (name, color) in colors {
+            if let css = Self.css(color.resolvedColor(with: traits)) { properties[name] = .string(css) }
+        }
         #endif
         return .object([
             "type": .string("appearance"),
@@ -50,6 +65,13 @@ struct TranscriptAppearance: Equatable {
         guard let rgb = color.usingColorSpace(.sRGB) else { return nil }
         let channels = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { Int(($0 * 255).rounded()) }
         return "rgba(\(channels[0]), \(channels[1]), \(channels[2]), \(String(format: "%.3f", rgb.alphaComponent)))"
+    }
+    #else
+    private static func css(_ color: UIColor) -> String? {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+        let channels = [red, green, blue].map { Int((min(max($0, 0), 1) * 255).rounded()) }
+        return "rgba(\(channels[0]), \(channels[1]), \(channels[2]), \(String(format: "%.3f", alpha)))"
     }
     #endif
 }

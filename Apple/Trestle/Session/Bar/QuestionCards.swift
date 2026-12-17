@@ -127,7 +127,7 @@ struct QuestionCards: View {
             }
             if isSingle || current == nil {
                 Button("Submit") { submit(answers.content(for: questions)) }
-                    .keyboardShortcut(.defaultAction)
+                    .defaultAction()
                     .disabled(!unanswered.isEmpty)
             }
         }

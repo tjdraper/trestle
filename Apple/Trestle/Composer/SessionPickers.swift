@@ -115,6 +115,8 @@ private struct OptionMenu: View {
     let current: String
     let choose: @MainActor (String) -> Void
 
+    private var currentName: String { choices.first { $0.value == current }?.name ?? current }
+
     var body: some View {
         Menu {
             Picker(title, selection: Binding(get: { current }, set: choose)) {
@@ -129,12 +131,26 @@ private struct OptionMenu: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Text(choices.first { $0.value == current }?.name ?? current)
+            #if os(macOS)
+            Text(currentName)
+            #else
+            // A touch screen gives no hover to say it's a menu, so it says so itself.
+            HStack(spacing: 4) {
+                Text(currentName)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+            }
+            #endif
         }
         .menuStyle(.button)
+        #if os(macOS)
         .buttonStyle(.borderless)
-        .fixedSize()
         .foregroundStyle(.secondary)
+        #else
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(.secondary)
+        #endif
+        .fixedSize()
         .help(title)
     }
 }

@@ -55,6 +55,7 @@ struct MarkdownEditor: UIViewRepresentable {
         textView.alwaysBounceVertical = false
         textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textView.text = text
+        textView.addKeyboardDismissButton()
         context.coordinator.attach(textView)
         proxy?.textView = textView
         context.coordinator.apply(fontSize: fontSize)
@@ -201,6 +202,16 @@ final class ComposerTextView: UITextView {
     private var hasFocused = false
     /// Presses the composer handled, whose ends the text mustn't see either.
     private var handled: Set<UIPress> = []
+
+    /// A floating keyboard, and one with a hardware keyboard attached, has no key to put it away,
+    /// so the bar above the keys gets one.
+    func addKeyboardDismissButton() {
+        let dismiss = UIBarButtonItem(
+            title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down"),
+            primaryAction: UIAction { [weak self] _ in self?.resignFirstResponder() }
+        )
+        inputAssistantItem.trailingBarButtonGroups += [UIBarButtonItemGroup(barButtonItems: [dismiss], representativeItem: nil)]
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()

@@ -65,6 +65,9 @@ struct DashboardView: View {
         } detail: {
             SessionListView(model: model)
                 .toolbar { toolbar }
+                // A large title would sit under the tab bar.
+                .navigationBarTitleDisplayMode(.inline)
+                .showsTabBar()
         }
         #endif
     }

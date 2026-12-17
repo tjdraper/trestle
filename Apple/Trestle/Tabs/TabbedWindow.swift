@@ -2,7 +2,8 @@
 import SwiftUI
 
 /// An iPad window: the dashboard and the sessions opened from it as tabs, as the Mac's window tabs
-/// are, under a bar the app draws, since iPadOS has no window tabs.
+/// are, in a bar the app draws, since iPadOS has no window tabs. Each screen puts the bar under its
+/// own toolbar, as the Mac's tab bar sits under the window's toolbar.
 ///
 /// A tab's screen is made the first time it comes forward and kept while another is in front, so a
 /// session keeps its transcript and where it was scrolled to. A tab behind another is disabled,
@@ -22,14 +23,7 @@ struct TabbedWindow: View {
     }
 
     var body: some View {
-        // Above the screens rather than in their safe area, which their navigation bars ignore.
-        VStack(spacing: 0) {
-            // A window holding only the dashboard needs no bar, as Safari shows none for one tab.
-            if tabs.window.tabs.count > 1 {
-                TabBar(tabs: tabs)
-            }
-            screens
-        }
+        screens
         .environment(tabs)
         .focusedSceneValue(\.windowTabs, tabs)
         .sheet(isPresented: $tabs.isShowingSettings) {
@@ -61,13 +55,14 @@ struct TabbedWindow: View {
             DashboardView()
         case .session(let reference):
             NavigationStack {
-                SessionWindow(reference: reference)
+                SessionWindow(reference: reference).showsTabBar()
             }
         case .draft(let id):
             NavigationStack {
                 DraftWindow(reference: Binding(get: { nil }, set: { started in
                     if let started { tabs.window.started(id, as: started) }
                 }))
+                .showsTabBar()
             }
         }
     }

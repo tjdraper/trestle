@@ -156,6 +156,27 @@ struct TabBar: View {
     }
 }
 
+extension View {
+    /// Puts the window's tab bar under the screen's toolbar, as Safari's sits under its own, with
+    /// the screen below both.
+    func showsTabBar() -> some View {
+        modifier(TabBarBelowToolbar())
+    }
+}
+
+private struct TabBarBelowToolbar: ViewModifier {
+    @Environment(SessionTabs.self) private var tabs
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            // A window holding only the dashboard needs no bar, as Safari shows none for one tab.
+            if tabs.window.tabs.count > 1 {
+                TabBar(tabs: tabs)
+            }
+        }
+    }
+}
+
 /// Moves the dragged tab along as it passes over the others, as Safari's do.
 private struct TabDrop: DropDelegate {
     let over: WindowTabs.Tab
