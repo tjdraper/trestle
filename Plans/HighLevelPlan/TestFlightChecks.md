@@ -11,9 +11,9 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F1:** After the app is closed and opened again, Ivy's runner is still there and connects, since its keys are in the Secure Enclave and the Keychain.
 - [ ] **F1:** The first time Trestle reaches a runner by a LAN address, iOS asks for local network access with Trestle's explanation. Allowing it lets the connection through, and turning it off in Settings › Privacy & Security › Local Network stops it. A Tailscale address never asks.
 - [x] **F2:** On the iPad, opening a session from the dashboard opens it in a tab, with the dashboard as the first tab. Opening it again brings its tab forward. Tabs reorder by dragging, close with their button, ⌘W, or their menu, and come back after the app is quit and opened again.
-- [ ] **F2:** With a hardware keyboard, ⌘N starts a session in a new tab, ⌘0 shows the dashboard, ⌘1 to ⌘9 and ⌘⇧] and ⌘⇧[ move between tabs, ⌘W closes a tab and ⌘⇧W the window, and Return in a permission request answers only the tab in front. The menu bar lists the tab commands.
+- [x] **F2:** With a hardware keyboard, ⌘N starts a session in a new tab, ⌘0 shows the dashboard, ⌘1 to ⌘9 and ⌘⇧] and ⌘⇧[ move between tabs, ⌘W closes a tab and ⌘⇧W the window, and Return in a permission request answers only the tab in front. The menu bar lists the tab commands.
 - [x] **F2:** A session read in the iPad's front tab clears its unread mark on the Mac. One left in a tab behind another, or open while the iPad is locked or in another app, stays unread.
-- [ ] **F2:** After a few minutes in the background, the app reconnects to Ivy and Clu within a few seconds of coming back, and an open session shows what happened meanwhile without starting over.
+- [x] **F2:** After a few minutes in the background, the app reconnects to Ivy and Clu within a few seconds of coming back, and an open session shows what happened meanwhile without starting over.
 - [x] **F2:** Settings, from the gear in the sidebar, lists the runners with their lines, devices, and settings. Pair a Device and Add a Runner have their buttons at the top, and pairing works from them.
 - [x] **F2:** On the iPad, the composer highlights Markdown as it's typed, code blocks included, and the software keyboard's Return adds a line. With a hardware keyboard, Return sends, Shift-Return adds a line, and Return inside a code block adds a line. A smart quote typed inside backticks stays straight.
 - [x] **F2:** The composer’s + attaches a photo from the Photo Library and a file from Files. Each shows a chip with a thumbnail or icon, and the prompt sends with them. A photo arrives as a JPEG Claude can see. Pasting a copied image attaches it.
@@ -22,13 +22,13 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F2:** A permission request in a session shows in the bar above the composer, and answering it there works.
 - [x] **F2:** Tapping a file path in the transcript shows Quick Look, Save to Files, Share, and Copy Path. Quick Look shows the file, Save to Files saves a copy, and Share shows the share sheet beside the path.
 - [x] **F2:** The transcript and composer text start at the iPad's body size, 17 points.
-- [ ] **F2:** Runner Settings, from a runner's context menu in the sidebar, opens Settings with that runner selected, on the iPad and on the Mac.
-- [ ] **F2:** Each tab's toolbar, with its title, status, notices, conversation width, and text size, sits above the tab bar on a solid bar, and the transcript doesn't run under it. On the dashboard the title is inline.
-- [ ] **F2:** In dark mode, the composer's surroundings match the transcript, with no band of another color across the window.
-- [ ] **F2:** With the floating keyboard, the composer stays at the bottom and doesn't follow the keyboard. With the docked keyboard, it moves up above it.
-- [ ] **F2:** The keyboard's shortcut bar has a button that hides the keyboard, and swiping down the transcript hides it too.
-- [ ] **F2:** The composer's mode, model, and effort are bordered buttons with arrows, + is a bordered circle, and send is big enough for a finger, with room around it. The permission bar's options are bordered buttons, with Allow in the accent color.
-- [ ] **F2:** The context ring's popover opens above it, sized to its numbers, with how full the context is shown first.
-- [ ] **F2:** A suggested next prompt shows "Use" at its end without a hardware keyboard, and "Tab" with one. Tapping it fills in the suggestion. Tapping elsewhere in the box puts the cursor there.
-- [ ] **F2:** On a new session, Runner and Folder are bordered buttons. Folder opens a sheet with a path field, the runner's projects, and Browse, which moves into a folder on each tap, with Choose at the top.
-- [ ] **F2:** The width pills keep their own size whatever the window's width, and in a window narrower than about 760 points they become one menu showing the current width.
+- [x] **F2:** Runner Settings, from a runner's context menu in the sidebar, opens Settings with that runner selected, on the iPad and on the Mac.
+- [x] **F2:** Each tab's toolbar, with its title, status, notices, conversation width, and text size, sits above the tab bar on a solid bar, and the transcript doesn't run under it. On the dashboard the title is inline.
+- [x] **F2:** In dark mode, the composer's surroundings match the transcript, with no band of another color across the window.
+- [x] **F2:** With the floating keyboard, the composer stays at the bottom and doesn't follow the keyboard. With the docked keyboard, it moves up above it.
+- [x] **F2:** The keyboard's shortcut bar has a button that hides the keyboard, and swiping down the transcript hides it too.
+- [x] **F2:** The composer's mode, model, and effort are bordered buttons with arrows, + is a bordered circle, and send is big enough for a finger, with room around it. The permission bar's options are bordered buttons, with Allow in the accent color.
+- [x] **F2:** The context ring's popover opens above it, sized to its numbers, with how full the context is shown first.
+- [x] **F2:** A suggested next prompt shows "Use" at its end without a hardware keyboard, and "Tab" with one. Tapping it fills in the suggestion. Tapping elsewhere in the box puts the cursor there.
+- [x] **F2:** On a new session, Runner and Folder are bordered buttons. Folder opens a sheet with a path field, the runner's projects, and Browse, which moves into a folder on each tap, with Choose at the top.
+- [x] **F2:** The width pills keep their own size whatever the window's width, and in a window narrower than about 760 points they become one menu showing the current width.

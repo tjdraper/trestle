@@ -50,7 +50,7 @@ Check off a slice here when its "done when" is true.
 ### Phase F: iPad and iPhone
 
 - [x] [F1. iOS release script and first TestFlight build](25-F1-IOSReleaseScriptAndFirstTestFlightBuild.md): Engine, 1 session, needs you
-- [ ] [F2. Trestle on iPad](26-F2-TrestleOnIPad.md): UI, 1–2 sessions, TestFlight
+- [x] [F2. Trestle on iPad](26-F2-TrestleOnIPad.md): UI, 1–2 sessions, TestFlight
 - [ ] [F3. Trestle on iPhone](27-F3-TrestleOnIPhone.md): UI, 1–2 sessions, TestFlight
 - [ ] [F4. Push notifications](28-F4-PushNotifications.md): Mixed, 1–2 sessions, TestFlight, needs you
 - [ ] [F5. Build expiry warnings](29-F5-BuildExpiryWarnings.md): Engine, 1 session, TestFlight
@@ -277,6 +277,9 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - **Links between commits and sessions,** as Amp's thread ID in a commit message: a session link, and a trailer naming the session that made a commit, so a session reading `git log` can open the session behind a change.
 - **Folders for grouping sessions in the apps.** The runner keeps them (`sessionFolders/*` in the spec) and TrestleKit calls them, but E2 dropped them from the app: the word collided with a project's folder, and projects, pins, and search may cover how sessions are found. Bring them back under another name if they turn out to be missed.
 - **A skill that tells agents about Trestle,** which you install in Claude yourself, saying how to search and read past sessions with `trestle search` and `trestle show`, and how to start a session on another runner and have it report back (C2).
+- **Scanning a pairing code with the camera** on iPad and iPhone, and reading one from a picture in Photos. Add a Runner reads a QR code only from a picture in Files today (F2).
+- **Moving an iPad tab into a window of its own,** as Locus Git Gui's tab menu does (F2).
+- **Dropping files from Files onto an iPad session** to attach them. The tab takes dropped file URLs, as on the Mac, but a drop from Files on iPad was never tried (F2).
 
 ## §17. Open questions
 
