@@ -12,6 +12,9 @@ struct TranscriptAppearance: Equatable {
     let colorScheme: ColorScheme
     let width: TranscriptWidth
     let textSize: Int
+    /// How much of the transcript's foot something floats over, such as the iPhone's composer, so
+    /// its end can scroll up clear of it.
+    var bottomInset: CGFloat = 0
 
     var message: JSONValue {
         var properties: [String: JSONValue] = [
@@ -19,6 +22,7 @@ struct TranscriptAppearance: Equatable {
             "--font-mono": .string("ui-monospace, \"SF Mono\", Menlo, monospace"),
             "--content-width": .string(width.css),
             "--font-size": .string("\(textSize)px"),
+            "--bottom-inset": .string("\(Int(bottomInset.rounded(.up)))px"),
         ]
         #if os(macOS)
         let appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)

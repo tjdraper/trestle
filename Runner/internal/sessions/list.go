@@ -108,7 +108,9 @@ func (m *Coordinator) indexRow(ctx context.Context, l *lines.Line, harnessID str
 // entry is what a summary is made from.
 type entry struct {
 	harnessID, cwd, title, updatedAt, state, stopReason string
-	turnEndedAt                                         time.Time
+	// turnStartedAt is when the turn under way started, or empty between turns.
+	turnStartedAt string
+	turnEndedAt   time.Time
 	// failure is how the last turn failed, as session/state carries it.
 	failure map[string]any
 	// watched is whether a person follows the session, which keeps it read.
@@ -121,8 +123,13 @@ func (s *Session) entryLocked() entry {
 	for f, reads := range s.followers {
 		watched = watched || reads && f.Interactive()
 	}
+	turnStartedAt := ""
+	if s.inTurnLocked() {
+		turnStartedAt = s.turnStartedAt
+	}
 	return entry{
-		harnessID: s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt, turnEndedAt: s.turnEndedAt,
+		turnStartedAt: turnStartedAt,
+		harnessID:     s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt, turnEndedAt: s.turnEndedAt,
 		state: s.state, stopReason: s.stopReason, failure: s.failure, watched: watched,
 	}
 }
@@ -142,7 +149,7 @@ func (m *Coordinator) entryOf(l *lines.Line, r row) entry {
 		if s.inLine || len(s.followers) > 0 {
 			held := s.entryLocked()
 			e.state, e.stopReason, e.failure, e.watched = held.state, held.stopReason, held.failure, held.watched
-			e.turnEndedAt = held.turnEndedAt
+			e.turnStartedAt, e.turnEndedAt = held.turnStartedAt, held.turnEndedAt
 		}
 		s.mu.Unlock()
 	}
@@ -176,9 +183,12 @@ func (m *Coordinator) summaries(ctx context.Context, l *lines.Line, entries []en
 		if !caps.SetTitle && meta.Title != "" {
 			title = meta.Title
 		}
-		var folder, project, stopReason, failure any
+		var folder, project, turnStartedAt, stopReason, failure any
 		if meta.FolderID != nil {
 			folder = "f_" + strconv.FormatInt(*meta.FolderID, 10)
+		}
+		if e.turnStartedAt != "" {
+			turnStartedAt = e.turnStartedAt
 		}
 		if e.stopReason != "" {
 			stopReason = e.stopReason
@@ -196,7 +206,7 @@ func (m *Coordinator) summaries(ctx context.Context, l *lines.Line, entries []en
 		}
 		out[i] = map[string]any{
 			"sessionId": ids[i], "lineId": l.ID(), "projectId": project, "cwd": e.cwd, "title": title,
-			"updatedAt": e.updatedAt, "state": e.state, "stopReason": stopReason, "error": failure,
+			"updatedAt": e.updatedAt, "state": e.state, "turnStartedAt": turnStartedAt, "stopReason": stopReason, "error": failure,
 			"folderId": folder, "pinned": meta.Pinned, "unread": unread(e, meta, readSince),
 			"archived": archived(e, meta), "imported": false,
 		}

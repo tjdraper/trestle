@@ -1,7 +1,7 @@
 import { post } from "./bridge.ts";
 import { compileGrammars } from "./highlight.ts";
 import { imageFailed, imageLoaded, releaseImages, setRunner, setTrustedImageHosts } from "./images.ts";
-import { asArray, asRecord, asString } from "./json.ts";
+import { asArray, asNumber, asRecord, asString } from "./json.ts";
 import { VirtualList } from "./list.ts";
 import { Session } from "./session.ts";
 
@@ -9,9 +9,10 @@ import { Session } from "./session.ts";
 //
 // - `{type: "events", messages: [{method, params}]}`: the protocol's session notifications, as the
 //   runner sent them (`session/event`, `session/reset`, `permission/requested`, and so on).
-// - `{type: "clear"}`: a new session, or a full replay after reconnecting. With `deferred: true`,
-//   the list keeps showing what it had until the next `events` without `hold: true`, which
-//   replaces it. `hold: true` applies events without drawing them yet.
+// - `{type: "clear", reserve?}`: a new session, or a full replay after reconnecting. `reserve` is
+//   how many events come before the ones that follow, drawn later, to keep room above them for.
+//   With `deferred: true`, the list keeps showing what it had until the next `events` without
+//   `hold: true`, which replaces it. `hold: true` applies events without drawing them yet.
 // - `{type: "appearance", colorScheme, properties}`: `light` or `dark`, and CSS custom properties
 //   for the platform's fonts and colors, such as `--text` or `--font-body`.
 // - `{type: "scrollTo", messageId}`, `{type: "scroll", to: "end" | "top" | "pageUp" | "pageDown"}`.
@@ -41,7 +42,7 @@ let clearListAtCommit = false;
 function commit(): void {
     if (clearListAtCommit) {
         clearListAtCommit = false;
-        list?.clear();
+        list?.replaceEnd();
     }
     list?.setItems(session.items, session.changed, session.added);
     session.changed.clear();
@@ -82,7 +83,7 @@ function receive(raw: unknown): void {
                 clearListAtCommit = true;
                 break;
             }
-            list?.clear();
+            list?.clear(asNumber(message?.reserve) ?? 0);
             commit();
             break;
         case "appearance":

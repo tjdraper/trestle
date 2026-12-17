@@ -78,25 +78,17 @@ struct MarkdownEditor: UIViewRepresentable {
     }
 
     /// As tall as the text, from `minLines` up to `maxLines` and the composer's height limit, or
-    /// all the height offered while the composer fills the screen. The text view scrolls the rest.
+    /// all the height it's offered while the iPhone's composer fills the screen. The text view
+    /// scrolls the rest.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerTextView, context: Context) -> CGSize? {
         let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
         let width = proposed ?? (uiView.bounds.width > 0 ? uiView.bounds.width : 400)
         let environment = context.environment
-        let natural = context.coordinator.measure(width: width, lines: minLines ... Int(Int16.max))
-        let lineLimit = context.coordinator.measure(width: width, lines: minLines ... maxLines)
-        let limit = min(lineLimit, environment.composerTextMaxHeight ?? .infinity)
-        reportOverflow(natural > limit + 1)
         if environment.composerFillsHeight, let offered = proposal.height, offered.isFinite {
-            return CGSize(width: width, height: max(offered, limit))
+            return CGSize(width: width, height: offered)
         }
-        return CGSize(width: width, height: min(natural, limit))
-    }
-
-    /// After the layout pass, which mustn't change what the composer shows.
-    private func reportOverflow(_ overflows: Bool) {
-        guard let proxy, proxy.overflows != overflows else { return }
-        Task { @MainActor in proxy.overflows = overflows }
+        let lines = context.coordinator.measure(width: width, lines: minLines ... maxLines)
+        return CGSize(width: width, height: min(lines, environment.composerTextMaxHeight ?? .infinity))
     }
 
     @MainActor
@@ -205,12 +197,8 @@ extension View {
 /// The composer's way into the editor, for edits that start outside the text, such as completing
 /// a command or a mention.
 @MainActor
-@Observable
 final class EditorProxy {
-    @ObservationIgnored weak var textView: UITextView?
-    /// Whether the text runs past the composer's height limit, so the composer offers to fill the
-    /// screen.
-    fileprivate(set) var overflows = false
+    weak var textView: UITextView?
 
     /// Replaces `range` as if typed, so Undo takes it back, and leaves the insertion point after it.
     func replace(_ range: NSRange, with replacement: String) {
@@ -221,6 +209,14 @@ final class EditorProxy {
         textView.becomeFirstResponder()
         textView.replace(textRange, withText: replacement)
         textView.delegate?.textViewDidChange?(textView)
+    }
+
+    /// A formatting button's edit, made as typing would be, so Undo takes it back.
+    func format(_ style: MarkdownStyle) {
+        guard let textView else { return }
+        let edit = MarkdownFormatting.edit(style, in: textView.text, selection: textView.selectedRange)
+        replace(edit.range, with: edit.replacement)
+        textView.selectedRange = edit.selection
     }
 }
 

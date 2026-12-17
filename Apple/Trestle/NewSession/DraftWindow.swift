@@ -36,7 +36,7 @@ struct DraftWindow: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackgroundVisibility(.visible, for: .navigationBar)
-        // Inside the room made for the keyboard, so the limit counts only what's above it.
+        // Inside the keyboard avoidance, which finds the room above the keyboard the limit comes from.
         .limitsComposerHeight()
         .avoidsOnlyDockedKeyboard()
         .quickSwitcher()

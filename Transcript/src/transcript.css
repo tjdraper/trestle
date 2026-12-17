@@ -60,6 +60,9 @@ body {
 
 #transcript {
     height: 100%;
+    box-sizing: border-box;
+    /* Room under the end for what floats over the transcript's foot, such as the iPhone's composer. */
+    padding-bottom: var(--bottom-inset, 0px);
     overflow-y: auto;
     overflow-anchor: none;
     /* Room for the scrollbar on both sides keeps the conversation centered on the window, in line

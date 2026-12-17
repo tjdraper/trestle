@@ -113,7 +113,8 @@ final class TranscriptBridge: NSObject {
         askedForPaint = true
         let transcript = follower.transcript
         let start = Self.lastTurnStart(in: transcript)
-        send(.object(["type": .string("clear")]))
+        // Room above for what comes before, so the end can scroll up before the rest arrives.
+        send(.object(["type": .string("clear"), "reserve": .number(Double(start))]))
         sendEvents(transcript[start...])
         sentGeneration = follower.transcriptGeneration
         sentCount = transcript.count

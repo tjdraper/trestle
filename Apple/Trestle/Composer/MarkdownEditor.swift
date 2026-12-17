@@ -210,6 +210,14 @@ final class EditorProxy {
         textView.window?.makeFirstResponder(textView)
         textView.insertText(replacement, replacementRange: range)
     }
+
+    /// A formatting button's edit, made as typing would be, so Undo takes it back.
+    func format(_ style: MarkdownStyle) {
+        guard let textView else { return }
+        let edit = MarkdownFormatting.edit(style, in: textView.string, selection: textView.selectedRange())
+        replace(edit.range, with: edit.replacement)
+        textView.setSelectedRange(edit.selection)
+    }
 }
 
 /// Takes the keyboard when its window first shows it, as the prompt field did.

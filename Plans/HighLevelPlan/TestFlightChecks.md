@@ -53,7 +53,16 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F3:** A prompt typed and an image attached in a session are still there after going to the dashboard and to another session and back.
 - [ ] **F3:** A long prompt stops growing at about a quarter of the room above the keyboard on the iPhone and scrolls, without covering the controls, and an empty composer is two lines tall. The corner button fills the screen with the prompt and back, and sending shrinks it.
 - [ ] **F3:** Tapping the bell in a session that's working opens Notices without the app closing.
-- [ ] **F3:** While a turn runs, "Working…" with a spinner and the time shows above the composer, on the iPhone, the iPad, and the Mac.
+- [ ] **F3:** While a turn runs, "Working…" with a spinner and the time shows above the composer, on the iPhone, the iPad, and the Mac. With the runner updated, all of them show the same time, also when a session is opened in the middle of a turn, and the time goes on counting after a permission request is answered.
 - [ ] **F3:** Jump to End is a round button that's easy to tap, and it reaches the end even while the transcript is still gliding.
 - [ ] **F3:** Pinching or double-tapping the transcript doesn't zoom it.
 - [ ] **F3:** Holding a finger on an image in the transcript shows Copy, Save to Photos, and Share. Share to Messages sends the picture.
+- [ ] **F3:** On the iPhone, the back button and a swipe from the left edge each go back one screen: from a session to its list, and from the list to the places.
+- [ ] **F3:** Switching sessions from the title's menu shows the new session's transcript, and a session opened again, or returned to, always shows its transcript.
+- [ ] **F3:** Swiping down a transcript just after opening it scrolls it, rather than bouncing as if at the top. While a reply streams, scrolling it is smooth and stays where the finger leaves it.
+- [ ] **F3:** Jump to End reaches the end on the first tap, even mid-glide.
+- [ ] **F3:** After the runner on Ivy is updated, a session switched to Haiku and low effort shows Haiku and low when opened again later, on the iPhone and the Mac.
+- [ ] **F3:** On the iPhone, the composer is a glass pill showing the context ring, +, and "Message the agent", or the start of an unsent prompt. Tapping it opens the composer on glass with the keyboard. A swipe down its grabber, the keyboard button, or sending puts it back to the pill, keeping what was typed.
+- [ ] **F3:** The panel's corner button grows it to all the room above the keyboard with the text at the top and the controls at the bottom, and the same button shrinks it.
+- [ ] **F3:** The transcript's last message scrolls clear of the pill, and Jump to End sits above it.
+- [ ] **F3:** The Aa button shows the formatting bar on iPhone, iPad, and Mac, and it stays on after the app is quit. Bold, italic, and code wrap a selection, and again take the markers off. The lists and quote prefix each selected line, code block fences them, and link leaves the cursor for the address. Undo takes each back. On the Mac and with an iPad's keyboard, ⌘B, ⌘I, and ⌘E work with the bar hidden.

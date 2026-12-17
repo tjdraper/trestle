@@ -16,7 +16,7 @@
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "idempotencyKey": "k_e601", "prompt": [{"type": "text", "text": "Wait for the slow tests with sleep 30, then commit the fix on a new branch."}]}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "turnStartedAt": "2026-12-15T09:00:00Z"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:1", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_1", "content": {"type": "text", "text": "Wait for the slow tests with sleep 30, then commit the fix on a new branch."}}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:2", "update": {"sessionUpdate": "tool_call", "toolCallId": "tc_1", "title": "sleep 30", "kind": "execute", "status": "in_progress"}}}},
 
@@ -26,30 +26,30 @@
 
     {"connection": "agent", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "session/prompt", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "idempotencyKey": "k_e603", "prompt": [{"type": "text", "text": "Report from Clu: the arm64 build passed."}]}}},
     {"connection": "agent", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"queued": true}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "queued": 1}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "turnStartedAt": "2026-12-15T09:00:00Z", "queued": 1}}},
 
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:4", "update": {"sessionUpdate": "tool_call_update", "toolCallId": "tc_1", "status": "completed"}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:5", "update": {"sessionUpdate": "tool_call", "toolCallId": "tc_2", "title": "git commit -m \"Fix the slow tests\"", "kind": "execute", "status": "completed"}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:6", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "m_3", "content": {"type": "text", "text": "Committed the fix on main, as you asked."}}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "idle", "stopReason": "end_turn", "queued": 1}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:7", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_4", "content": {"type": "text", "text": "Report from Clu: the arm64 build passed."}}}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "turnStartedAt": "2026-12-15T09:01:00Z"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:8", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "m_5", "content": {"type": "text", "text": "Noted: the arm64 build passed on Clu."}}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "idle", "stopReason": "end_turn"}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "idempotencyKey": "k_e604", "prompt": [{"type": "text", "text": "Write a changelog entry for the fix."}]}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "turnStartedAt": "2026-12-15T09:02:00Z"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:9", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_6", "content": {"type": "text", "text": "Write a changelog entry for the fix."}}}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "session/cancel", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "result": {}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "session/prompt", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "idempotencyKey": "k_e605", "prompt": [{"type": "text", "text": "Put it in the README instead."}]}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "result": {"queued": true}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "queued": 1}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "turnStartedAt": "2026-12-15T09:02:00Z", "queued": 1}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "idle", "stopReason": "cancelled", "queued": 1}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:10", "update": {"sessionUpdate": "user_message_chunk", "messageId": "m_7", "content": {"type": "text", "text": "Put it in the README instead."}}}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "running", "turnStartedAt": "2026-12-15T09:03:00Z"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "position": "s21:11", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "m_8", "content": {"type": "text", "text": "Added a note on the fix to the README."}}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "claude:5e6f7a8b-0000-4000-8000-000000000006", "state": "idle", "stopReason": "end_turn"}}}
   ]

@@ -13,6 +13,7 @@ struct DashboardView: View {
     /// At a compact width, such as on iPhone, the list comes first, with what needs you at its top,
     /// and the sidebar's places are back from it.
     @State private var compactColumn = NavigationSplitViewColumn.detail
+    @State private var isShowingPhoneList = true
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
@@ -65,17 +66,25 @@ struct DashboardView: View {
         #if os(macOS)
         DashboardPanes(model: model)
         #else
-        // The toolbar goes on a column, since iPadOS shows none put on the split view as a whole.
-        NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            DashboardSidebar(model: model, selection: sidebarSelection)
-        } detail: {
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                // A phone pushes the session in front onto the list, with the system's slide and
-                // back swipe.
-                NavigationStack(path: phonePath) {
-                    list.navigationDestination(for: WindowTabs.Tab.self) { TabScreen(tab: $0) }
-                }
-            } else {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            // One stack a phone moves through a screen at a time, with the system's slide and back
+            // swipe: the places, the sessions there, and the session in front. A split view folded
+            // into a stack with a stack of its own inside went back two screens at once.
+            NavigationStack(path: phonePath) {
+                DashboardSidebar(model: model, selection: phoneSidebarSelection)
+                    .navigationTitle("Trestle")
+                    .navigationDestination(for: PhoneScreen.self) { screen in
+                        switch screen {
+                        case .sessions: list
+                        case .tab(let tab): TabScreen(tab: tab)
+                        }
+                    }
+            }
+        } else {
+            // The toolbar goes on a column, since iPadOS shows none put on the split view as a whole.
+            NavigationSplitView(preferredCompactColumn: $compactColumn) {
+                DashboardSidebar(model: model, selection: sidebarSelection)
+            } detail: {
                 list
             }
         }
@@ -96,12 +105,30 @@ struct DashboardView: View {
             .quickSwitcher(isDashboard: true)
     }
 
-    /// The tab in front, as the one screen pushed onto the list.
-    private var phonePath: Binding<[WindowTabs.Tab]> {
+    private enum PhoneScreen: Hashable {
+        case sessions
+        case tab(WindowTabs.Tab)
+    }
+
+    /// The sessions where the places point, which a phone opens on, and the tab in front above them.
+    private var phonePath: Binding<[PhoneScreen]> {
         Binding {
-            tabs.window.front == .dashboard ? [] : [tabs.window.front]
+            (isShowingPhoneList ? [.sessions] : []) + (tabs.window.front == .dashboard ? [] : [.tab(tabs.window.front)])
         } set: { path in
-            tabs.window.front = path.last ?? .dashboard
+            isShowingPhoneList = path.contains(.sessions)
+            if case .tab(let tab) = path.last { tabs.window.front = tab } else { tabs.window.front = .dashboard }
+        }
+    }
+
+    /// Nothing shows as chosen among the places, which are in front only when the sessions aren't,
+    /// so choosing the one shown already opens it again.
+    private var phoneSidebarSelection: Binding<SidebarPlace?> {
+        Binding {
+            nil
+        } set: { place in
+            guard let place else { return }
+            model.place = place
+            isShowingPhoneList = true
         }
     }
 

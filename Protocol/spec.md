@@ -259,6 +259,7 @@ A session in a list is a summary:
   "title": "Add a README",
   "updatedAt": "2026-12-11T14:58:00Z",
   "state": "idle",
+  "turnStartedAt": null,
   "stopReason": "end_turn",
   "error": null,
   "folderId": "f_1",
@@ -269,7 +270,7 @@ A session in a list is a summary:
 }
 ```
 
-`state` is the session's state (§9), `stopReason` is how its last turn ended, if it's ended one since it was opened, `error` is `{"code", "message"}` when that turn failed instead, as `session/state` carries it, and `title` is the harness's title (§6 of the plan). `folderId` is `null` outside a folder.
+`state` is the session's state (§9), `turnStartedAt` is when the turn under way started, as `session/state` carries it, or `null` between turns, `stopReason` is how its last turn ended, if it's ended one since it was opened, `error` is `{"code", "message"}` when that turn failed instead, as `session/state` carries it, and `title` is the harness's title (§6 of the plan). `folderId` is `null` outside a folder.
 
 **Read state and archive are Trestle's own,** kept on the runner so every device sees the same (§6 of the plan):
 
@@ -324,6 +325,7 @@ A session can be followed while `closed` or `heldByTerminal`. The runner then re
 
 - `stopReason`, ACP's reason, when a turn has just ended, such as `end_turn` or `cancelled`
 - `error`, `{"code", "message"}`, when the turn failed instead
+- `turnStartedAt`, while `running` or `waitingOnPerson`, when the turn started by the runner's clock, so every client shows the same time for it whenever it opens the session. It stays the same while the turn waits on a person and goes on. A client whose clock is behind shows no less than zero.
 - `canTakeOver`, while `heldByTerminal`, once the terminal's turn has ended
 - `queued`, how many prompts wait for the turn to end (Sending, below), whenever any do. A `session/state` with the same state comes each time one is queued.
 
@@ -347,7 +349,7 @@ While it follows a `heldByTerminal` session, the runner polls the adapter every 
 }}
 ```
 
-- **`acp`** is the ACP response to `session/new`, `session/load`, or `session/resume` without its `sessionId`, passed through: the modes, models, and config options when the line offers them. Their later changes come as events.
+- **`acp`** is the ACP response to `session/new`, `session/load`, or `session/resume` without its `sessionId`: the modes, models, and config options when the line offers them, with the current mode and each option's current value as they are now, since a line may not announce a change made on request. Their later changes come as events.
 - **Then the session's content follows,** as `session/event` notifications, then `session/caughtUp`. After that, events are live. Permission requests and forms come in the same stream (§10).
 
 ```json

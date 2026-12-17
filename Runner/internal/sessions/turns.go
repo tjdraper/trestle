@@ -194,6 +194,7 @@ func (m *Coordinator) startTurnLocked(s *Session, prompt []json.RawMessage, inli
 	m.wg.Go(func() { m.turn(s, prompt, inline) })
 	s.echoLocked(prompt)
 	s.updatedAt, s.stopReason, s.failure, s.cancelling = now(), "", nil, false
+	s.turnStartedAt = s.updatedAt
 	s.setStateLocked(StateRunning, nil)
 }
 

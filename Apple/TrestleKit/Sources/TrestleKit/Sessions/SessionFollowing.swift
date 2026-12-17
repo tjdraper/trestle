@@ -52,6 +52,8 @@ extension SessionEvent {
 public struct SessionStateChange: Decodable, Sendable, Equatable {
     public let sessionId: String
     public let state: String
+    /// When the turn under way started, by the runner's clock.
+    public let turnStartedAt: Date?
     public let stopReason: String?
     public let error: ProtocolError?
     public let canTakeOver: Bool?

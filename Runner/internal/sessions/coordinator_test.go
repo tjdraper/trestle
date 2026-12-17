@@ -873,3 +873,112 @@ func TestANewSessionsOptionsAreOfferedForTheNextAndKept(t *testing.T) {
 		t.Errorf("the store keeps %+v, want what the line offers, from session/new", got)
 	}
 }
+
+func TestOpeningASessionGivesItsModeAsItIsNow(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "set-mode.json")
+	ctx := context.Background()
+	if _, err := call(func(a Answer) { m.New(ctx, newFollower("mac", true), "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(func(a Answer) {
+		m.SetMode(ctx, newFollower("mac", true), SetModeParams{SessionID: sessionA, ModeID: "plan"}, a)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	opened, err := call(func(a Answer) { m.Open(ctx, newFollower("phone", true), OpenParams{SessionID: sessionA}, a) })
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	acp, _ := opened.(map[string]any)["acp"].(map[string]json.RawMessage)
+	if !strings.Contains(string(acp["modes"]), `"currentModeId":"plan"`) {
+		t.Errorf("opening it later gave modes %s, want plan, which it was switched to", acp["modes"])
+	}
+}
+
+func TestTheOptionsGivenAreTheirValuesNow(t *testing.T) {
+	// Arrange
+	s := &Session{
+		acp: map[string]json.RawMessage{
+			"configOptions": json.RawMessage(`[{"id":"model","currentValue":"opus","options":[]},{"id":"effort","currentValue":"medium"}]`),
+		},
+		options: map[string]string{"model": "haiku", "effort": "low"},
+	}
+
+	// Act
+	acp := s.acpLocked()
+
+	// Assert
+	var options []struct {
+		ID           string `json:"id"`
+		CurrentValue string `json:"currentValue"`
+	}
+	if err := json.Unmarshal(acp["configOptions"], &options); err != nil {
+		t.Fatal(err)
+	}
+	if len(options) != 2 || options[0].CurrentValue != "haiku" || options[1].CurrentValue != "low" {
+		t.Errorf("got %+v, want haiku and low, the values chosen since the session was loaded", options)
+	}
+	if !strings.Contains(string(s.acp["configOptions"]), `"opus"`) {
+		t.Error("the line's own answer was changed in place")
+	}
+}
+
+func TestEveryDeviceGetsWhenTheTurnStarted(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "permission.json")
+	ctx := context.Background()
+	mac := newFollower("Trestle on macOS", true)
+	if _, err := call(func(a Answer) { m.New(ctx, mac, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	p := prompt("clean up")
+	p.SessionID = sessionA
+	if _, err := call(func(a Answer) { m.Prompt(ctx, mac, p, a) }); err != nil {
+		t.Fatal(err)
+	}
+	requested := mac.waitFor(t, "the permission request", func(m message) bool { return m.Method == "permission/requested" })
+	waiting := mac.waitFor(t, "waitingOnPerson", isState(sessionA, StateWaitingOnPerson))
+
+	// A time no clock would give now, so a turn that starts its time over shows.
+	const started = "2026-01-02T03:04:05Z"
+	s, _ := m.session(sessionA)
+	s.mu.Lock()
+	s.turnStartedAt = started
+	s.mu.Unlock()
+
+	// Act
+	opened, openErr := call(func(a Answer) { m.Open(ctx, newFollower("Trestle on iOS", true), OpenParams{SessionID: sessionA}, a) })
+	id, _ := requested.Params["permissionId"].(string)
+	outcome, _ := json.Marshal(map[string]string{"outcome": "selected", "optionId": "allow-once"})
+	_, answerErr := call(func(a Answer) {
+		m.AnswerRequest(ctx, mac, AnswerParams{PermissionID: id, Outcome: outcome, ByPerson: true}, false, a)
+	})
+	ended := mac.waitFor(t, "the end of the turn", isState(sessionA, StateIdle))
+	after, afterErr := call(func(a Answer) { m.Open(ctx, newFollower("Trestle on iPad", true), OpenParams{SessionID: sessionA}, a) })
+
+	// Assert
+	if openErr != nil || answerErr != nil || afterErr != nil {
+		t.Fatalf("got %v, %v, and %v", openErr, answerErr, afterErr)
+	}
+	if at, _ := waiting.Params["turnStartedAt"].(string); at == "" {
+		t.Error("session/state during the turn has no turnStartedAt")
+	}
+	summary := func(opened any) map[string]any { return opened.(map[string]any)["session"].(map[string]any) }
+	if at := summary(opened)["turnStartedAt"]; at != started {
+		t.Errorf("a device opening it during the turn got %v, want %s", at, started)
+	}
+	mac.waitFor(t, "the turn going on with the same start", func(m message) bool {
+		return isState(sessionA, StateRunning)(m) && m.Params["turnStartedAt"] == started
+	})
+	if at, ok := ended.Params["turnStartedAt"]; ok {
+		t.Errorf("session/state after the turn still has turnStartedAt %v", at)
+	}
+	if at := summary(after)["turnStartedAt"]; at != nil {
+		t.Errorf("a device opening it between turns got %v, want none", at)
+	}
+}

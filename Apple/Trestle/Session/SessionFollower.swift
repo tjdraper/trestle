@@ -10,6 +10,8 @@ final class SessionFollower {
     let sessionId: String
     private(set) var summary: SessionSummary?
     private(set) var state = SessionState.unknown
+    /// When the turn under way started, as the runner keeps it for every device.
+    private(set) var turnStartedAt: Date?
     private(set) var isCaughtUp = false
     /// The position of the last event it has, to follow again from after reconnecting.
     private(set) var lastPosition: String?
@@ -68,6 +70,7 @@ final class SessionFollower {
     func begin(_ opened: OpenedSession) {
         summary = opened.session
         state = opened.session.status
+        turnStartedAt = opened.session.turnStartedAt
         if opened.replay == "full" {
             info = SessionInfo(opened: opened)
             lastPosition = nil
@@ -94,6 +97,7 @@ final class SessionFollower {
             onTranscriptChange?()
         case .sessionState(let change):
             state = change.status
+            turnStartedAt = change.turnStartedAt
             canTakeOver = change.canTakeOver == true
             queued = change.queued ?? 0
             if change.error != nil || change.stopReason != nil { turnError = change.error }

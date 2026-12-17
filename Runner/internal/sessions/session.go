@@ -39,14 +39,16 @@ type Session struct {
 	// turnEndedAt is when a turn the runner ran last ended. The harness moves updatedAt
 	// afterward, so it can't say whether a turn ended after a person stopped reading.
 	turnEndedAt time.Time
-	state       string
-	stopReason  string
-	failure     map[string]any
-	inLine      bool
-	held        bool
-	canTakeOver bool
-	reload      bool
-	polling     bool
+	// turnStartedAt is when the turn under way started, or empty between turns.
+	turnStartedAt string
+	state         string
+	stopReason    string
+	failure       map[string]any
+	inLine        bool
+	held          bool
+	canTakeOver   bool
+	reload        bool
+	polling       bool
 	// loading holds events back from followers while a stream is sent again from the start, so
 	// they get session/reset before its events.
 	loading bool
@@ -243,6 +245,11 @@ func (s *Session) setACPLocked(answer map[string]json.RawMessage) {
 // stopReason.
 func (s *Session) setStateLocked(state string, extra map[string]any) {
 	s.state = state
+	if !s.inTurnLocked() {
+		s.turnStartedAt = ""
+	} else if s.turnStartedAt == "" {
+		s.turnStartedAt = now()
+	}
 	if failure, ok := extra["error"].(map[string]any); ok {
 		s.failure = failure
 	}
@@ -252,6 +259,9 @@ func (s *Session) setStateLocked(state string, extra map[string]any) {
 	}
 	if state == StateHeldByTerminal {
 		params["canTakeOver"] = s.canTakeOver
+	}
+	if s.turnStartedAt != "" {
+		params["turnStartedAt"] = s.turnStartedAt
 	}
 	if len(s.queue) > 0 {
 		params["queued"] = len(s.queue)
@@ -263,16 +273,47 @@ func (s *Session) setStateLocked(state string, extra map[string]any) {
 	s.scheduleIdleLocked()
 }
 
+// inTurnLocked is whether a turn is under way, waiting on a person or not.
+func (s *Session) inTurnLocked() bool {
+	return s.state == StateRunning || s.state == StateWaitingOnPerson
+}
+
 // summaryLocked is the session as a list has it (Protocol/spec.md §8).
 func (s *Session) summaryLocked(ctx context.Context) map[string]any {
 	return s.m.summarize(ctx, s.line, s.entryLocked())
 }
 
+// acpLocked is the line's answer to opening the session, with the mode and options as they are
+// now. The Claude adapter announces no change it makes on request, so a client opening the session
+// later would otherwise get the values from when it was loaded.
 func (s *Session) acpLocked() map[string]json.RawMessage {
-	if s.acp == nil {
-		return map[string]json.RawMessage{}
+	current := make(map[string]json.RawMessage, len(s.acp))
+	for k, v := range s.acp {
+		current[k] = v
 	}
-	return s.acp
+	if raw, ok := current["modes"]; ok && s.modeID != "" {
+		var modes map[string]json.RawMessage
+		if json.Unmarshal(raw, &modes) == nil {
+			modes["currentModeId"], _ = json.Marshal(s.modeID)
+			current["modes"], _ = json.Marshal(modes)
+		}
+	}
+	if raw, ok := current["configOptions"]; ok && len(s.options) > 0 {
+		var options []map[string]json.RawMessage
+		if json.Unmarshal(raw, &options) == nil {
+			for _, option := range options {
+				var id string
+				if json.Unmarshal(option["id"], &id) != nil {
+					continue
+				}
+				if value, ok := s.options[id]; ok {
+					option["currentValue"], _ = json.Marshal(value)
+				}
+			}
+			current["configOptions"], _ = json.Marshal(options)
+		}
+	}
+	return current
 }
 
 func (s *Session) sendLocked(f Follower, events []event) {

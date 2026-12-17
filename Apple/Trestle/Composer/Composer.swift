@@ -19,6 +19,8 @@ struct Composer: View {
     @Binding var text: String
     /// Held by the tab, since a file dropped anywhere on it attaches.
     @Binding var attachments: [PromptAttachment]
+    /// Set when the composer sits in the iPhone's panel, which draws its own surface around it.
+    var panel: ComposerPanel?
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
     @State private var isSending = false
     @State private var failure: String?
@@ -28,10 +30,9 @@ struct Composer: View {
     /// The suggestion showing when a prompt was sent, hidden until the harness predicts the next
     /// one. Typing only hides a suggestion until the box is empty again.
     @State private var dismissedSuggestion: String?
+    @AppStorage(FormattingBar.shownKey) private var showsFormatting = false
     #if os(iOS)
     @State private var isEditing = false
-    /// Whether the text fills the screen above the controls, covering the transcript.
-    @State private var isExpanded = false
     #endif
 
     var body: some View {
@@ -42,6 +43,7 @@ struct Composer: View {
                         .padding(.bottom, 4)
                 }
                 editor
+                if showsFormatting { FormattingBar(proxy: completer.proxy, isEnabled: !isHeld) }
                 controls
             }
             .padding(.leading, 16)
@@ -54,9 +56,7 @@ struct Composer: View {
             .padding(.trailing, 10)
             .padding(.bottom, 10)
             #endif
-            .background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
-            .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+            .composerBox(isShown: panel == nil)
             .overlay(alignment: .top) {
                 // A line of no height at the box's top, so the list grows upward over the transcript.
                 Color.clear.frame(height: 0).overlay(alignment: .bottom) {
@@ -73,13 +73,8 @@ struct Composer: View {
                 Text(failure).font(.callout).foregroundStyle(.red)
             }
         }
-        .transcriptColumn(width)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
-        #if os(iOS)
-        .fillsScreen(isExpanded)
-        #endif
-        .background(TranscriptBackground.color)
+        .composerColumn(width, isInPanel: panel != nil)
+        .background(FormattingShortcuts(proxy: completer.proxy))
         .focusedSceneValueInFront(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
         .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
         .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
@@ -101,8 +96,12 @@ struct Composer: View {
         }
         .padding(.trailing, 6)
         #if os(iOS)
-        .expandable($isExpanded, overflows: completer.proxy.overflows)
         .tracksEditing(of: completer.proxy, in: $isEditing)
+        .onAppear {
+            // The panel opens for typing, so the keyboard comes up with it.
+            guard panel != nil else { return }
+            Task { completer.proxy.textView?.becomeFirstResponder() }
+        }
         #endif
     }
 
@@ -141,6 +140,7 @@ struct Composer: View {
     private var controls: some View {
         ComposerControlRows(isHeld: isHeld, hideKeyboard: hideKeyboard) {
             AttachButton { attachments += $0 }.disabled(isHeld)
+            FormattingToggle()
         } mode: {
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
         } ring: {
@@ -156,7 +156,11 @@ struct Composer: View {
 
     private var hideKeyboard: (() -> Void)? {
         #if os(iOS)
-        isEditing ? { completer.proxy.textView?.resignFirstResponder() } : nil
+        guard isEditing || panel != nil else { return nil }
+        return {
+            completer.proxy.textView?.resignFirstResponder()
+            panel?.hideKeyboard()
+        }
         #else
         nil
         #endif
@@ -181,6 +185,120 @@ struct Composer: View {
         return suggestion
     }
 
+    private func choose(_ change: OptionChange) {
+        guard let follower, follower.isOpenInLine else {
+            held.removeAll { $0.target == change.target }
+            held.append(change)
+            return
+        }
+        failure = nil
+        Task {
+            do {
+                try await link.change(change, on: follower)
+            } catch {
+                failure = FailureText.describe(error)
+            }
+        }
+    }
+
+    private func stopTurn() {
+        guard let follower else { return }
+        Task {
+            do {
+                try await link.stopTurn(follower)
+            } catch {
+                failure = FailureText.describe(error)
+            }
+        }
+    }
+
+    private func send(stoppingTurn: Bool = false) {
+        guard canSend else { return }
+        let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sending = attachments
+        submit(prompt, attachments: sending, stoppingTurn: stoppingTurn, settingAside: follower?.waiting ?? []) {
+            attachments.removeAll { attachment in sending.contains { $0 === attachment } }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
+                text = ""
+                completer.sent()
+                panel?.sent()
+            }
+        }
+    }
+
+    /// Sends a slash command on its own, leaving whatever is in the box where it is.
+    private func run(command: String) {
+        guard !isHeld, !isSending else { return }
+        submit("/\(command)", attachments: [])
+    }
+
+    private func submit(
+        _ prompt: String, attachments sending: [PromptAttachment], stoppingTurn: Bool = false,
+        settingAside waiting: [SessionFollower.Waiting] = [], sent: (() -> Void)? = nil
+    ) {
+        // A person sent it, so a settings command in it carries their say-so (spec §5).
+        let byPerson = line?.needsPerson(toSend: prompt) ?? false
+        let changes = held
+        dismissedSuggestion = info.suggestion
+        let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: cwd ?? "")
+        isSending = true
+        failure = nil
+        Task {
+            defer { isSending = false }
+            do {
+                let follower = try await target.session(on: link)
+                if stoppingTurn { try await link.stopTurn(follower) }
+                try await link.send(content, attachments: sending, byPerson: byPerson, applying: changes, to: follower)
+                if !waiting.isEmpty { await link.setAside(waiting, for: follower) }
+                draft?.sent(on: link)
+                held.removeAll { changes.contains($0) }
+                sent?()
+            } catch let error as ProtocolError where error.code == ProtocolError.loginRequired {
+                // The bar offers the login, and the prompt stays here to send again.
+                return
+            } catch {
+                // A refused attachment shows why in its chip.
+                if !sending.contains(where: { $0.failure != nil }) { failure = FailureText.describe(error) }
+            }
+        }
+    }
+}
+
+/// What the iPhone's panel does when the composer in it puts the keyboard away or sends.
+struct ComposerPanel {
+    let hideKeyboard: () -> Void
+    let sent: () -> Void
+}
+
+private extension View {
+    /// The prompt's own rounded box, which the iPhone's panel draws in its place.
+    @ViewBuilder
+    func composerBox(isShown: Bool) -> some View {
+        if isShown {
+            background(TranscriptBackground.color, in: .rect(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+                .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+        } else {
+            self
+        }
+    }
+
+    /// In line with the transcript under it, or the panel's own width.
+    @ViewBuilder
+    func composerColumn(_ width: TranscriptWidth, isInPanel: Bool) -> some View {
+        if isInPanel {
+            padding(.horizontal, 4).padding(.bottom, 6).frame(maxWidth: .infinity)
+        } else {
+            transcriptColumn(width)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
+                .background(TranscriptBackground.color)
+        }
+    }
+}
+
+/// What the composer shows, worked out from the session, the draft, and the text.
+private extension Composer {
     private var trigger: CompletionTrigger? { completer.trigger(in: text) }
 
     /// The session's commands once it has sent them, and until then the ones its line last offered.
@@ -224,86 +342,6 @@ struct Composer: View {
     private var canSend: Bool {
         let hasPrompt = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
         return !isHeld && !isSending && draft?.canStart != false && hasPrompt
-    }
-
-    private func choose(_ change: OptionChange) {
-        guard let follower, follower.isOpenInLine else {
-            held.removeAll { $0.target == change.target }
-            held.append(change)
-            return
-        }
-        failure = nil
-        Task {
-            do {
-                try await link.change(change, on: follower)
-            } catch {
-                failure = FailureText.describe(error)
-            }
-        }
-    }
-
-    private func stopTurn() {
-        guard let follower else { return }
-        Task {
-            do {
-                try await link.stopTurn(follower)
-            } catch {
-                failure = FailureText.describe(error)
-            }
-        }
-    }
-
-    private func send(stoppingTurn: Bool = false) {
-        guard canSend else { return }
-        let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sending = attachments
-        submit(prompt, attachments: sending, stoppingTurn: stoppingTurn, settingAside: follower?.waiting ?? []) {
-            attachments.removeAll { attachment in sending.contains { $0 === attachment } }
-            if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
-                text = ""
-                completer.sent()
-                #if os(iOS)
-                isExpanded = false
-                #endif
-            }
-        }
-    }
-
-    /// Sends a slash command on its own, leaving whatever is in the box where it is.
-    private func run(command: String) {
-        guard !isHeld, !isSending else { return }
-        submit("/\(command)", attachments: [])
-    }
-
-    private func submit(
-        _ prompt: String, attachments sending: [PromptAttachment], stoppingTurn: Bool = false,
-        settingAside waiting: [SessionFollower.Waiting] = [], sent: (() -> Void)? = nil
-    ) {
-        // A person sent it, so a settings command in it carries their say-so (spec §5).
-        let byPerson = line?.needsPerson(toSend: prompt) ?? false
-        let changes = held
-        dismissedSuggestion = info.suggestion
-        let content = prompt.isEmpty ? [] : MentionedPrompt.blocks(prompt, mentions: completer.mentions, folder: cwd ?? "")
-        isSending = true
-        failure = nil
-        Task {
-            defer { isSending = false }
-            do {
-                let follower = try await target.session(on: link)
-                if stoppingTurn { try await link.stopTurn(follower) }
-                try await link.send(content, attachments: sending, byPerson: byPerson, applying: changes, to: follower)
-                if !waiting.isEmpty { await link.setAside(waiting, for: follower) }
-                draft?.sent(on: link)
-                held.removeAll { changes.contains($0) }
-                sent?()
-            } catch let error as ProtocolError where error.code == ProtocolError.loginRequired {
-                // The bar offers the login, and the prompt stays here to send again.
-                return
-            } catch {
-                // A refused attachment shows why in its chip.
-                if !sending.contains(where: { $0.failure != nil }) { failure = FailureText.describe(error) }
-            }
-        }
     }
 }
 

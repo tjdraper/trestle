@@ -12,6 +12,9 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable {
     /// The runner's own value, read through `status`, since a newer runner may send one this
     /// client doesn't know.
     public let state: String
+    /// When the turn under way started, by the runner's clock. Nil between turns, and from a runner
+    /// older than this.
+    public let turnStartedAt: Date?
     /// How its last turn ended, when it has ended one since the runner opened it.
     public let stopReason: String?
     /// How its last turn failed instead, when it did.

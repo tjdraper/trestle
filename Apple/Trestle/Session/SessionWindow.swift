@@ -34,20 +34,22 @@ struct SessionWindow: View {
     var body: some View {
         Group {
             if let follower, let bridge, let link {
-                VStack(spacing: 0) {
-                    TranscriptView(bridge: bridge, width: width)
-                        .overlay {
-                            if let failure = follower.failure {
-                                ContentUnavailableView(failure, systemImage: "exclamationmark.triangle")
-                                    .background(.background)
-                            }
-                        }
-                    FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
-                    SessionBar(link: link, follower: follower, width: width)
-                    WorkingLine(state: follower.state, width: width)
-                    Composer(
-                        link: link, target: .session(follower), width: width, text: $prompt.text, attachments: $prompt.attachments
-                    )
+                Group {
+                    #if os(iOS)
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        PhoneSessionLayout(link: link, follower: follower, bridge: bridge, width: width, prompt: prompt)
+                    } else {
+                        stack(link: link, follower: follower, bridge: bridge)
+                    }
+                    #else
+                    stack(link: link, follower: follower, bridge: bridge)
+                    #endif
+                }
+                .overlay {
+                    if let failure = follower.failure {
+                        ContentUnavailableView(failure, systemImage: "exclamationmark.triangle")
+                            .background(.background)
+                    }
                 }
                 .background(TranscriptScrollKeys(bridge: bridge))
                 // Down to the window's edge, below the composer.
@@ -90,7 +92,7 @@ struct SessionWindow: View {
         .navigationBarTitleDisplayMode(.inline)
         // The transcript is a web page, whose scrolling draws no edge under a bar of glass alone.
         .toolbarBackgroundVisibility(.visible, for: .navigationBar)
-        // Inside the room made for the keyboard, so the limit counts only what's above it.
+        // Inside the keyboard avoidance, which finds the room above the keyboard the limit comes from.
         .limitsComposerHeight()
         .avoidsOnlyDockedKeyboard()
         .toolbar {
@@ -164,6 +166,17 @@ struct SessionWindow: View {
             #else
             link?.setReading(reference.sessionId, false, in: viewer)
             #endif
+        }
+    }
+
+    /// The transcript, then what needs a person, then the composer, one above the other.
+    private func stack(link: RunnerLink, follower: SessionFollower, bridge: TranscriptBridge) -> some View {
+        VStack(spacing: 0) {
+            TranscriptView(bridge: bridge, width: width)
+            FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
+            SessionBar(link: link, follower: follower, width: width)
+            WorkingLine(state: follower.state, width: width, since: follower.turnStartedAt)
+            Composer(link: link, target: .session(follower), width: width, text: $prompt.text, attachments: $prompt.attachments)
         }
     }
 

@@ -7,6 +7,10 @@ import type { Item } from "./session.ts";
 // plan). Heights of items never drawn are estimates, corrected as each one is measured.
 
 const estimatedHeight = 96;
+// A rough height per event not drawn yet, for the room kept above the end while a session opens.
+// Many events are pieces of one message, so it's well under an item's height.
+const reservedPerEvent = 12;
+const maxReserve = 60000;
 const overscan = 1200;
 const maxCachedViews = 300;
 // How close to the end counts as being at it, so a streaming reply keeps the end in view.
@@ -31,10 +35,21 @@ export class VirtualList {
     private rendered: Item[] = [];
     private stickToEnd = true;
     private pendingAnchor: Anchor | undefined;
+    // How far above the end to put the list at the next render, after the end it showed was replaced.
+    private keepFromEnd: number | undefined;
     private frame = 0;
     private lastAtEnd: boolean | undefined;
     private lastScrollTop = 0;
     private lastClientHeight = 0;
+    // Room above the first item for what's still to come, while a session opens with only its end
+    // drawn, so the list can scroll up from its first frame. A list that can't scroll on a touch
+    // screen hands the swipe to the page, which bounces as if at the top.
+    private reserve = 0;
+    // A finger is on the list. While it is, nothing moves the list but the finger.
+    private touching = false;
+    // Jumped to the end, which holds until a finger, the mouse, or a key moves the list, since a
+    // glide from an earlier flick can go on moving it upward after the jump.
+    private jumped = false;
     // The position this list last set, so its own scroll event isn't taken for a person's.
     private setScrollTop: number | undefined;
 
@@ -50,6 +65,7 @@ export class VirtualList {
         scroller.addEventListener(
             "wheel",
             (event) => {
+                this.jumped = false;
                 if (event.deltaY < 0 && this.stickToEnd && this.scroller.scrollTop > 0) {
                     this.stickToEnd = false;
                     this.pendingAnchor = undefined;
@@ -57,6 +73,30 @@ export class VirtualList {
             },
             { passive: true },
         );
+        scroller.addEventListener(
+            "touchstart",
+            () => {
+                this.touching = true;
+                this.jumped = false;
+                this.stickToEnd = false;
+                this.pendingAnchor = undefined;
+            },
+            { passive: true },
+        );
+        const lifted = () => {
+            this.touching = false;
+            // A tap, or a drag that ended at the end, follows the end again. One that glides on
+            // decides when its scroll events stop.
+            if (this.distanceFromEnd() <= endSlack) {
+                this.stickToEnd = true;
+                this.schedule();
+            }
+        };
+        scroller.addEventListener("touchend", lifted, { passive: true });
+        scroller.addEventListener("touchcancel", lifted, { passive: true });
+        scroller.addEventListener("pointerdown", () => {
+            this.jumped = false;
+        });
         new ResizeObserver(() => this.resized()).observe(scroller);
     }
 
@@ -76,7 +116,10 @@ export class VirtualList {
         this.schedule();
     }
 
-    clear(): void {
+    // `reserveEvents` is how many events come before the ones about to be drawn, for the room to keep
+    // above them until they arrive.
+    clear(reserveEvents = 0): void {
+        this.reserve = Math.min(reserveEvents * reservedPerEvent, maxReserve);
         this.items = [];
         this.heights.clear();
         this.views.clear();
@@ -89,11 +132,25 @@ export class VirtualList {
         this.schedule();
     }
 
+    // The whole session in place of its end, keeping what's on screen where it is: the end, or as
+    // far above it as the person had scrolled, since the end drawn first is the same as the end of
+    // the whole.
+    replaceEnd(): void {
+        const stuck = this.stickToEnd;
+        const fromEnd = this.distanceFromEnd();
+        this.clear();
+        this.stickToEnd = stuck;
+        if (!stuck) {
+            this.keepFromEnd = fromEnd;
+        }
+    }
+
     scrollToItem(index: number): void {
         const item = this.items[index];
         if (!item) {
             return;
         }
+        this.jumped = false;
         this.stickToEnd = false;
         this.pendingAnchor = { key: item.key, offset: 0 };
         this.schedule();
@@ -101,6 +158,7 @@ export class VirtualList {
 
     scrollToEnd(): void {
         this.stopMomentum();
+        this.jumped = true;
         this.stickToEnd = true;
         this.pendingAnchor = undefined;
         this.schedule();
@@ -120,11 +178,13 @@ export class VirtualList {
     }
 
     scrollBy(pages: number): void {
+        this.jumped = false;
         this.scroller.scrollBy({ top: pages * this.scroller.clientHeight * 0.9 });
     }
 
     scrollToTop(): void {
         this.stopMomentum();
+        this.jumped = false;
         this.stickToEnd = false;
         this.pendingAnchor = this.items[0] ? { key: this.items[0].key, offset: 0 } : undefined;
         this.schedule();
@@ -177,9 +237,9 @@ export class VirtualList {
         // Any move up lets go of the end, however small, or the slack below would snap it back.
         // Content shrinking also moves the position up, but leaves it right at the end.
         const distance = this.distanceFromEnd();
-        if (movedUp && distance >= 1) {
+        if (movedUp && distance >= 1 && !this.jumped) {
             this.stickToEnd = false;
-        } else if (distance <= endSlack) {
+        } else if (distance <= endSlack && !this.touching) {
             this.stickToEnd = true;
         }
         this.pendingAnchor = undefined;
@@ -231,7 +291,7 @@ export class VirtualList {
         if (this.pendingAnchor) {
             return this.pendingAnchor;
         }
-        const top = this.scroller.scrollTop;
+        const top = this.scroller.scrollTop - this.reserve;
         const index = this.indexAt(top);
         const item = this.items[index];
         return item ? { key: item.key, offset: this.offsetOf(index) - top } : undefined;
@@ -245,6 +305,7 @@ export class VirtualList {
             }
         }
         this.pendingAnchor = undefined;
+        this.keepFromEnd = undefined;
         const atEnd = this.distanceFromEnd() <= endSlack;
         if (atEnd !== this.lastAtEnd) {
             this.lastAtEnd = atEnd;
@@ -254,20 +315,25 @@ export class VirtualList {
 
     // Returns whether a measured height changed, so another pass is needed.
     private renderPass(): boolean {
-        const anchor = this.stickToEnd ? undefined : this.currentAnchor();
+        const keepFromEnd = this.stickToEnd ? undefined : this.keepFromEnd;
+        const anchor = this.stickToEnd || keepFromEnd !== undefined ? undefined : this.currentAnchor();
         this.computeOffsets();
         const count = this.items.length;
         const total = this.offsetOf(count);
         const viewport = this.scroller.clientHeight;
+        const reserve = this.reserve;
 
+        // From the first item's top, below the room reserved above it.
         let top: number;
         if (this.stickToEnd) {
             top = Math.max(0, total - viewport);
+        } else if (keepFromEnd !== undefined) {
+            top = Math.max(0, total - viewport - keepFromEnd);
         } else if (anchor) {
             const index = this.items.findIndex((item) => item.key === anchor.key);
-            top = index < 0 ? this.scroller.scrollTop : this.offsetOf(index) - anchor.offset;
+            top = index < 0 ? this.scroller.scrollTop - reserve : this.offsetOf(index) - anchor.offset;
         } else {
-            top = this.scroller.scrollTop;
+            top = this.scroller.scrollTop - reserve;
         }
 
         const start = count === 0 ? 0 : this.indexAt(Math.max(0, top - overscan));
@@ -276,7 +342,7 @@ export class VirtualList {
             end++;
         }
         this.drawRange(start, end);
-        this.topSpacer.style.height = `${this.offsetOf(start)}px`;
+        this.topSpacer.style.height = `${reserve + this.offsetOf(start)}px`;
         this.bottomSpacer.style.height = `${total - this.offsetOf(end)}px`;
 
         let changed = false;
@@ -297,11 +363,13 @@ export class VirtualList {
         let target: number;
         if (this.stickToEnd) {
             target = this.scroller.scrollHeight - viewport;
+        } else if (keepFromEnd !== undefined) {
+            target = this.scroller.scrollHeight - viewport - keepFromEnd;
         } else if (anchor) {
             const index = this.items.findIndex((item) => item.key === anchor.key);
-            target = index < 0 ? top : this.offsetOf(index) - anchor.offset;
+            target = reserve + (index < 0 ? top : this.offsetOf(index) - anchor.offset);
         } else {
-            target = top;
+            target = reserve + top;
         }
         target = Math.max(0, Math.min(target, this.scroller.scrollHeight - viewport));
         if (Math.abs(this.scroller.scrollTop - target) >= 1) {

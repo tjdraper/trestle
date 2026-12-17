@@ -14,12 +14,17 @@ extension View {
 
 private struct DockedKeyboardAvoidance: ViewModifier {
     @State private var overlap: CGFloat = 0
+    @State private var height: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .safeAreaPadding(.bottom, overlap)
+            // From where UIKit put the view, which SwiftUI measuring the content can't change, so
+            // what's sized from it can't feed back into it.
+            .environment(\.composerRoomHeight, max(0, height - overlap))
             .background {
-                DockedKeyboardReader { overlap in
+                DockedKeyboardReader { overlap, height in
+                    self.height = height
                     withAnimation(.smooth(duration: 0.25)) { self.overlap = overlap }
                 }
             }
@@ -28,7 +33,7 @@ private struct DockedKeyboardAvoidance: ViewModifier {
 }
 
 private struct DockedKeyboardReader: UIViewRepresentable {
-    let changed: (CGFloat) -> Void
+    let changed: (_ overlap: CGFloat, _ height: CGFloat) -> Void
 
     func makeUIView(context _: Context) -> DockedKeyboardReaderView {
         let view = DockedKeyboardReaderView()
@@ -42,8 +47,9 @@ private struct DockedKeyboardReader: UIViewRepresentable {
 }
 
 private final class DockedKeyboardReaderView: UIView {
-    var changed: ((CGFloat) -> Void)?
+    var changed: ((_ overlap: CGFloat, _ height: CGFloat) -> Void)?
     private var overlap: CGFloat = 0
+    private var height: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -70,10 +76,12 @@ private final class DockedKeyboardReaderView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let overlap = max(0, bounds.maxY - keyboardLayoutGuide.layoutFrame.minY)
-        guard overlap != self.overlap else { return }
+        let height = bounds.height
+        guard overlap != self.overlap || height != self.height else { return }
         self.overlap = overlap
+        self.height = height
         // Not during the layout SwiftUI is in the middle of.
-        DispatchQueue.main.async { [weak self] in self?.changed?(overlap) }
+        DispatchQueue.main.async { [weak self] in self?.changed?(overlap, height) }
     }
 }
 #endif

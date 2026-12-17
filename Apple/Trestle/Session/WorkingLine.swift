@@ -7,10 +7,9 @@ import TrestleKit
 struct WorkingLine: View {
     let state: SessionState
     let width: TranscriptWidth
-    /// When this window saw the turn start, for how long it has run. A turn already under way when
-    /// the session opened shows no time, since its start isn't known.
-    @State private var since: Date?
-    @State private var sawStart = false
+    /// When the turn started, by the runner's clock, so every device shows the same time. A runner
+    /// older than this sends none, and the line shows no time.
+    let since: Date?
 
     var body: some View {
         Group {
@@ -32,20 +31,12 @@ struct WorkingLine: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: state == .running)
-        .onChange(of: state, initial: true) {
-            if state == .running {
-                if since == nil { since = .now }
-            } else if state != .waitingOnPerson, state != .unknown {
-                // Not in a turn, so the next one's start is seen.
-                since = nil
-                sawStart = true
-            }
-        }
     }
 
     private func label(now: Date) -> String {
-        guard sawStart, let since else { return "Working…" }
-        let seconds = Int(now.timeIntervalSince(since))
+        guard let since else { return "Working…" }
+        // This device's clock can be a little behind the runner's.
+        let seconds = max(0, Int(now.timeIntervalSince(since)))
         return "Working… \(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))"
     }
 }
