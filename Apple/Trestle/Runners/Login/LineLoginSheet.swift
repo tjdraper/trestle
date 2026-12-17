@@ -7,12 +7,23 @@ struct LineLoginSheet: View {
 
     var body: some View {
         if let login = link.login {
+            #if os(macOS)
             VStack(alignment: .leading, spacing: 16) {
                 Text("Log In to \(login.lineName) on \(login.runnerName)").font(.title2)
                 LineLoginSteps(link: link, login: login)
             }
             .padding(24)
             .frame(minWidth: 480)
+            #else
+            NavigationStack {
+                ScrollView {
+                    LineLoginSteps(link: link, login: login)
+                        .padding(24)
+                }
+                .navigationTitle("Log In to \(login.lineName) on \(login.runnerName)")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            #endif
         }
     }
 }

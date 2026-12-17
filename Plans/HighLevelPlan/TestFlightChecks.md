@@ -32,3 +32,12 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F2:** A suggested next prompt shows "Use" at its end without a hardware keyboard, and "Tab" with one. Tapping it fills in the suggestion. Tapping elsewhere in the box puts the cursor there.
 - [x] **F2:** On a new session, Runner and Folder are bordered buttons. Folder opens a sheet with a path field, the runner's projects, and Browse, which moves into a folder on each tap, with Choose at the top.
 - [x] **F2:** The width pills keep their own size whatever the window's width, and in a window narrower than about 760 points they become one menu showing the current width.
+- [ ] **F3:** On the iPhone, the dashboard opens on All Sessions, with Needs You first, the search field at the bottom, and the sidebar's places behind the back button. Search finds sessions on Ivy and Clu.
+- [ ] **F3:** Opening three sessions from the dashboard and switching between them from the title's menu shows each, and only the one on screen clears its unread mark on the Mac. One behind the switcher, or open while the iPhone is locked or in another app, stays unread.
+- [ ] **F3:** A session's back button shows the dashboard, and the title's menu brings the session back where it was. Close Session and Close Other Sessions in the menu close them, and New Session starts one where the session in front runs.
+- [ ] **F3:** A session waiting on a permission request shows Answer in its dashboard row. Answering in the sheet works, the sheet closes, and the session stays unread.
+- [ ] **F3:** The composer's mode, model, effort, +, the context ring, and send all fit on the iPhone, on two rows, and a prompt sends. A permission request's buttons in the bar fit, stacked when they're long.
+- [ ] **F3:** Logging in to Claude on Ivy from the iPhone, with the line's runner using a separate `CLAUDE_CONFIG_DIR`, shows the link and a code field in a sheet that fits the screen, and the login completes.
+- [ ] **F3:** Settings, from the sidebar's gear, lists the runners first with Done, and Add a Runner and Pair a Device fit the iPhone and pair.
+- [ ] **F3:** Text size, from the title's menu in a session, makes the transcript and composer text smaller and bigger.
+- [ ] **F3:** On the iPad, the title's menu lists the tabs too, and the tab bar, width, and text size controls are as before.

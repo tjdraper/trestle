@@ -9,12 +9,17 @@ struct DashboardView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var model = DashboardModel()
     @FocusState private var isSearchFocused: Bool
+    #if os(iOS)
+    /// At a compact width, such as on iPhone, the list comes first, with what needs you at its top,
+    /// and the sidebar's places are back from it.
+    @State private var compactColumn = NavigationSplitViewColumn.detail
+    #endif
 
     var body: some View {
         panes
+        #if os(macOS)
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
         .searchFocused($isSearchFocused)
-        #if os(macOS)
         .toolbar { toolbar }
         #endif
         .focusedSceneValueInFront(
@@ -60,15 +65,21 @@ struct DashboardView: View {
         DashboardPanes(model: model)
         #else
         // The toolbar goes on a column, since iPadOS shows none put on the split view as a whole.
-        NavigationSplitView {
+        NavigationSplitView(preferredCompactColumn: $compactColumn) {
             DashboardSidebar(model: model)
         } detail: {
             SessionListView(model: model)
+                // On the list's column, since at a compact width one on the split view goes with
+                // the sidebar, a screen back from the list.
+                .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
+                .searchFocused($isSearchFocused)
                 .toolbar { toolbar }
                 // A large title would sit under the tab bar.
                 .navigationBarTitleDisplayMode(.inline)
                 .showsTabBar()
+                .quickSwitcher(isDashboard: true)
         }
+        .onChange(of: model.place) { compactColumn = .detail }
         #endif
     }
 

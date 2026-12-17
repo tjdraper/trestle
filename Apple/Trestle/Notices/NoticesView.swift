@@ -6,6 +6,9 @@ struct NoticesView: View {
     /// How the last button failed, when it did.
     let failure: String?
     let perform: (Notice.Action) -> Void
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     var body: some View {
         ScrollView {
@@ -29,7 +32,13 @@ struct NoticesView: View {
             }
             .padding(14)
         }
+        #if os(iOS)
+        // A phone shows it as a sheet, as wide as the screen.
+        .frame(width: sizeClass == .compact ? nil : 380)
+        .frame(maxWidth: sizeClass == .compact ? .infinity : nil)
+        #else
         .frame(width: 380)
+        #endif
         .frame(maxHeight: 520)
         .fixedSize(horizontal: false, vertical: true)
     }

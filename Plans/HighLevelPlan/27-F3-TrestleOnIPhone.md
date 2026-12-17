@@ -17,3 +17,13 @@ Read how Locus Git Gui's iOS version does its quick switcher on iPhone first (`L
 
 **Done when:** on your iPhone you can switch between three open sessions with only the one on screen counted as read, answer a permission request from the dashboard, send a prompt, and complete a relayed Claude login with a separate `CLAUDE_CONFIG_DIR`; and the iPhone items in `TestFlightChecks.md` pass.
 - **The iPhone shows the iPad's tab bar for now.** F2 gave each window its tabs (`Tabs/TabbedWindow.swift`); F3 replaces the bar with the quick switcher on a compact width.
+
+## Progress
+
+Session 1 built the phone's layout, seen in the simulator only as far as it can go without a runner:
+
+- **The quick switcher.** At a compact width, such as on iPhone, the tab bar gives way to a menu from the screen's title (`Tabs/QuickSwitcher.swift`), listing the dashboard and the open sessions with their runner and status, with New Session, Close Session, and Close Other Sessions. A session or a new session has a back button to the dashboard, which leaves it open behind. The menu shows on iPad too, since an empty one still draws its arrow. The text size moves into the menu on a phone, and the width control goes, since a phone is narrower than any width.
+- **Screens kept.** A phone keeps the screens of only the last 4 tabs in front, besides the dashboard, since tabs pile up behind the switcher and each holds a web view following its session. One further back follows its session again when it comes forward.
+- **The dashboard** shows the list first, with Needs You at its top, and the sidebar's places one screen back. Search sits on the list's column, at the bottom on a phone, since on the split view a phone put it with the sidebar.
+- **Answering from the dashboard.** A session waiting on a permission request or a form shows Answer in its row, on iPad too. It opens a sheet with the session's bar (`Dashboard/QuickAnswerSheet.swift`), which follows the session without reading it and closes once nothing waits.
+- **Narrow layouts.** The composer's controls go on two rows when one doesn't fit, with the pickers above (`Composer/ComposerControlRows.swift`). A permission request's buttons stack when they don't fit side by side. The login sheet has a navigation bar on iPhone and iPad, Settings shows the runners' list first at a compact width with Done on it, and Notices is as wide as the screen there.

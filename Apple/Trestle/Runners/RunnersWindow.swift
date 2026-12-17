@@ -7,6 +7,7 @@ struct RunnersWindow: View {
     @Environment(RunnersStore.self) private var runners
     #if os(iOS)
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var selection: Page?
 
@@ -29,8 +30,18 @@ struct RunnersWindow: View {
             .navigationTitle("Runners")
             .navigationSplitViewColumnWidth(min: 200, ideal: 240)
             .toolbar {
-                Button("Add Runner", systemImage: "plus") { isAddingRunner = true }
-                    .help("Pair with a runner on another computer")
+                #if os(iOS)
+                // At a compact width the runners' list comes first, without the detail's Done.
+                if sizeClass == .compact {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+                #endif
+                ToolbarItem {
+                    Button("Add Runner", systemImage: "plus") { isAddingRunner = true }
+                        .help("Pair with a runner on another computer")
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 if let failure = runners.loadFailure {
@@ -65,14 +76,24 @@ struct RunnersWindow: View {
             AddRunnerSheet { selection = .runner($0.id) }
         }
         .onAppear {
-            selection = selection ?? runners.links.first.map { .runner($0.id) }
+            if !showsListFirst { selection = selection ?? runners.links.first.map { .runner($0.id) } }
             showRequestedRunner()
         }
         .onChange(of: runners.settingsRunnerID) { showRequestedRunner() }
         .onChange(of: runners.links.map(\.id)) { _, ids in
             if case .runner(let id) = selection, ids.contains(id) { return }
-            if selection != .sessions { selection = ids.first.map(Page.runner) }
+            if selection != .sessions { selection = showsListFirst ? nil : ids.first.map(Page.runner) }
         }
+    }
+
+    /// At a compact width, such as on iPhone, choosing a runner shows it in place of the list, so
+    /// none is chosen to begin with.
+    private var showsListFirst: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
     }
 
     private func showRequestedRunner() {

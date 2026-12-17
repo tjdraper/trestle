@@ -8,6 +8,8 @@ struct SessionRow: View {
     var snippet: [SearchHit.Part]?
     /// Set while the title is being edited, to end editing.
     var onRename: ((String?) -> Void)?
+    /// Answers what the session waits on without opening it.
+    var onAnswer: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -41,7 +43,14 @@ struct SessionRow: View {
             }
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 2) {
-                SessionStatusLabel(status: item.status)
+                if let onAnswer, item.status == .needsYou {
+                    Button("Answer", action: onAnswer)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(.orange)
+                } else {
+                    SessionStatusLabel(status: item.status)
+                }
                 if let updatedAt = item.summary.updatedAt {
                     Text(Self.time(updatedAt))
                         .font(.caption)

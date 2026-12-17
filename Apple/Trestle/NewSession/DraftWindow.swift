@@ -30,6 +30,7 @@ struct DraftWindow: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackgroundVisibility(.visible, for: .navigationBar)
         .avoidsOnlyDockedKeyboard()
+        .quickSwitcher()
         #endif
         .focusedSceneValueInFront(\.newSessionPlace, draft.map { DraftPlace(runnerID: $0.runnerID, path: $0.cwd) })
         #if os(macOS)
@@ -90,7 +91,7 @@ private struct DraftPlacePickers: View {
                     #endif
                 }
             }
-            .frame(width: 380)
+            .frame(maxWidth: 380)
             // With one agent there's nothing to choose, but a problem with it still shows.
             if let line = link?.lines.first, link?.lines.count == 1, line.status != .running || line.needsLogin {
                 Text("\(line.name): \(line.summary)").font(.callout).foregroundStyle(.secondary)

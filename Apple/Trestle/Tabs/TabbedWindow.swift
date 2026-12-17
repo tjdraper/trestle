@@ -14,6 +14,12 @@ struct TabbedWindow: View {
     /// Tabs restored after quitting are made only once they come forward, rather than each
     /// following its session at launch.
     @State private var made: Set<WindowTabs.Tab> = []
+    /// The tabs most recently in front first, so a phone keeps only the last few screens it showed.
+    @State private var recent: [WindowTabs.Tab] = []
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// A phone keeps tabs open behind the quick switcher without a bar to see them in, so they pile
+    /// up, and each kept screen holds a web view following its session.
+    private static let screensKeptAtCompactWidth = 4
 
     init(value: Binding<WindowTabs?>) {
         _value = value
@@ -30,8 +36,20 @@ struct TabbedWindow: View {
             RunnersWindow()
         }
         .onChange(of: tabs.window, initial: true) { value = tabs.window }
-        .onChange(of: tabs.window.front, initial: true) { made.insert(tabs.window.front) }
-        .onChange(of: tabs.window.tabs) { made.formIntersection(tabs.window.tabs) }
+        .onChange(of: tabs.window.front, initial: true) { cameForward(tabs.window.front) }
+        .onChange(of: tabs.window.tabs) {
+            made.formIntersection(tabs.window.tabs)
+            recent.removeAll { !tabs.window.tabs.contains($0) }
+        }
+    }
+
+    private func cameForward(_ tab: WindowTabs.Tab) {
+        made.insert(tab)
+        recent.removeAll { $0 == tab }
+        recent.insert(tab, at: 0)
+        guard sizeClass == .compact else { return }
+        let kept = Set(recent.prefix(Self.screensKeptAtCompactWidth))
+        made = made.filter { $0 == .dashboard || kept.contains($0) }
     }
 
     private var screens: some View {

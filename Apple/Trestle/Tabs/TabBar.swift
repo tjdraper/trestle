@@ -58,7 +58,7 @@ struct TabBar: View {
     /// A new session from the bar starts where the session in front runs.
     private var newSessionPlace: DraftPlace {
         guard let reference = tabs.window.front.session else { return DraftPlace() }
-        return DraftPlace(runnerID: reference.runnerID, path: summary(of: reference)?.cwd)
+        return DraftPlace(runnerID: reference.runnerID, path: runners.summary(of: reference)?.cwd)
     }
 
     /// The tabs share the bar's width, scrolling once each would be too narrow to read.
@@ -81,7 +81,7 @@ struct TabBar: View {
 
     private func tab(_ tab: WindowTabs.Tab) -> some View {
         let isFront = tab == tabs.window.front
-        let name = title(of: tab)
+        let name = runners.title(of: tab)
         return ZStack(alignment: .leading) {
             HStack(spacing: 5) {
                 status(of: tab)
@@ -129,26 +129,13 @@ struct TabBar: View {
 
     @ViewBuilder
     private func status(of tab: WindowTabs.Tab) -> some View {
-        if let reference = tab.session, let summary = summary(of: reference), let name = SessionStatus(summary).name {
+        let status = runners.status(of: tab)
+        if let name = status.name {
             Image(systemName: name.systemImage)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(SessionStatus(summary).color)
+                .foregroundStyle(status.color)
                 .accessibilityLabel(name.title)
         }
-    }
-
-    private func title(of tab: WindowTabs.Tab) -> String {
-        switch tab {
-        case .dashboard: "Dashboard"
-        case .draft: "New Session"
-        case .session(let reference):
-            summary(of: reference).flatMap { $0.title?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled Session"
-        }
-    }
-
-    private func summary(of reference: SessionReference) -> SessionSummary? {
-        runners.links.first { $0.id == reference.runnerID }?.sessions.byID[reference.sessionId]
     }
 
     private func close(_ tab: WindowTabs.Tab) {
@@ -166,11 +153,13 @@ extension View {
 
 private struct TabBarBelowToolbar: ViewModifier {
     @Environment(SessionTabs.self) private var tabs
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .top, spacing: 0) {
-            // A window holding only the dashboard needs no bar, as Safari shows none for one tab.
-            if tabs.window.tabs.count > 1 {
+            // A window holding only the dashboard needs no bar, as Safari shows none for one tab. A
+            // compact width has the quick switcher in its place.
+            if tabs.window.tabs.count > 1, sizeClass != .compact {
                 TabBar(tabs: tabs)
             }
         }

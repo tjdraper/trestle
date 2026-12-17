@@ -36,12 +36,24 @@ struct PermissionRequestView: View {
             ForEach(paths, id: \.self) { path in
                 Text(path).font(.callout.monospaced()).textSelection(.enabled)
             }
-            HStack {
-                Spacer()
-                ForEach(options) { option in
-                    button(for: option)
+            // Stacked when they don't fit beside each other, as on a phone, whose options can be
+            // long, such as one that allows a command from now on.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Spacer()
+                    buttons
                 }
+                VStack(alignment: .trailing) {
+                    buttons
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
+        }
+    }
+
+    private var buttons: some View {
+        ForEach(options) { option in
+            button(for: option)
         }
     }
 

@@ -9,6 +9,9 @@ struct SessionListView: View {
     @Environment(\.openWindow) private var openWindow
     @Bindable var model: DashboardModel
     @State private var isAddingRunner = false
+    #if os(iOS)
+    @State private var answering: SessionItem?
+    #endif
 
     var body: some View {
         List(selection: $model.selection) {
@@ -27,6 +30,17 @@ struct SessionListView: View {
         }
         .overlay { emptyState }
         .navigationTitle(title)
+        #if os(iOS)
+        .sheet(item: $answering) { QuickAnswerSheet(item: $0) }
+        #endif
+    }
+
+    private func answerAction(_ item: SessionItem) -> (() -> Void)? {
+        #if os(iOS)
+        { answering = item }
+        #else
+        nil
+        #endif
     }
 
     private func commands(_ ids: Set<String>) -> SessionCommands {
@@ -56,7 +70,9 @@ struct SessionListView: View {
         let results = model.search.results.filter { model.isInPlace($0.item) && model.passesFilters($0.item, interval: interval) }
         Section {
             ForEach(results) { result in
-                SessionRow(item: result.item, snippet: result.hit.snippet, onRename: renameAction(result.item))
+                SessionRow(
+                    item: result.item, snippet: result.hit.snippet, onRename: renameAction(result.item), onAnswer: answerAction(result.item)
+                )
                     .tag(result.id)
             }
         } header: {
@@ -77,7 +93,7 @@ struct SessionListView: View {
 
     private func rows(_ items: [SessionItem]) -> some View {
         ForEach(items) { item in
-            SessionRow(item: item, onRename: renameAction(item))
+            SessionRow(item: item, onRename: renameAction(item), onAnswer: answerAction(item))
                 .tag(item.id)
         }
     }

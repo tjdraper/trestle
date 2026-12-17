@@ -126,42 +126,20 @@ struct Composer: View {
     }
 
     private var controls: some View {
-        #if os(macOS)
-        controlRow.font(.callout).controlSize(.small)
-        #else
-        controlRow
-        #endif
-    }
-
-    private var controlRow: some View {
-        HStack(spacing: Self.controlSpacing) {
+        ComposerControlRows(isHeld: isHeld) {
             AttachButton { attachments += $0 }.disabled(isHeld)
+        } mode: {
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
+        } ring: {
             if let usage = info.usage {
                 ContextRing(usage: usage, commands: Set(commands.map(\.name)), isHeld: isHeld, run: run(command:))
             }
-            Spacer(minLength: 8)
+        } pickers: {
             SessionPickers(part: .modelAndEffort, options: options, oversight: line?.oversight, choose: choose)
-            #if os(macOS)
-            Button("Dictate", systemImage: "mic") {
-                NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
-            .disabled(isHeld)
-            .help("Dictate")
-            #endif
+        } send: {
             sendButton
         }
     }
-
-    #if os(macOS)
-    private static let controlSpacing: CGFloat = 2
-    #else
-    private static let controlSpacing: CGFloat = 8
-    #endif
 
     private var sendButton: some View {
         SendButton(

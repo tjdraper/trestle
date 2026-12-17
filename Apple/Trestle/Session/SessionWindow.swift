@@ -24,6 +24,7 @@ struct SessionWindow: View {
     /// Whether the window is wide enough for the width pills beside the title and the other
     /// controls, which a narrow one squeezes until they can't be read.
     @State private var fitsWidthPills = true
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     /// This window's width, or empty to follow the device's default.
     @SceneStorage("transcriptWidth") private var widthChoice = ""
@@ -94,22 +95,27 @@ struct SessionWindow: View {
             ToolbarItem(placement: .primaryAction) {
                 NoticesButton()
             }
-            // Each its own pill, as on the Mac, rather than one glass shape around them all.
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                let choice = Binding(get: { width }, set: { widthChoice = $0.rawValue })
-                if fitsWidthPills {
-                    // Each segment at its own size, rather than spread across whatever room is left.
-                    TranscriptWidthPills(width: choice).labelsHidden().fixedSize()
-                } else {
-                    TranscriptWidthChoice(width: choice)
+            // A compact width is narrower than any width there is to choose, and the quick
+            // switcher's menu has the text size.
+            if sizeClass != .compact {
+                // Each its own pill, as on the Mac, rather than one glass shape around them all.
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    let choice = Binding(get: { width }, set: { widthChoice = $0.rawValue })
+                    if fitsWidthPills {
+                        // Each segment at its own size, rather than spread across whatever room is left.
+                        TranscriptWidthPills(width: choice).labelsHidden().fixedSize()
+                    } else {
+                        TranscriptWidthChoice(width: choice)
+                    }
+                }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    TranscriptTextSizeControl()
                 }
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                TranscriptTextSizeControl()
-            }
         }
+        .quickSwitcher()
         .onGeometryChange(for: Bool.self, of: { $0.size.width >= 760 }, action: { fitsWidthPills = $0 })
         // A person reads the tab in front of a window in the foreground. Locking the iPad or
         // switching apps makes the scene inactive first.
