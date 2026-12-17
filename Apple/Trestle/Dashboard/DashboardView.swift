@@ -14,23 +14,13 @@ struct DashboardView: View {
         panes
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
         .searchFocused($isSearchFocused)
-        .toolbar {
-            ToolbarItem {
-                NoticesButton()
-            }
-            ToolbarSpacer(.fixed)
-            ToolbarItem {
-                DashboardFilters(model: model)
-            }
-            ToolbarItem {
-                Button("New Session", systemImage: "square.and.pencil") { newSession() }
-                    .help("Start a session (⌘N)")
-            }
-        }
-        .focusedSceneValue(
+        #if os(macOS)
+        .toolbar { toolbar }
+        #endif
+        .focusedSceneValueInFront(
             \.sessionCommands, SessionCommands(model: model, links: runners.links, ids: model.selection, tabs: tabs, openWindow: openWindow)
         )
-        .focusedSceneValue(\.isEditingDashboardText, isSearchFocused || model.renamingSessionID != nil)
+        .focusedSceneValueInFront(\.isEditingDashboardText, isSearchFocused || model.renamingSessionID != nil)
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 480)
         .background(DashboardTabWindow(tabs: tabs))
@@ -69,12 +59,28 @@ struct DashboardView: View {
         #if os(macOS)
         DashboardPanes(model: model)
         #else
+        // The toolbar goes on a column, since iPadOS shows none put on the split view as a whole.
         NavigationSplitView {
             DashboardSidebar(model: model)
         } detail: {
             SessionListView(model: model)
+                .toolbar { toolbar }
         }
         #endif
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            NoticesButton()
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItem {
+            DashboardFilters(model: model)
+        }
+        ToolbarItem {
+            Button("New Session", systemImage: "square.and.pencil") { newSession() }
+                .help("Start a session (⌘N)")
+        }
     }
 
     /// A draft tab on the runner and project the sidebar points at.

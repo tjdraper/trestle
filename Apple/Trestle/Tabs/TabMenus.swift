@@ -30,3 +30,43 @@ struct TabMenus: Commands {
     }
 }
 #endif
+
+#if os(iOS)
+import SwiftUI
+
+/// The Window menu's commands for an iPad window's tabs, with Safari's shortcuts, for a hardware
+/// keyboard.
+struct TabMenus: Commands {
+    @FocusedValue(\.windowTabs) private var tabs
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Close Tab") {
+                guard let tabs else { return }
+                tabs.window.close(tabs.window.front)
+            }
+            .keyboardShortcut("w")
+            .disabled(tabs == nil || tabs?.window.front == .dashboard)
+        }
+        CommandGroup(before: .windowArrangement) {
+            Button("Show Dashboard") { tabs?.window.front = .dashboard }
+                .keyboardShortcut("0")
+            Button("Show Next Tab") { tabs?.window.selectNeighbor(1) }
+                .keyboardShortcut(.tab, modifiers: .control)
+            Button("Show Previous Tab") { tabs?.window.selectNeighbor(-1) }
+                .keyboardShortcut(.tab, modifiers: [.control, .shift])
+            Divider()
+            ForEach(1 ..< 9) { number in
+                Button("Select Tab \(number)") { tabs?.window.select(at: number - 1) }
+                    .keyboardShortcut(KeyEquivalent(Character(String(number))))
+            }
+            Button("Select Last Tab") {
+                guard let tabs else { return }
+                tabs.window.select(at: tabs.window.tabs.count - 1)
+            }
+            .keyboardShortcut("9")
+            Divider()
+        }
+    }
+}
+#endif

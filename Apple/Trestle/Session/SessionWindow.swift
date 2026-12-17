@@ -9,12 +9,16 @@ struct SessionWindow: View {
     @Environment(SessionTabs.self) private var tabs
     @Environment(FileDownloads.self) private var downloads
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isFrontTab) private var isFrontTab
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
     let reference: SessionReference
     @State private var follower: SessionFollower?
     @State private var bridge: TranscriptBridge?
     @State private var files: SessionFiles?
     @State private var isSeen = false
+    /// This window, among others that may show the same session.
+    @State private var viewer = UUID()
     @State private var attachments: [PromptAttachment] = []
     /// This window's width, or empty to follow the device's default.
     @SceneStorage("transcriptWidth") private var widthChoice = ""
@@ -44,12 +48,10 @@ struct SessionWindow: View {
             }
         }
         .navigationTitle(follower?.summary?.title ?? "Session")
-        #if os(macOS)
         .navigationSubtitle(subtitle)
-        #endif
-        .frame(minWidth: 520, minHeight: 400)
         .quickLookPreview(preview)
         #if os(macOS)
+        .frame(minWidth: 520, minHeight: 400)
         .background(SessionTabWindow(tabs: tabs, reference: reference, status: status) { isSeen = $0 })
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -72,23 +74,44 @@ struct SessionWindow: View {
                 TranscriptTextSizeControl()
             }
         }
+        #else
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                WindowStatus(status: status)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .primaryAction) {
+                NoticesButton()
+            }
+        }
+        // A person reads the tab in front of a window in the foreground. Locking the iPad or
+        // switching apps makes the scene inactive first.
+        .onChange(of: isFrontTab && scenePhase == .active, initial: true) { _, seen in isSeen = seen }
         #endif
-        .focusedSceneValue(\.transcriptWidth, $widthChoice)
-        .focusedSceneValue(\.newSessionPlace, DraftPlace(runnerID: reference.runnerID, path: follower?.summary?.cwd))
+        .focusedSceneValueInFront(\.transcriptWidth, $widthChoice)
+        .focusedSceneValueInFront(\.newSessionPlace, DraftPlace(runnerID: reference.runnerID, path: follower?.summary?.cwd))
         // The runner counts a session read only while a person can see it.
-        .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen) }
-        .onChange(of: follower?.isGone) { _, gone in if gone == true { dismiss() } }
+        .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen, in: viewer) }
+        .onChange(of: follower?.isGone) { _, gone in
+            guard gone == true else { return }
+            #if os(macOS)
+            dismiss()
+            #else
+            tabs.window.close(reference)
+            #endif
+        }
         .task(id: reference) {
             guard let link else { return }
-            let follower = link.follow(reference.sessionId)
+            let follower = link.follow(reference.sessionId, for: viewer)
             let files = SessionFiles(link: link, follower: follower, downloads: downloads)
             bridge = TranscriptBridge(follower: follower, files: files, scrollTo: reference.messageId)
             self.files = files
             self.follower = follower
-            link.setReading(reference.sessionId, isSeen)
+            link.setReading(reference.sessionId, isSeen, in: viewer)
         }
         .onDisappear {
-            link?.unfollow(reference.sessionId)
+            link?.unfollow(reference.sessionId, for: viewer)
         }
     }
 
@@ -112,7 +135,6 @@ struct SessionWindow: View {
     }
 }
 
-#if os(macOS)
 /// The session's status as a symbol, since the tab that shows it is hidden when the window has
 /// only one.
 private struct WindowStatus: View {
@@ -125,7 +147,7 @@ private struct WindowStatus: View {
                 ProgressView().controlSize(.small)
             case .needsYou, .inTerminal, .problem, .unread:
                 if let name = status.name {
-                    Image(systemName: name.systemImage).foregroundStyle(color)
+                    Image(systemName: name.systemImage).foregroundStyle(status.color)
                 }
             case .none:
                 EmptyView()
@@ -135,17 +157,7 @@ private struct WindowStatus: View {
         .accessibilityElement()
         .accessibilityLabel(status.name?.title ?? "")
     }
-
-    private var color: Color {
-        switch status {
-        case .needsYou: .orange
-        case .problem: .red
-        case .unread: .accentColor
-        default: .secondary
-        }
-    }
 }
-#endif
 
 /// ⌘↑, ⌘↓, Page Up, and Page Down scroll the transcript wherever the focus is in its window.
 private struct TranscriptScrollKeys: View {

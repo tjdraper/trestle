@@ -68,7 +68,7 @@ struct Composer: View {
         .padding(.top, 4)
         .padding(.bottom, 10)
         .background(TranscriptBackground.color)
-        .focusedSceneValue(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
+        .focusedSceneValueInFront(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
         .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
         .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
             await completer.searchFiles(for: trigger, in: cwd, on: link.connection)

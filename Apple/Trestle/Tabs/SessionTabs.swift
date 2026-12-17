@@ -4,6 +4,8 @@ import SwiftUI
 /// dashboard is the main window's first tab, and a session opened from the app joins the tabs of
 /// the window in front when "Prefer tabs when opening documents" in Desktop & Dock says to, and
 /// gets a window of its own otherwise. macOS restores the tab groups it saved itself.
+///
+/// On iPad each window has its own, holding the window's tabs, which the app draws itself.
 @MainActor
 @Observable
 final class SessionTabs {
@@ -35,15 +37,25 @@ final class SessionTabs {
     private var dashboardRejoins = UserDefaults.standard.string(forKey: dashboardGroupKey)
     private static let dashboardGroupKey = "DashboardTabGroup"
 
+    #if os(macOS)
     init() {
-        #if os(macOS)
         // Delivered at once on the main thread, since the app exits right after.
         let quitting = NSApplication.willTerminateNotification
         _ = NotificationCenter.default.addObserver(forName: quitting, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.rememberDashboardGroup() }
         }
-        #endif
     }
+    #else
+    /// This window's tabs.
+    var window: WindowTabs
+    /// Whether the window shows the runners and this device's settings, which have a window of
+    /// their own on the Mac.
+    var isShowingSettings = false
+
+    init(window: WindowTabs) {
+        self.window = window
+    }
+    #endif
 
     final class WindowBox {
         #if os(macOS)
@@ -60,8 +72,10 @@ final class SessionTabs {
             return
         }
         joining[reference.tabKey] = WindowBox(frontWindow())
-        #endif
         openWindow(value: reference)
+        #else
+        window.open(reference)
+        #endif
     }
 
     /// Opens a draft tab, which starts a session on its first send.
@@ -69,8 +83,10 @@ final class SessionTabs {
         draftPlace = place
         #if os(macOS)
         draftHost = WindowBox(frontWindow())
-        #endif
         openWindow(id: Self.session)
+        #else
+        window.openDraft()
+        #endif
     }
 
     func takeDraftPlace() -> DraftPlace? {
@@ -90,8 +106,10 @@ final class SessionTabs {
             return
         }
         dashboardJoins = true
-        #endif
         openWindow(id: Self.dashboard)
+        #else
+        window.front = .dashboard
+        #endif
     }
 
     #if os(macOS)

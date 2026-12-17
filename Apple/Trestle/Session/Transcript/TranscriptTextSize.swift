@@ -59,7 +59,6 @@ struct TranscriptTextSizeControl: View {
     }
 }
 
-#if os(macOS)
 /// View › Bigger, Smaller, and Actual Size. ⌘0 already shows the dashboard, so Actual Size takes ⇧⌘0.
 struct TranscriptTextSizeMenu: Commands {
     @AppStorage(TranscriptTextSize.key) private var size = TranscriptTextSize.standard
@@ -80,4 +79,3 @@ struct TranscriptTextSizeMenu: Commands {
         }
     }
 }
-#endif

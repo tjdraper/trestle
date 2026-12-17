@@ -12,39 +12,67 @@ struct PairDeviceSheet: View {
     @State private var failure: String?
 
     var body: some View {
+        #if os(macOS)
         VStack(alignment: .leading, spacing: 16) {
             Text("Pair a Device with \(link.name)").font(.title2)
-            if let paired = pairedDevice {
-                Label("\(paired.name) paired with \(link.name).", systemImage: "checkmark.circle")
-                    .foregroundStyle(.green)
-            } else if let window {
-                openWindow(window)
-            } else {
-                Text("""
-                    A paired device can run commands on \(link.name) through its sessions, as SSH can. \
-                    Opening a pairing window asks you to confirm you're here.
-                    """)
-                    .fixedSize(horizontal: false, vertical: true)
-                if link.settings?.allowRunners == true {
-                    Toggle("Pair another runner, so programs on it can drive this one's sessions", isOn: $forRunner)
-                }
-            }
-            if let failure {
-                Text(failure).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-            }
+            content
             HStack {
                 Spacer()
-                Button(window == nil || pairedDevice != nil ? "Close" : "Cancel", role: .cancel) { dismiss() }
-                if window == nil {
-                    Button("Open Pairing Window", action: open)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(isOpening)
-                }
+                closeButton
+                if window == nil { openButton }
             }
         }
         .padding(24)
         .frame(width: 460)
         .onDisappear(perform: close)
+        #else
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(24)
+            }
+            .navigationTitle("Pair a Device with \(link.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { closeButton }
+                if window == nil {
+                    ToolbarItem(placement: .confirmationAction) { openButton }
+                }
+            }
+        }
+        .onDisappear(perform: close)
+        #endif
+    }
+
+    @ViewBuilder private var content: some View {
+        if let paired = pairedDevice {
+            Label("\(paired.name) paired with \(link.name).", systemImage: "checkmark.circle")
+                .foregroundStyle(.green)
+        } else if let window {
+            openWindow(window)
+        } else {
+            Text("""
+                A paired device can run commands on \(link.name) through its sessions, as SSH can. \
+                Opening a pairing window asks you to confirm you're here.
+                """)
+                .fixedSize(horizontal: false, vertical: true)
+            if link.settings?.allowRunners == true {
+                Toggle("Pair another runner, so programs on it can drive this one's sessions", isOn: $forRunner)
+            }
+        }
+        if let failure {
+            Text(failure).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var closeButton: some View {
+        Button(window == nil || pairedDevice != nil ? "Close" : "Cancel", role: .cancel) { dismiss() }
+    }
+
+    private var openButton: some View {
+        Button("Open Pairing Window", action: open)
+            .keyboardShortcut(.defaultAction)
+            .disabled(isOpening)
     }
 
     private var pairedDevice: Device? {

@@ -5,6 +5,9 @@ import SwiftUI
 struct RunnersWindow: View {
     static let id = "settings"
     @Environment(RunnersStore.self) private var runners
+    #if os(iOS)
+    @Environment(\.dismiss) private var dismiss
+    #endif
     @State private var selection: Page?
 
     private enum Page: Hashable {
@@ -35,16 +38,29 @@ struct RunnersWindow: View {
                 }
             }
         } detail: {
-            if selection == .sessions {
-                SessionSettings()
-                    .navigationTitle("Sessions")
-            } else if case .runner(let id) = selection, let link = runners.links.first(where: { $0.id == id }) {
-                RunnerDetailView(link: link)
-            } else {
-                ContentUnavailableView("No Runner Selected", systemImage: "server.rack")
+            Group {
+                if selection == .sessions {
+                    SessionSettings()
+                        .navigationTitle("Sessions")
+                } else if case .runner(let id) = selection, let link = runners.links.first(where: { $0.id == id }) {
+                    RunnerDetailView(link: link)
+                } else {
+                    ContentUnavailableView("No Runner Selected", systemImage: "server.rack")
+                }
             }
+            #if os(iOS)
+            // On a column, since iPadOS shows no toolbar put on the split view as a whole. A sheet
+            // on iPad, where the Mac has a window.
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            #endif
         }
+        #if os(macOS)
         .frame(minWidth: 720, minHeight: 480)
+        #endif
         .sheet(isPresented: $isAddingRunner) {
             AddRunnerSheet { selection = .runner($0.id) }
         }

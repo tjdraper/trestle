@@ -4,6 +4,9 @@ import TrestleKit
 /// Favorite projects, what needs you, pins, the archive, and each runner with its projects.
 struct DashboardSidebar: View {
     @Environment(RunnersStore.self) private var runners
+    #if os(iOS)
+    @Environment(SessionTabs.self) private var tabs
+    #endif
     @Bindable var model: DashboardModel
 
     var body: some View {
@@ -42,6 +45,13 @@ struct DashboardSidebar: View {
             }
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 240)
+        #if os(iOS)
+        .toolbar {
+            ToolbarItem {
+                Button("Settings", systemImage: "gearshape") { tabs.isShowingSettings = true }
+            }
+        }
+        #endif
     }
 
     private var withFavorites: [RunnerLink] {
@@ -62,6 +72,8 @@ private struct RunnerSidebarItem: View {
     @State private var isExpanded = true
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
+    #else
+    @Environment(SessionTabs.self) private var tabs
     #endif
 
     var body: some View {
@@ -80,11 +92,13 @@ private struct RunnerSidebarItem: View {
                 }
             }
             .tag(SidebarPlace.runner(link.id))
-            #if os(macOS)
             .contextMenu {
+                #if os(macOS)
                 Button("Runner Settings…") { openWindow(id: RunnersWindow.id) }
+                #else
+                Button("Runner Settings", systemImage: "gearshape") { tabs.isShowingSettings = true }
+                #endif
             }
-            #endif
         }
     }
 

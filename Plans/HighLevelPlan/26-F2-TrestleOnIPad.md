@@ -15,3 +15,14 @@ Read how Locus Git Gui's iOS version does tabs on iPad first (`LocusGitGuiIOS/`)
 - **Runners and pairing** on iPad: the runners, their settings, and Add a Runner, in place of F1's No Runners stopgap on the dashboard. The runners window and first run are Mac-only today, and the pairing sheet still has the Mac's layout, whose buttons don't suit a touch screen.
 
 **Done when:** on your iPad you can open a session on Ivy and one on Clu in tabs, send a prompt with a photo attached, answer a permission request, search across both runners, see a session read on the iPad clear its unread mark on the Mac, and pick up where you left off after the app was in the background; and the iPad items in `TestFlightChecks.md` pass.
+
+## Progress
+
+Session 1 built the window and the connection:
+
+- **Tabs.** Each iPad window holds its tabs as its scene value (`Tabs/WindowTabs.swift`), so iPadOS restores them: the dashboard first, as on the Mac, then sessions and drafts. `Tabs/TabbedWindow.swift` keeps a tab's screen alive behind the others and disables it, so the buttons in a hidden session's bar don't take Return. Values for the menu bar come only from the tab in front (`focusedSceneValueInFront`). The menu bar has Close Tab (⌘W), Show Dashboard (⌘0), ⌃Tab and ⌃⇧Tab, ⌘1 to ⌘9, and Bigger and Smaller text.
+- **Reading** follows the Mac's rule: the tab in front, in an active scene. One session open in two iPad windows is followed once, and read while either window reads it (`Runners/SessionViewers.swift`).
+- **Reconnecting.** Back from the background, each runner's connection is checked at once, and replaced when it doesn't answer within 5 seconds. Followed sessions pick up from their last position.
+- **Settings and pairing.** The runners and their settings open as a sheet from the sidebar's gear, a runner's context menu, or a notice. Add a Runner and Pair a Device put their buttons in a navigation bar on iPad.
+
+Left for session 2: the composer (the Markdown editor on UIKit, attachments from Photos and Files, dictation), files from sessions (Quick Look, Save to Files, Share), and the TestFlight checks. Ivy has no Simulator app, so the simulator can only be launched and screenshotted, not driven, and it can't pair. Everything with a runner is checked in TestFlight.

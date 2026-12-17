@@ -33,6 +33,11 @@ final class RunnersStore {
         for link in links { link.start() }
     }
 
+    /// The app is back from the background, where its connections may have been closed.
+    func cameBack() {
+        for link in links { link.checkAfterBackground() }
+    }
+
     /// Pairs with the runner a code names, keeping the new device keys in the Secure Enclave, and
     /// starts following it with the connection pairing signed in.
     func pair(code: PairingCode) async throws -> RunnerLink {

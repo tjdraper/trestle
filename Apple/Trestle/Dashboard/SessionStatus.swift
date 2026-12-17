@@ -53,6 +53,17 @@ enum SessionStatus: Equatable {
         }
     }
 
+    /// Its symbol's color, where the status shows as a symbol alone, such as on a tab.
+    var color: Color {
+        switch self {
+        case .working: .blue
+        case .needsYou: .orange
+        case .problem: .red
+        case .unread: .accentColor
+        case .inTerminal, .none: .secondary
+        }
+    }
+
     /// Whether it belongs in Needs You: a request, a form, a problem, or unread messages.
     var needsYou: Bool {
         switch self {

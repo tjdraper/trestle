@@ -13,35 +13,7 @@ struct AddRunnerSheet: View {
     @State private var failure: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Add a Runner").font(.title2)
-            Text("""
-                On a device already paired with the runner, or at its computer, open a pairing window: \
-                Pair a Device in Trestle, or trestle pair in a terminal. Then paste its code here.
-                """)
-                .fixedSize(horizontal: false, vertical: true)
-            TextField("trestle-pair-1.…", text: $text, axis: .vertical)
-                .lineLimit(3...5)
-                .font(.body.monospaced())
-                .textFieldStyle(.roundedBorder)
-            Button("Read a QR Code from a Picture…") { isChoosingImage = true }
-            if let failure {
-                Text(failure).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                if isPairing { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                Button("Pair", action: pair)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(text.isEmpty || isPairing)
-            }
-        }
-        .padding(24)
-        #if os(macOS)
-        .frame(width: 480)
-        #endif
-        .fileImporter(isPresented: $isChoosingImage, allowedContentTypes: [.image]) { result in
+        layout.fileImporter(isPresented: $isChoosingImage, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return }
             Task {
                 let scoped = url.startAccessingSecurityScopedResource()
@@ -54,6 +26,68 @@ struct AddRunnerSheet: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var layout: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Add a Runner").font(.title2)
+            content
+            HStack {
+                if isPairing { ProgressView().controlSize(.small) }
+                Spacer()
+                cancelButton
+                pairButton
+            }
+        }
+        .padding(24)
+        .frame(width: 480)
+        #else
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(24)
+            }
+            .navigationTitle("Add a Runner")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { cancelButton }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isPairing { ProgressView() } else { pairButton }
+                }
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder private var content: some View {
+        Text("""
+            On a device already paired with the runner, or at its computer, open a pairing window: \
+            Pair a Device in Trestle, or trestle pair in a terminal. Then paste its code here.
+            """)
+            .fixedSize(horizontal: false, vertical: true)
+        TextField("trestle-pair-1.…", text: $text, axis: .vertical)
+            .lineLimit(3...5)
+            .font(.body.monospaced())
+            .textFieldStyle(.roundedBorder)
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            #endif
+        Button("Read a QR Code from a Picture…") { isChoosingImage = true }
+        if let failure {
+            Text(failure).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel", role: .cancel) { dismiss() }
+    }
+
+    private var pairButton: some View {
+        Button("Pair", action: pair)
+            .keyboardShortcut(.defaultAction)
+            .disabled(text.isEmpty || isPairing)
     }
 
     private func pair() {

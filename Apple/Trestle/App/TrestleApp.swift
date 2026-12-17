@@ -2,11 +2,12 @@ import SwiftUI
 
 @main
 struct TrestleApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var runners = RunnersStore()
-    @State private var tabs = SessionTabs()
     @State private var downloads = FileDownloads()
     @State private var notices = NoticesStore()
     #if os(macOS)
+    @State private var tabs = SessionTabs()
     @State private var palette = CommandPalettePresenter()
     @State private var updater = AppUpdater()
     @State private var alerts = SessionAlerts()
@@ -25,9 +26,27 @@ struct TrestleApp: App {
                 TranscriptTextSizeMenu()
             }
         #else
-        WindowGroup { dashboard }
+        WindowGroup(for: WindowTabs.self) { $tabs in
+            TabbedWindow(value: $tabs)
+                .environment(runners)
+                .environment(downloads)
+                .environment(notices)
+                .task {
+                    runners.start()
+                    PreloadedTranscriptPage.preload()
+                }
+        }
+        .commands {
+            DashboardMenus(tabs: nil)
+            TabMenus()
+            TranscriptTextSizeMenu()
+        }
+        .onChange(of: scenePhase) { old, new in
+            if old == .background, new != .background { runners.cameBack() }
+        }
         #endif
 
+        #if os(macOS)
         // A window without a session is a draft, which becomes the session's window once its first
         // prompt starts it.
         WindowGroup("Session", id: SessionTabs.session, for: SessionReference.self) { reference in
@@ -38,20 +57,15 @@ struct TrestleApp: App {
                     DraftWindow(reference: reference)
                 }
             }
-            #if os(macOS)
             .modifier(StartsSessionAlerts(alerts: alerts))
-            #endif
             .environment(runners)
             .environment(tabs)
             .environment(downloads)
             .environment(notices)
-            #if os(macOS)
             .environment(updater)
-            #endif
             .task { runners.start() }
         }
 
-        #if os(macOS)
         // The runners, their pairing, and their settings, as E1 built them, and how sessions show
         // on this device. A window rather than a Settings scene, whose preference toolbar pushes the split
         // view's buttons below a centered title, whatever toolbar style it's given.
@@ -73,23 +87,21 @@ struct TrestleApp: App {
         #endif
     }
 
+    #if os(macOS)
     private var dashboard: some View {
         DashboardView()
-            #if os(macOS)
             .onAppear(perform: MoveToApplications.offerIfNeeded)
             .modifier(OpensFirstRunAtLaunch())
             .modifier(AsksAboutRunnerLeftBehind())
             .modifier(StartsSessionAlerts(alerts: alerts))
-            #endif
             .environment(runners)
             .environment(tabs)
             .environment(notices)
-            #if os(macOS)
             .environment(updater)
-            #endif
             .task {
                 runners.start()
                 PreloadedTranscriptPage.preload()
             }
     }
+    #endif
 }

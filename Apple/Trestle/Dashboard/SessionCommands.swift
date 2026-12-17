@@ -137,7 +137,11 @@ extension FocusedValues {
 
 /// The menu bar's commands for the dashboard: New Session, Search, and the Session menu.
 struct DashboardMenus: Commands {
-    let tabs: SessionTabs
+    /// The Mac's. Each iPad window has its own, which is the key window's while it's in front.
+    let tabs: SessionTabs?
+    #if os(iOS)
+    @FocusedValue(\.windowTabs) private var windowTabs
+    #endif
     @FocusedValue(\.sessionCommands) private var commands
     @FocusedValue(\.isEditingDashboardText) private var isEditingText
     @FocusedValue(\.stopTurn) private var stopTurn
@@ -153,7 +157,7 @@ struct DashboardMenus: Commands {
                 if let commands {
                     commands.model.isStartingSession = true
                 } else {
-                    tabs.newSession(at: newSessionPlace ?? DraftPlace(), with: openWindow)
+                    target?.newSession(at: newSessionPlace ?? DraftPlace(), with: openWindow)
                 }
             }
             .keyboardShortcut("n")
@@ -161,7 +165,11 @@ struct DashboardMenus: Commands {
         CommandGroup(after: .pasteboard) {
             Divider()
             Button("Search") {
-                if let commands { commands.model.isSearchFocused = true } else { tabs.showDashboard(with: openWindow) }
+                if let commands {
+                    commands.model.isSearchFocused = true
+                } else {
+                    target?.showDashboard(with: openWindow)
+                }
             }
             .keyboardShortcut("f")
         }
@@ -181,5 +189,13 @@ struct DashboardMenus: Commands {
                 .keyboardShortcut(".")
                 .disabled(stopTurn == nil)
         }
+    }
+
+    private var target: SessionTabs? {
+        #if os(iOS)
+        windowTabs ?? tabs
+        #else
+        tabs
+        #endif
     }
 }

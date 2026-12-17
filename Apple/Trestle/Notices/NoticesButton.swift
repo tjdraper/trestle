@@ -11,6 +11,9 @@ struct NoticesButton: View {
     #if os(macOS)
     @Environment(AppUpdater.self) private var updater
     #endif
+    #if os(iOS)
+    @Environment(SessionTabs.self) private var tabs
+    #endif
     @State private var isShown = false
     /// The runner a login started here runs on, shown in a sheet over this window.
     @State private var loginLink: RunnerLink?
@@ -65,6 +68,8 @@ struct NoticesButton: View {
             isShown = false
             #if os(macOS)
             openWindow(id: RunnersWindow.id)
+            #else
+            tabs.isShowingSettings = true
             #endif
         default:
             performOnThisMac(action)

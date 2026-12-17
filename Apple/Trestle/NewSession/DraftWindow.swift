@@ -26,9 +26,13 @@ struct DraftWindow: View {
         .background(TranscriptBackground.color)
         .attachesDroppedFiles(to: $attachments)
         .navigationTitle("New Session")
-        .focusedSceneValue(\.newSessionPlace, draft.map { DraftPlace(runnerID: $0.runnerID, path: $0.cwd) })
-        .frame(minWidth: 520, minHeight: 400)
+        #if os(iOS)
+        // Its tab names it, and the pickers below say "New Session" too.
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
+        .focusedSceneValueInFront(\.newSessionPlace, draft.map { DraftPlace(runnerID: $0.runnerID, path: $0.cwd) })
         #if os(macOS)
+        .frame(minWidth: 520, minHeight: 400)
         .background(DraftTabWindow(tabs: tabs, joinsFront: openedFromApp))
         #endif
         .onAppear {

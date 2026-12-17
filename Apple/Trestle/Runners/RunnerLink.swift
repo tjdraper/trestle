@@ -44,6 +44,7 @@ final class RunnerLink: Identifiable {
     let harnessUpdates = HarnessUpdates()
     /// The sessions this device's windows follow, which follow again after reconnecting.
     private var followers: [String: SessionFollower] = [:]
+    private var viewers = SessionViewers()
 
     nonisolated let id: String
     private var task: Task<Void, Never>?
@@ -231,7 +232,8 @@ final class RunnerLink: Identifiable {
 
     /// Follows a session for a window, reading it without opening it in its line, so a terminal can
     /// still resume it.
-    func follow(_ sessionId: String) -> SessionFollower {
+    func follow(_ sessionId: String, for viewer: UUID) -> SessionFollower {
+        viewers.add(viewer, to: sessionId)
         if let follower = followers[sessionId] { return follower }
         let follower = SessionFollower(sessionId: sessionId)
         followers[sessionId] = follower
@@ -239,32 +241,12 @@ final class RunnerLink: Identifiable {
         return follower
     }
 
-    /// Whether a person looks at a session a window follows, such as its tab being the selected
-    /// one on screen. The runner counts it read only while one does.
-    func setReading(_ sessionId: String, _ reading: Bool) {
-        guard let follower = followers[sessionId] else { return }
-        follower.reads = reading
-        Task { await sendReading(follower) }
-    }
-
-    /// Only once the runner follows the session for this connection, which refuses it otherwise.
-    private func sendReading(_ follower: SessionFollower) async {
-        guard let connection, let sent = follower.runnerReads, sent != follower.reads else { return }
-        let reading = follower.reads
-        follower.runnerReads = reading
-        do {
-            try await connection.setReading(follower.sessionId, reading)
-        } catch {
-            follower.runnerReads = sent
+    /// Stops following a session once no window follows it.
+    func unfollow(_ sessionId: String, for viewer: UUID) {
+        guard viewers.remove(viewer, from: sessionId) else {
+            setReading(sessionId, false, in: viewer)
+            return
         }
-    }
-
-    /// Whether a window on this device is the one a person is looking at for the session.
-    func isRead(_ sessionId: String) -> Bool {
-        followers[sessionId]?.reads == true
-    }
-
-    func unfollow(_ sessionId: String) {
         guard followers.removeValue(forKey: sessionId) != nil, let connection else { return }
         Task { try? await connection.unfollow(sessionId) }
     }
@@ -311,6 +293,59 @@ final class RunnerLink: Identifiable {
             try? await sessions.reloadProjects(from: connection)
         }
         return follower
+    }
+}
+
+extension RunnerLink {
+    /// Back in the foreground, where iOS may have closed the connection while the app was suspended
+    /// without either end noticing, so it's checked at once rather than at the next attempt.
+    func checkAfterBackground() {
+        guard status == .connected, let connection else {
+            if case .refused = status { return }
+            reconnect()
+            return
+        }
+        let check = AnswerCheck()
+        Task {
+            check.answered = (try? await connection.status()) != nil
+            if !check.answered, self.connection === connection { reconnect() }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            if !check.answered, self.connection === connection { reconnect() }
+        }
+    }
+
+    private final class AnswerCheck {
+        var answered = false
+    }
+}
+
+/// Which sessions a person reads, which the runner counts as read only while they do.
+extension RunnerLink {
+    /// Whether a person looks at a session in a window following it, such as its tab being the
+    /// selected one on screen. The runner counts it read while one window says so.
+    func setReading(_ sessionId: String, _ reading: Bool, in viewer: UUID) {
+        guard let follower = followers[sessionId] else { return }
+        follower.reads = viewers.set(viewer, reading: reading, sessionId)
+        Task { await sendReading(follower) }
+    }
+
+    /// Only once the runner follows the session for this connection, which refuses it otherwise.
+    private func sendReading(_ follower: SessionFollower) async {
+        guard let connection, let sent = follower.runnerReads, sent != follower.reads else { return }
+        let reading = follower.reads
+        follower.runnerReads = reading
+        do {
+            try await connection.setReading(follower.sessionId, reading)
+        } catch {
+            follower.runnerReads = sent
+        }
+    }
+
+    /// Whether a window on this device is the one a person is looking at for the session.
+    func isRead(_ sessionId: String) -> Bool {
+        followers[sessionId]?.reads == true
     }
 }
 
