@@ -20,9 +20,10 @@ struct DevicesSection: View {
                     }
                 } label: {
                     Text(device.current == true ? "\(device.name) (this device)" : device.name)
-                    Text(device.summary).foregroundStyle(.secondary)
                     if let expiry = device.expiry {
-                        Text(expiry.text).foregroundStyle(expiry.style)
+                        Text("\(device.summary)\n\(Text(expiry.text).foregroundStyle(expiry.style))").foregroundStyle(.secondary)
+                    } else {
+                        Text(device.summary).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -73,11 +74,12 @@ extension Device {
 
     /// The build it last signed in with and when that stops opening, for one that does: in orange
     /// within the two weeks warnings are sent in, and in red once it has.
-    var expiry: (text: String, style: Color)? {
+    var expiry: (text: String, style: AnyShapeStyle)? {
         guard let app, let expiresAt = app.expiresAt else { return nil }
         let build = "Trestle \(app.version) (\(app.build))"
-        if expiresAt <= .now { return ("\(build) has expired", .red) }
+        if expiresAt <= .now { return ("\(build) has expired", AnyShapeStyle(.red)) }
         let isSoon = expiresAt.timeIntervalSinceNow <= 14 * 24 * 60 * 60
-        return ("\(build) expires \(expiresAt.formatted(date: .abbreviated, time: .omitted))", isSoon ? .orange : .secondary)
+        let text = "\(build) expires \(expiresAt.formatted(date: .abbreviated, time: .omitted))"
+        return (text, isSoon ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
     }
 }
