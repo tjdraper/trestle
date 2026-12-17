@@ -72,3 +72,9 @@ Session 5 followed the fourth TestFlight run:
 - **Mode, model, and effort** reach every device with the session open when one changes them. The runner sends the change as ACP's own update, which the Claude adapter leaves out. This needs the runners updated.
 - **Following the end:** sending jumps to the end and follows the reply, a message that changes height, such as once its image loads, keeps the end in view, and on a touch screen only a finger, a trackpad, or a glide from one lets go of it, so the keyboard and the composer coming and going don't.
 - **Still open:** the app froze once on the iPhone while a session was working, and its crash report hasn't reached App Store Connect. The panel and the keyboard's reader could feed each other, which is fixed, but nothing yet says that was it. A transcript also showed blank twice in the simulator while it was starting up, and not once in 56 opens after.
+
+Session 6 fixed how the transcript scrolls at its ends, found in the fourth TestFlight build (2026.2 (9)):
+
+- **Bouncing at either end:** iOS lets a scroll run past the end or the top and bounces it back, and the transcript set its position on every frame meanwhile, so the two pulled against each other. Now a person's scroll finishes on its own. A reply streaming in shows during the bounce, and the transcript goes back to following the end a tenth of a second after the list comes to rest. Films of swipes in the simulator, measured frame by frame, showed the old build turning back and forth up to 23 times in one bounce, and the new one turning once.
+- **A scroll that stops just short of the end** stays where it stopped until there's more to show, rather than snapping down.
+- **The Mac and the Linux app** share this code. Scrolling there wasn't tried by hand.

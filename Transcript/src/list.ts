@@ -17,6 +17,8 @@ const maxCachedViews = 300;
 const endSlack = 24;
 // The longest a glide goes between scroll events, in milliseconds.
 const glideGap = 250;
+// How long after its last scroll event a list that a person moved has come to rest, in milliseconds.
+const settleGap = 100;
 
 interface Anchor {
     key: number;
@@ -61,6 +63,14 @@ export class VirtualList {
     // Jumped to the end, which holds until a finger, the mouse, or a key moves the list, since a
     // glide from an earlier flick can go on moving it upward after the jump.
     private jumped = false;
+    // Told where to be, or given other content, so the next render sets the position whatever the list
+    // is doing.
+    private mustPlace = false;
+    // Something other than scrolling called for a render while a person's scroll was still moving.
+    private changedInMotion = false;
+    private settleTimer: number | undefined;
+    // Where the end was when the list was last past it, which is as far up as its bounce goes.
+    private bounceEnd: number | undefined;
     // The position this list last set, so its own scroll event isn't taken for a person's.
     private setScrollTop: number | undefined;
 
@@ -79,6 +89,7 @@ export class VirtualList {
                 this.jumped = false;
                 this.movedByPersonAt = performance.now();
                 if (event.deltaY < 0 && this.stickToEnd && this.scroller.scrollTop > 0) {
+                    this.bounceEnd = undefined;
                     this.stickToEnd = false;
                     this.pendingAnchor = undefined;
                 }
@@ -90,6 +101,7 @@ export class VirtualList {
             () => {
                 this.touching = true;
                 this.jumped = false;
+                this.bounceEnd = undefined;
                 this.stickToEnd = false;
                 this.pendingAnchor = undefined;
             },
@@ -102,7 +114,7 @@ export class VirtualList {
             // decides when its scroll events stop.
             if (this.distanceFromEnd() <= endSlack) {
                 this.stickToEnd = true;
-                this.schedule();
+                this.settleLater();
             }
         };
         scroller.addEventListener("touchend", lifted, { passive: true });
@@ -147,6 +159,7 @@ export class VirtualList {
         this.content.replaceChildren();
         this.offsetsValid = false;
         this.stickToEnd = true;
+        this.mustPlace = true;
         this.pendingAnchor = undefined;
         this.schedule();
     }
@@ -171,6 +184,7 @@ export class VirtualList {
         }
         this.jumped = false;
         this.stickToEnd = false;
+        this.mustPlace = true;
         this.pendingAnchor = { key: item.key, offset: 0 };
         this.schedule();
     }
@@ -178,6 +192,7 @@ export class VirtualList {
     scrollToEnd(): void {
         this.stopMomentum();
         this.jumped = true;
+        this.mustPlace = true;
         this.stickToEnd = true;
         this.pendingAnchor = undefined;
         this.schedule();
@@ -206,6 +221,7 @@ export class VirtualList {
         this.stopMomentum();
         this.jumped = false;
         this.stickToEnd = false;
+        this.mustPlace = true;
         this.pendingAnchor = this.items[0] ? { key: this.items[0].key, offset: 0 } : undefined;
         this.schedule();
     }
@@ -225,6 +241,11 @@ export class VirtualList {
     }
 
     private schedule(): void {
+        this.changedInMotion = true;
+        this.renderSoon();
+    }
+
+    private renderSoon(): void {
         if (!this.frame) {
             this.frame = requestAnimationFrame(() => {
                 this.frame = 0;
@@ -265,14 +286,56 @@ export class VirtualList {
         if (byPerson) {
             this.movedByPersonAt = performance.now();
         }
-        const letsGo = !(this.stickToEnd && endMovedUp) && (byPerson || !this.touchScreen);
+        if (distance < 0) {
+            this.bounceEnd = this.end();
+        }
+        const bouncingBack = this.bounceEnd !== undefined && top >= this.bounceEnd - 1;
+        const layoutMovedIt = this.stickToEnd && (endMovedUp || bouncingBack);
+        const letsGo = !layoutMovedIt && (byPerson || !this.touchScreen);
         if (movedUp && distance >= 1 && !this.jumped && letsGo) {
             this.stickToEnd = false;
         } else if (distance <= endSlack && !this.touching) {
             this.stickToEnd = true;
         }
         this.pendingAnchor = undefined;
-        this.schedule();
+        this.renderSoon();
+        this.settleLater();
+    }
+
+    // iOS and macOS let a scroll run past either end and bounce back, and setting the position stops
+    // that where it is, as it stops any glide. So a person's scroll finishes on its own, and the list
+    // goes back to following the end once it has.
+    private leavesPositionAlone(): boolean {
+        if (this.mustPlace || this.jumped || !this.inMotion()) {
+            return false;
+        }
+        return this.stickToEnd || this.isPastEitherEnd();
+    }
+
+    private inMotion(): boolean {
+        return this.touching || performance.now() - this.movedByPersonAt < settleGap;
+    }
+
+    private isPastEitherEnd(): boolean {
+        return this.scroller.scrollTop < 0 || this.distanceFromEnd() < 0;
+    }
+
+    private settleLater(): void {
+        clearTimeout(this.settleTimer);
+        this.settleTimer = window.setTimeout(() => {
+            if (this.inMotion()) {
+                // A finger holding still settles once it lifts.
+                if (!this.touching) {
+                    this.settleLater();
+                }
+                return;
+            }
+            this.bounceEnd = undefined;
+            // With nothing new to show, a glide that stopped just short of the end stays there.
+            if (this.changedInMotion || this.isPastEitherEnd()) {
+                this.renderSoon();
+            }
+        }, settleGap);
     }
 
     private end(): number {
@@ -339,9 +402,14 @@ export class VirtualList {
         }
         this.pendingAnchor = undefined;
         this.keepFromEnd = undefined;
+        this.mustPlace = false;
+        if (!this.inMotion()) {
+            this.changedInMotion = false;
+        }
         this.lastEnd = this.end();
         this.lastContentHeight = this.content.getBoundingClientRect().height;
-        const atEnd = this.distanceFromEnd() <= endSlack;
+        // While a bounce finishes, a reply can have put the end further down.
+        const atEnd = this.stickToEnd || this.distanceFromEnd() <= endSlack;
         if (atEnd !== this.lastAtEnd) {
             this.lastAtEnd = atEnd;
             post({ type: "scrolled", atEnd });
@@ -407,7 +475,7 @@ export class VirtualList {
             target = reserve + top;
         }
         target = Math.max(0, Math.min(target, this.scroller.scrollHeight - viewport));
-        if (Math.abs(this.scroller.scrollTop - target) >= 1) {
+        if (!this.leavesPositionAlone() && Math.abs(this.scroller.scrollTop - target) >= 1) {
             this.scroller.scrollTop = target;
             this.setScrollTop = this.scroller.scrollTop;
             this.lastScrollTop = this.setScrollTop;

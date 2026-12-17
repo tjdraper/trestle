@@ -72,3 +72,5 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F3:** Sending a prompt, with and without an image, follows the reply to its end, also after scrolling up first. Opening and closing the composer keeps the end in view.
 - [ ] **F3:** With the runners updated, changing a session's mode, model, or effort on one device shows on another that has it open, without opening it again.
 - [ ] **F3:** The app doesn't freeze while a session works, with the composer as a pill, open, and full screen.
+- [ ] **F3:** Swiping past the end or the top of a transcript stretches and bounces back smoothly, as in other iPhone apps, also while a reply streams in. The reply goes on showing during the bounce, and the transcript follows it again afterwards, without Jump to End appearing.
+- [ ] **F3:** On the Mac, scrolling past either end of a transcript with the trackpad bounces back smoothly, and scrolling up while a reply streams stays where it's left.

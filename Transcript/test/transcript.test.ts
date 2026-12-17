@@ -627,11 +627,11 @@ test("the page loads only its own files, with no inline script", () => {
 
 describe("following the end", () => {
     // happy-dom does no layout, so the test says how tall things are, and when they changed.
-    function openWithLayout({ touch = false } = {}) {
+    function openWithLayout({ touch: touchScreen = false } = {}) {
         const size = { item: 100, viewport: 300 };
         const resized = new Map<string, () => void>();
         const page = openTranscript((window) => {
-            (window as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: touch });
+            (window as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: touchScreen });
             (window as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
                 private readonly callback: () => void;
                 constructor(callback: () => void) {
@@ -667,7 +667,10 @@ describe("following the end", () => {
             resized.get("items")?.();
             await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
         };
-        return { ...page, size, say, end, scrollTo, contentResized };
+        const touch = (kind: "touchstart" | "touchend") => root.dispatchEvent(new window.Event(kind));
+        // Long enough without a scroll event for the list to count as at rest, and to draw again.
+        const settled = () => new Promise((resolve) => setTimeout(resolve, 250));
+        return { ...page, size, say, end, scrollTo, contentResized, touch, settled };
     }
 
     test("an image that loads late keeps the end in view", async () => {
@@ -729,6 +732,100 @@ describe("following the end", () => {
 
         page.receive({ type: "scroll", to: "end" });
         page.events([page.say("six")]);
+
+        assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("a bounce past the end is left to finish", () => {
+        const page = openWithLayout({ touch: true });
+        const end = page.end();
+
+        page.touch("touchstart");
+        page.scrollTo(end + 60);
+        page.window.trestle.flush();
+        assert.equal(page.root.scrollTop, end + 60);
+
+        page.touch("touchend");
+        page.scrollTo(end + 40);
+        page.window.trestle.flush();
+        assert.equal(page.root.scrollTop, end + 40);
+    });
+
+    test("a bounce past the top is left to finish", () => {
+        const page = openWithLayout({ touch: true });
+
+        page.touch("touchstart");
+        page.scrollTo(-60);
+        page.window.trestle.flush();
+        assert.equal(page.root.scrollTop, -60);
+
+        page.touch("touchend");
+        page.scrollTo(-40);
+        page.events([page.say("six")]);
+        assert.equal(page.root.scrollTop, -40);
+    });
+
+    test("a reply streaming into a bounce shows at once, and is followed once the bounce is over", async () => {
+        const page = openWithLayout({ touch: true });
+        const end = page.end();
+        page.touch("touchstart");
+        page.scrollTo(end + 60);
+        page.touch("touchend");
+        page.scrollTo(end + 40);
+
+        page.events([page.say("six")]);
+        assert.ok(page.text().includes("six"));
+        assert.equal(page.root.scrollTop, end + 40);
+
+        page.scrollTo(end + 10);
+        page.events([page.say("seven")]);
+        assert.equal(page.root.scrollTop, end + 10);
+
+        await page.settled();
+        assert.equal(page.root.scrollTop, page.end());
+        assert.ok(page.sent("scrolled").every((message) => message.atEnd));
+    });
+
+    test("a flick up just after a bounce lets go of the end", async () => {
+        const page = openWithLayout({ touch: true });
+        const end = page.end();
+        page.touch("touchstart");
+        page.scrollTo(end + 60);
+        page.touch("touchend");
+        page.scrollTo(end);
+
+        page.touch("touchstart");
+        page.touch("touchend");
+        page.scrollTo(end - 80);
+        page.events([page.say("six")]);
+        await page.settled();
+
+        assert.equal(page.root.scrollTop, end - 80);
+    });
+
+    test("a glide that stops just short of the end stays there until there's more to show", async () => {
+        const page = openWithLayout({ touch: true });
+        const short = page.end() - 10;
+        page.touch("touchstart");
+        page.scrollTo(page.end() - 100);
+        page.touch("touchend");
+        page.scrollTo(short);
+
+        await page.settled();
+        assert.equal(page.root.scrollTop, short);
+
+        page.events([page.say("six")]);
+        assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("jumping to the end doesn't wait for a glide to finish", () => {
+        const page = openWithLayout({ touch: true });
+        page.touch("touchstart");
+        page.scrollTo(100);
+        page.touch("touchend");
+        page.scrollTo(80);
+
+        page.receive({ type: "scroll", to: "end" });
 
         assert.equal(page.root.scrollTop, page.end());
     });
