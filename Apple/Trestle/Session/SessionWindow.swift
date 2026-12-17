@@ -19,7 +19,8 @@ struct SessionWindow: View {
     @State private var isSeen = false
     /// This window, among others that may show the same session.
     @State private var viewer = UUID()
-    @State private var attachments: [PromptAttachment] = []
+    /// The window's own on the Mac, and on iPhone and iPad the one the window keeps for the session.
+    @State private var prompt = PromptDraft()
     #if os(iOS)
     /// Whether the window is wide enough for the width pills beside the title and the other
     /// controls, which a narrow one squeezes until they can't be read.
@@ -43,12 +44,15 @@ struct SessionWindow: View {
                         }
                     FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
                     SessionBar(link: link, follower: follower, width: width)
-                    Composer(link: link, target: .session(follower), width: width, attachments: $attachments)
+                    WorkingLine(state: follower.state, width: width)
+                    Composer(
+                        link: link, target: .session(follower), width: width, text: $prompt.text, attachments: $prompt.attachments
+                    )
                 }
                 .background(TranscriptScrollKeys(bridge: bridge))
                 // Down to the window's edge, below the composer.
                 .background(TranscriptBackground.color)
-                .attachesDroppedFiles(to: $attachments)
+                .attachesDroppedFiles(to: $prompt.attachments)
             } else if link == nil {
                 ContentUnavailableView("Runner Not Found", systemImage: "server.rack")
             } else {
@@ -137,15 +141,29 @@ struct SessionWindow: View {
         }
         .task(id: reference) {
             guard let link else { return }
+            #if os(macOS)
             let follower = link.follow(reference.sessionId, for: viewer)
             let files = SessionFiles(link: link, follower: follower, downloads: downloads)
             bridge = TranscriptBridge(follower: follower, files: files, scrollTo: reference.messageId)
             self.files = files
             self.follower = follower
+            #else
+            // The window keeps the session followed while its tab is open, so it comes back as it was.
+            let screen = tabs.kept.screen(for: reference, on: link, downloads: downloads)
+            viewer = screen.viewer
+            bridge = screen.bridge
+            files = screen.files
+            follower = screen.follower
+            prompt = tabs.kept.draft(for: reference.tabKey)
+            #endif
             link.setReading(reference.sessionId, isSeen, in: viewer)
         }
         .onDisappear {
+            #if os(macOS)
             link?.unfollow(reference.sessionId, for: viewer)
+            #else
+            link?.setReading(reference.sessionId, false, in: viewer)
+            #endif
         }
     }
 

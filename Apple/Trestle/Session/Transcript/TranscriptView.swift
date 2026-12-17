@@ -15,6 +15,8 @@ struct TranscriptView: View {
                 if !bridge.isAtEnd {
                     Button("Jump to End", systemImage: "arrow.down") { bridge.scroll("end") }
                         .labelStyle(.iconOnly)
+                        .font(.body.weight(.semibold))
+                        .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                         .controlSize(.large)
                         .help("Jump to the end (⌘↓)")

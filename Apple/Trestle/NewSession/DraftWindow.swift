@@ -9,9 +9,13 @@ struct DraftWindow: View {
     @Environment(SessionTabs.self) private var tabs
     @Binding var reference: SessionReference?
     @State private var draft: SessionDraft?
-    @State private var attachments: [PromptAttachment] = []
+    /// The prompt an iPhone or iPad window keeps for this new session, so it outlasts the screen.
+    var keptPrompt: PromptDraft?
+    @State private var ownPrompt = PromptDraft()
     @State private var openedFromApp = false
     @AppStorage(TranscriptWidth.defaultKey) private var width = TranscriptWidth.standard
+
+    private var prompt: PromptDraft { keptPrompt ?? ownPrompt }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,12 +23,15 @@ struct DraftWindow: View {
                 DraftPlacePickers(draft: draft)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let link = runners.links.first(where: { $0.id == draft.runnerID }), link.status == .connected {
-                    Composer(link: link, target: .draft(draft), width: width, attachments: $attachments)
+                    Composer(
+                        link: link, target: .draft(draft), width: width, text: Bindable(prompt).text,
+                        attachments: Bindable(prompt).attachments
+                    )
                 }
             }
         }
         .background(TranscriptBackground.color)
-        .attachesDroppedFiles(to: $attachments)
+        .attachesDroppedFiles(to: Bindable(prompt).attachments)
         .navigationTitle("New Session")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

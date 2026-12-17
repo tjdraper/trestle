@@ -16,6 +16,7 @@ export type Outbound =
     | { type: "trustRunnerImages" }
     | { type: "fileMenu"; path: string; x: number; y: number }
     | { type: "previewImage"; data: string; mimeType: string; name: string }
+    | { type: "imageMenu"; data: string; mimeType: string; name: string; x: number; y: number }
     | { type: "scrolled"; atEnd: boolean }
     | { type: "painted" };
 

@@ -77,11 +77,26 @@ struct MarkdownEditor: UIViewRepresentable {
         }
     }
 
+    /// As tall as the text, from `minLines` up to `maxLines` and the composer's height limit, or
+    /// all the height offered while the composer fills the screen. The text view scrolls the rest.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerTextView, context: Context) -> CGSize? {
         let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
         let width = proposed ?? (uiView.bounds.width > 0 ? uiView.bounds.width : 400)
-        let height = context.coordinator.measure(width: width, lines: minLines ... maxLines)
-        return CGSize(width: width, height: height)
+        let environment = context.environment
+        let natural = context.coordinator.measure(width: width, lines: minLines ... Int(Int16.max))
+        let lineLimit = context.coordinator.measure(width: width, lines: minLines ... maxLines)
+        let limit = min(lineLimit, environment.composerTextMaxHeight ?? .infinity)
+        reportOverflow(natural > limit + 1)
+        if environment.composerFillsHeight, let offered = proposal.height, offered.isFinite {
+            return CGSize(width: width, height: max(offered, limit))
+        }
+        return CGSize(width: width, height: min(natural, limit))
+    }
+
+    /// After the layout pass, which mustn't change what the composer shows.
+    private func reportOverflow(_ overflows: Bool) {
+        guard let proxy, proxy.overflows != overflows else { return }
+        Task { @MainActor in proxy.overflows = overflows }
     }
 
     @MainActor
@@ -175,11 +190,27 @@ struct MarkdownEditor: UIViewRepresentable {
     }
 }
 
+extension View {
+    /// Whether the editor has the keyboard, for the composer's button that hides it.
+    func tracksEditing(of proxy: EditorProxy, in isEditing: Binding<Bool>) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { note in
+            if note.object as? UITextView === proxy.textView { isEditing.wrappedValue = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { note in
+            if note.object as? UITextView === proxy.textView { isEditing.wrappedValue = false }
+        }
+    }
+}
+
 /// The composer's way into the editor, for edits that start outside the text, such as completing
 /// a command or a mention.
 @MainActor
+@Observable
 final class EditorProxy {
-    weak var textView: UITextView?
+    @ObservationIgnored weak var textView: UITextView?
+    /// Whether the text runs past the composer's height limit, so the composer offers to fill the
+    /// screen.
+    fileprivate(set) var overflows = false
 
     /// Replaces `range` as if typed, so Undo takes it back, and leaves the insertion point after it.
     func replace(_ range: NSRange, with replacement: String) {

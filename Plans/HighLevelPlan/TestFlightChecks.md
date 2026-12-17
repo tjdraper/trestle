@@ -42,7 +42,6 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F3:** Text size, from the title's menu in a session, makes the transcript and composer text smaller and bigger.
 - [ ] **F3:** On the iPad, the title's menu lists the tabs too, and the tab bar, width, and text size controls are as before.
 - [ ] **F3:** On the iPhone, back from the list to the sidebar's places shows none chosen. Tapping All Sessions, or any other, opens it, and going back and forth never lands on All Sessions by itself.
-- [ ] **F3:** Swiping from the left edge of a session slides it aside over the dashboard and goes back to it. A short swipe springs back.
 - [ ] **F3:** With the transcript at its end, bringing up the keyboard keeps its last message in view above the composer.
 - [ ] **F3:** While the keyboard is up on the iPhone, a button beside send hides it.
 - [ ] **F3:** A long prompt grows the composer to about a third of the room above the keyboard, then scrolls, on the iPhone and the iPad.
@@ -50,3 +49,11 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F3:** An image copied from the transcript pastes into the composer as an attachment. Save to Photos on it asks for access once, then saves, without the app closing.
 - [ ] **F3:** The iPhone app stays in portrait when the phone turns. The iPad still turns.
 - [ ] **F3:** Settings › Sessions on the iPhone has the text size and no width.
+- [ ] **F3:** On the iPhone, tapping a session slides it in over the list, and the back button or a swipe from the left edge slides it away, with the list moving as in other apps.
+- [ ] **F3:** A prompt typed and an image attached in a session are still there after going to the dashboard and to another session and back.
+- [ ] **F3:** A long prompt stops growing at about a quarter of the room above the keyboard on the iPhone and scrolls, without covering the controls, and an empty composer is two lines tall. The corner button fills the screen with the prompt and back, and sending shrinks it.
+- [ ] **F3:** Tapping the bell in a session that's working opens Notices without the app closing.
+- [ ] **F3:** While a turn runs, "Working…" with a spinner and the time shows above the composer, on the iPhone, the iPad, and the Mac.
+- [ ] **F3:** Jump to End is a round button that's easy to tap, and it reaches the end even while the transcript is still gliding.
+- [ ] **F3:** Pinching or double-tapping the transcript doesn't zoom it.
+- [ ] **F3:** Holding a finger on an image in the transcript shows Copy, Save to Photos, and Share. Share to Messages sends the picture.

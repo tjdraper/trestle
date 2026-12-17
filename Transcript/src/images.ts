@@ -39,13 +39,66 @@ function previewable(image: HTMLImageElement, data: string, mimeType: string, na
     image.setAttribute("role", "button");
     image.setAttribute("aria-label", image.alt ? `Preview ${image.alt}` : "Preview image");
     const preview = () => post({ type: "previewImage", data, mimeType, name });
-    image.addEventListener("click", preview);
+    const pressed = longPress(image, (x, y) => post({ type: "imageMenu", data, mimeType, name, x, y }));
+    image.addEventListener("click", () => {
+        if (!pressed()) {
+            preview();
+        }
+    });
     image.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             preview();
         }
     });
+}
+
+// A touch held still on an image shows the app's menu for it, in place of WebKit's, whose Share
+// hands over the image's blob: address with it, which an app such as Messages sends as text. Returns
+// whether the touch that just ended showed it, so it doesn't also count as a tap.
+function longPress(element: HTMLElement, show: (x: number, y: number) => void): () => boolean {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start = { x: 0, y: 0 };
+    let shown = false;
+    const cancel = () => {
+        clearTimeout(timer);
+        timer = undefined;
+    };
+    element.addEventListener(
+        "touchstart",
+        (event) => {
+            const touch = event.touches[0];
+            if (!touch || event.touches.length > 1) {
+                cancel();
+                return;
+            }
+            shown = false;
+            start = { x: touch.clientX, y: touch.clientY };
+            timer = setTimeout(() => {
+                timer = undefined;
+                shown = true;
+                show(start.x, start.y);
+            }, 500);
+        },
+        { passive: true },
+    );
+    element.addEventListener(
+        "touchmove",
+        (event) => {
+            const touch = event.touches[0];
+            if (touch && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) {
+                cancel();
+            }
+        },
+        { passive: true },
+    );
+    element.addEventListener("touchend", cancel);
+    element.addEventListener("touchcancel", cancel);
+    return () => {
+        const wasShown = shown;
+        shown = false;
+        return wasShown;
+    };
 }
 
 function fileName(location: string): string {

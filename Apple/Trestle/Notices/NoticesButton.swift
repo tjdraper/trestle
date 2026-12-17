@@ -13,6 +13,7 @@ struct NoticesButton: View {
     #endif
     #if os(iOS)
     @Environment(SessionTabs.self) private var tabs
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var isShown = false
     /// The runner a login started here runs on, shown in a sheet over this window.
@@ -38,14 +39,36 @@ struct NoticesButton: View {
                 .accessibilityLabel(notices.isEmpty ? "Notices" : "\(notices.count) Notices")
             }
             .help(notices.isEmpty ? "Nothing needs attention" : "What needs attention across your runners")
-            .popover(isPresented: $isShown, arrowEdge: .bottom) {
+            .popover(isPresented: shown(asSheet: false), arrowEdge: .bottom) {
                 NoticesView(notices: notices, failure: failure, perform: perform)
             }
         }
         .task { store.start() }
-        .sheet(isPresented: Binding(get: { loginLink?.login != nil }, set: { if !$0 { endLogin() } })) {
-            if let loginLink { LineLoginSheet(link: loginLink) }
+        #if os(iOS)
+        // A plain sheet at a compact width, rather than the popover iOS turns into a sheet that grows
+        // out of the button. That one crashes when the button is drawn again as it opens, as a
+        // working session's toolbar often is.
+        .sheet(isPresented: shown(asSheet: true)) {
+            TimelineView(.everyMinute) { context in
+                NoticesView(notices: store.notices(runners: runners, app: app, now: context.date), failure: failure, perform: perform)
+            }
         }
+        #endif
+        // On a view of its own, since one view presents only one sheet at a time.
+        .background {
+            Color.clear.sheet(isPresented: Binding(get: { loginLink?.login != nil }, set: { if !$0 { endLogin() } })) {
+                if let loginLink { LineLoginSheet(link: loginLink) }
+            }
+        }
+    }
+
+    private func shown(asSheet: Bool) -> Binding<Bool> {
+        #if os(iOS)
+        let presentsAsSheet = sizeClass == .compact
+        #else
+        let presentsAsSheet = false
+        #endif
+        return Binding(get: { isShown && presentsAsSheet == asSheet }, set: { isShown = $0 })
     }
 
     private var app: AppNotices {

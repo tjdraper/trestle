@@ -4,7 +4,7 @@ import TrestleKit
 
 extension View {
     /// The window's tabs as a menu from the screen's title, as Locus Git Gui switches repositories
-    /// on iPhone. At a compact width, such as on iPhone, it takes the tab bar's place, and a session
+    /// on iPhone. At a compact width it takes the tab bar's place. In a narrow iPad window, a session
     /// or a new session also gets a button back to the dashboard, which stays open behind it.
     func quickSwitcher(isDashboard: Bool = false) -> some View {
         modifier(QuickSwitcher(isDashboard: isDashboard))
@@ -26,7 +26,8 @@ private struct QuickSwitcher: ViewModifier {
         content
             .toolbarTitleMenu { menu }
             .toolbar {
-                if isCompact, !isDashboard {
+                // A phone pushes the session, and has the navigation stack's own back button.
+                if isCompact, !isDashboard, UIDevice.current.userInterfaceIdiom != .phone {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Dashboard", systemImage: "chevron.backward") { tabs.window.front = .dashboard }
                     }

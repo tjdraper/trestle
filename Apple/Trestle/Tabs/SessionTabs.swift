@@ -51,6 +51,8 @@ final class SessionTabs {
     /// Whether the window shows the runners and this device's settings, which have a window of
     /// their own on the Mac.
     var isShowingSettings = false
+    /// The open sessions' transcripts and unsent prompts, apart from their screens.
+    let kept = KeptSessions()
 
     init(window: WindowTabs) {
         self.window = window

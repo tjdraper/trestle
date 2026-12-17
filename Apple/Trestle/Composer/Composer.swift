@@ -15,10 +15,11 @@ struct Composer: View {
     let link: RunnerLink
     let target: Target
     let width: TranscriptWidth
+    /// Held by the tab, so an unsent prompt outlasts the composer.
+    @Binding var text: String
     /// Held by the tab, since a file dropped anywhere on it attaches.
     @Binding var attachments: [PromptAttachment]
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
-    @State private var text = ""
     @State private var isSending = false
     @State private var failure: String?
     /// Changes chosen while the session isn't open in its line, which the first send applies.
@@ -28,8 +29,9 @@ struct Composer: View {
     /// one. Typing only hides a suggestion until the box is empty again.
     @State private var dismissedSuggestion: String?
     #if os(iOS)
-    @Environment(\.composerTextMaxHeight) private var textMaxHeight
     @State private var isEditing = false
+    /// Whether the text fills the screen above the controls, covering the transcript.
+    @State private var isExpanded = false
     #endif
 
     var body: some View {
@@ -74,6 +76,9 @@ struct Composer: View {
         .transcriptColumn(width)
         .padding(.top, 4)
         .padding(.bottom, 10)
+        #if os(iOS)
+        .fillsScreen(isExpanded)
+        #endif
         .background(TranscriptBackground.color)
         .focusedSceneValueInFront(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
         .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
@@ -96,13 +101,8 @@ struct Composer: View {
         }
         .padding(.trailing, 6)
         #if os(iOS)
-        .frame(maxHeight: textMaxHeight)
-        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { note in
-            if note.object as? UITextView === completer.proxy.textView { isEditing = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { note in
-            if note.object as? UITextView === completer.proxy.textView { isEditing = false }
-        }
+        .expandable($isExpanded, overflows: completer.proxy.overflows)
+        .tracksEditing(of: completer.proxy, in: $isEditing)
         #endif
     }
 
@@ -262,6 +262,9 @@ struct Composer: View {
             if text.trimmingCharacters(in: .whitespacesAndNewlines) == prompt {
                 text = ""
                 completer.sent()
+                #if os(iOS)
+                isExpanded = false
+                #endif
             }
         }
     }

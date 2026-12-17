@@ -31,7 +31,6 @@ Session 1 built the phone's layout, seen in the simulator only as far as it can 
 Session 2 followed the first TestFlight run on the iPhone:
 
 - **The sidebar's places** show none as chosen on a phone while they're in front, and choosing the one shown already opens it again. Going back to them no longer picks All Sessions, which had sent the dashboard back into it.
-- **Back from a session** by swiping from the leading edge, with the session following the finger over the dashboard, since a session isn't pushed on a navigation stack the system's swipe could use.
 - **Hiding the keyboard:** a button beside send while the keyboard is up at a compact width, since the iPhone's keyboard has no key or bar for it.
 - **The composer's text** is limited to a third of the room above the keyboard on iPhone and iPad, then scrolls (`Composer/ComposerHeightLimit.swift`). The Mac keeps its limit of 12 lines.
 - **Notices** on a phone is a sheet with a title and Done, opening at half height.
@@ -40,3 +39,15 @@ Session 2 followed the first TestFlight run on the iPhone:
 - **The iPhone stays in portrait,** since landscape leaves no room for the composer above the keyboard. The iPad turns as before.
 - **Settings › Sessions** has no width on iPhone, whose conversation always runs the screen's width.
 - **The transcript at its end** stays there when its view gets shorter, such as when the keyboard comes up, whatever scroll events came with the change. In the simulator the end stayed in view with and without this, so whether it fixes what the iPhone showed is for the next TestFlight run.
+
+Session 3 followed the second TestFlight run:
+
+- **Sessions push on iPhone.** The dashboard's list is the root of a navigation stack, and the session in front is pushed onto it, with the system's slide, back button, and back swipe. The window's tabs are still the open sessions the quick switcher moves between. The iPad keeps its tabs, and a narrow iPad window its own back button.
+- **What a window keeps of a session** lives apart from its screen (`Tabs/KeptSessions.swift`): the unsent prompt and its attachments for every open session, and the followed transcript with its web view and scroll position for the last 4 on a phone and every tab on iPad. So a prompt survives the screen being made again, which lost it before.
+- **The composer's height** is passed into the editor, which reports no more than the limit and scrolls the rest, rather than a frame around it, which let a long prompt spill over the controls and stretched an empty box. The limit is a quarter of the room on a phone and a third on iPad. Past it, a corner button fills the screen above the controls with the prompt, and sending or the same button shrinks it.
+- **Notices crashed** on a phone when the bell was tapped in a working session. iOS turned the popover into a sheet growing out of the bell, and the toolbar drew the bell again as it opened. A phone now shows Notices as a plain sheet.
+- **Working** shows with a spinner just above the composer while a turn runs, with how long it has run when the window saw it start.
+- **Jump to End** is a glass circle, and jumping stops the transcript gliding after a flick, which went on moving it from where it was.
+- **The transcript doesn't zoom** with a pinch or a double tap.
+- **Images in the transcript** have the app's own menu for a held touch: Copy, Save to Photos, and Share, which hand over the picture, rather than WebKit's, whose Share sent its `blob:` address.
+

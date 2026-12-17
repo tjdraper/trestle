@@ -42,6 +42,9 @@
 html,
 body {
     height: 100%;
+    /* Scrolls, but doesn't zoom with a pinch or a double tap, as a native view wouldn't. The app's
+       text size changes the size, and an image opens full size when tapped. */
+    touch-action: pan-x pan-y;
     margin: 0;
     background: var(--background);
     color: var(--text);
@@ -598,6 +601,10 @@ pre.code {
 
 .previewable-image {
     cursor: zoom-in;
+    /* The app shows its own menu for a held touch. */
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 .previewable-image:focus-visible {

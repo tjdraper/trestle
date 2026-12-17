@@ -100,9 +100,23 @@ export class VirtualList {
     }
 
     scrollToEnd(): void {
+        this.stopMomentum();
         this.stickToEnd = true;
         this.pendingAnchor = undefined;
         this.schedule();
+    }
+
+    // A flick on a touch screen keeps the list gliding after the finger lifts, and iOS goes on
+    // moving it from where it was, undoing a jump made meanwhile. Stopping scrolling for a frame ends
+    // the glide.
+    private stopMomentum(): void {
+        this.scroller.style.overflowY = "hidden";
+        // Two frames, so a frame is drawn with scrolling stopped before it starts again.
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                this.scroller.style.overflowY = "";
+            });
+        });
     }
 
     scrollBy(pages: number): void {
@@ -110,6 +124,7 @@ export class VirtualList {
     }
 
     scrollToTop(): void {
+        this.stopMomentum();
         this.stickToEnd = false;
         this.pendingAnchor = this.items[0] ? { key: this.items[0].key, offset: 0 } : undefined;
         this.schedule();

@@ -69,21 +69,42 @@ struct DashboardView: View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             DashboardSidebar(model: model, selection: sidebarSelection)
         } detail: {
-            SessionListView(model: model)
-                // On the list's column, since at a compact width one on the split view goes with
-                // the sidebar, a screen back from the list.
-                .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
-                .searchFocused($isSearchFocused)
-                .toolbar { toolbar }
-                // A large title would sit under the tab bar.
-                .navigationBarTitleDisplayMode(.inline)
-                .showsTabBar()
-                .quickSwitcher(isDashboard: true)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                // A phone pushes the session in front onto the list, with the system's slide and
+                // back swipe.
+                NavigationStack(path: phonePath) {
+                    list.navigationDestination(for: WindowTabs.Tab.self) { TabScreen(tab: $0) }
+                }
+            } else {
+                list
+            }
         }
         #endif
     }
 
     #if os(iOS)
+    private var list: some View {
+        SessionListView(model: model)
+            // On the list's column, since at a compact width one on the split view goes with the
+            // sidebar, a screen back from the list.
+            .searchable(text: $model.query, placement: .toolbar, prompt: "Search All Runners")
+            .searchFocused($isSearchFocused)
+            .toolbar { toolbar }
+            // A large title would sit under the tab bar.
+            .navigationBarTitleDisplayMode(.inline)
+            .showsTabBar()
+            .quickSwitcher(isDashboard: true)
+    }
+
+    /// The tab in front, as the one screen pushed onto the list.
+    private var phonePath: Binding<[WindowTabs.Tab]> {
+        Binding {
+            tabs.window.front == .dashboard ? [] : [tabs.window.front]
+        } set: { path in
+            tabs.window.front = path.last ?? .dashboard
+        }
+    }
+
     /// At a compact width, the sidebar's places are a list leading to the sessions, so none shows as
     /// chosen while the list is in front, and choosing the one shown already opens it again. Going
     /// back to the places leaves the sessions where they were.

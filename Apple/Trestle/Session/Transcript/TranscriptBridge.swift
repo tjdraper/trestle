@@ -53,6 +53,12 @@ final class TranscriptBridge: NSObject {
         if page.messages.wasReady { receive(["type": "ready"]) }
     }
 
+    /// Scrolls to a message, as a search result opening a session kept from before does.
+    func show(messageId: String) {
+        scrollTo = messageId
+        scheduleFlush()
+    }
+
     /// The platform's fonts and colors, sent again whenever they change.
     func setAppearance(_ appearance: TranscriptAppearance) {
         let message = appearance.message
@@ -217,6 +223,12 @@ final class TranscriptBridge: NSObject {
             guard let text = message["data"] as? String, let data = Data(base64Encoded: text),
                   let mimeType = message["mimeType"] as? String else { return }
             files.previewImage(data, mimeType: mimeType, name: message["name"] as? String ?? "Image")
+        #if os(iOS)
+        case "imageMenu":
+            guard let text = message["data"] as? String, let data = Data(base64Encoded: text), let image = UIImage(data: data),
+                  let x = message["x"] as? Double, let y = message["y"] as? Double else { return }
+            ImageMenu.show(image, in: webView, at: CGPoint(x: x, y: y))
+        #endif
         case "fileMenu":
             guard let path = message["path"] as? String, let x = message["x"] as? Double, let y = message["y"] as? Double else { return }
             FileMenu.show(for: path, files: files, in: webView, at: CGPoint(x: x, y: y))
