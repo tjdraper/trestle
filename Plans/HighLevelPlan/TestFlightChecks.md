@@ -9,7 +9,7 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F1:** TestFlight shows the project's version and the build number the release script printed, with no export compliance question.
 - [x] **F1:** With no runners, the dashboard shows No Runners. Add a Runner… pairs with Ivy's runner over Tailscale from a code pasted from Pair a Device on the Mac, and Ivy's sessions show. The same on the iPad.
 - [x] **F1:** After the app is closed and opened again, Ivy's runner is still there and connects, since its keys are in the Secure Enclave and the Keychain.
-- [ ] **F1:** The first time Trestle reaches a runner by a LAN address, iOS asks for local network access with Trestle's explanation. Allowing it lets the connection through, and turning it off in Settings › Privacy & Security › Local Network stops it. A Tailscale address never asks.
+- [x] **F1:** The first time Trestle reaches a runner by a LAN address, iOS asks for local network access with Trestle's explanation. Allowing it lets the connection through, and turning it off in Settings › Privacy & Security › Local Network stops it. A Tailscale address never asks.
 - [x] **F2:** On the iPad, opening a session from the dashboard opens it in a tab, with the dashboard as the first tab. Opening it again brings its tab forward. Tabs reorder by dragging, close with their button, ⌘W, or their menu, and come back after the app is quit and opened again.
 - [x] **F2:** With a hardware keyboard, ⌘N starts a session in a new tab, ⌘0 shows the dashboard, ⌘1 to ⌘9 and ⌘⇧] and ⌘⇧[ move between tabs, ⌘W closes a tab and ⌘⇧W the window, and Return in a permission request answers only the tab in front. The menu bar lists the tab commands.
 - [x] **F2:** A session read in the iPad's front tab clears its unread mark on the Mac. One left in a tab behind another, or open while the iPad is locked or in another app, stays unread.
@@ -32,45 +32,45 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F2:** A suggested next prompt shows "Use" at its end without a hardware keyboard, and "Tab" with one. Tapping it fills in the suggestion. Tapping elsewhere in the box puts the cursor there.
 - [x] **F2:** On a new session, Runner and Folder are bordered buttons. Folder opens a sheet with a path field, the runner's projects, and Browse, which moves into a folder on each tap, with Choose at the top.
 - [x] **F2:** The width pills keep their own size whatever the window's width, and in a window narrower than about 760 points they become one menu showing the current width.
-- [ ] **F3:** On the iPhone, the dashboard opens on All Sessions, with Needs You first, the search field at the bottom, and the sidebar's places behind the back button. Search finds sessions on Ivy and Clu.
-- [ ] **F3:** Opening three sessions from the dashboard and switching between them from the title's menu shows each, and only the one on screen clears its unread mark on the Mac. One behind the switcher, or open while the iPhone is locked or in another app, stays unread.
-- [ ] **F3:** A session's back button shows the dashboard, and the title's menu brings the session back where it was. Close Session and Close Other Sessions in the menu close them, and New Session starts one where the session in front runs.
-- [ ] **F3:** A session waiting on a permission request shows Answer in its dashboard row. Answering in the sheet works, the sheet closes, and the session stays unread.
-- [ ] **F3:** The composer's mode, model, effort, +, the context ring, and send all fit on the iPhone, on two rows, and a prompt sends. A permission request's buttons in the bar fit, stacked when they're long.
-- [ ] **F3:** Logging in to Claude on Ivy from the iPhone, with the line's runner using a separate `CLAUDE_CONFIG_DIR`, shows the link and a code field in a sheet that fits the screen, and the login completes.
-- [ ] **F3:** Settings, from the sidebar's gear, lists the runners first with Done, and Add a Runner and Pair a Device fit the iPhone and pair.
-- [ ] **F3:** Text size, from the title's menu in a session, makes the transcript and composer text smaller and bigger.
-- [ ] **F3:** On the iPad, the title's menu lists the tabs too, and the tab bar, width, and text size controls are as before.
-- [ ] **F3:** On the iPhone, back from the list to the sidebar's places shows none chosen. Tapping All Sessions, or any other, opens it, and going back and forth never lands on All Sessions by itself.
-- [ ] **F3:** With the transcript at its end, bringing up the keyboard keeps its last message in view above the composer.
-- [ ] **F3:** A long prompt grows the composer to about a third of the room above the keyboard, then scrolls, on the iPhone and the iPad.
-- [ ] **F3:** Notices on the iPhone opens at half height with a title and Done, which closes it.
-- [ ] **F3:** An image copied from the transcript pastes into the composer as an attachment. Save to Photos on it asks for access once, then saves, without the app closing.
-- [ ] **F3:** The iPhone app stays in portrait when the phone turns. The iPad still turns.
-- [ ] **F3:** Settings › Sessions on the iPhone has the text size and no width.
-- [ ] **F3:** On the iPhone, tapping a session slides it in over the list, and the back button or a swipe from the left edge slides it away, with the list moving as in other apps.
-- [ ] **F3:** A prompt typed and an image attached in a session are still there after going to the dashboard and to another session and back.
-- [ ] **F3:** A long prompt stops growing at about a quarter of the room above the keyboard on the iPhone and scrolls, without covering the controls, and an empty composer is two lines tall. The corner button fills the screen with the prompt and back, and sending shrinks it.
-- [ ] **F3:** Tapping the bell in a session that's working opens Notices without the app closing.
-- [ ] **F3:** While a turn runs, "Working…" with a spinner and the time shows above the composer, on the iPhone, the iPad, and the Mac. With the runner updated, all of them show the same time, also when a session is opened in the middle of a turn, and the time goes on counting after a permission request is answered.
-- [ ] **F3:** Jump to End is a round button that's easy to tap, and it reaches the end even while the transcript is still gliding.
-- [ ] **F3:** Pinching or double-tapping the transcript doesn't zoom it.
-- [ ] **F3:** Holding a finger on an image in the transcript shows Copy, Save to Photos, and Share. Share to Messages sends the picture.
-- [ ] **F3:** On the iPhone, the back button and a swipe from the left edge each go back one screen: from a session to its list, and from the list to the places.
-- [ ] **F3:** Switching sessions from the title's menu shows the new session's transcript, and a session opened again, or returned to, always shows its transcript.
-- [ ] **F3:** Swiping down a transcript just after opening it scrolls it, rather than bouncing as if at the top. While a reply streams, scrolling it is smooth and stays where the finger leaves it.
-- [ ] **F3:** Jump to End reaches the end on the first tap, even mid-glide.
-- [ ] **F3:** After the runner on Ivy is updated, a session switched to Haiku and low effort shows Haiku and low when opened again later, on the iPhone and the Mac.
-- [ ] **F3:** On the iPhone, the composer is a glass pill showing the context ring, +, and "Message the agent", or the start of an unsent prompt. Tapping it opens the composer on glass with the keyboard. A swipe down its grabber or between its controls, or sending, puts it back to the pill, keeping what was typed. A swipe in the text scrolls it.
-- [ ] **F3:** The panel's corner button grows it to all the room above the keyboard with the text at the top and the controls at the bottom, and the same button shrinks it.
-- [ ] **F3:** The transcript's last message scrolls clear of the pill, and Jump to End sits above it.
-- [ ] **F3:** The Aa button shows the formatting bar on iPhone, iPad, and Mac, and it stays on after the app is quit. Bold, italic, and code wrap a selection, and again take the markers off. The lists and quote prefix each selected line, code block fences them, and link leaves the cursor for the address. Undo takes each back. On the Mac and with an iPad's keyboard, ⌘B, ⌘I, and ⌘E work with the bar hidden.
-- [ ] **F3:** On the iPhone, swiping down the transcript until the finger reaches the composer puts it and the keyboard away. A shorter swipe scrolls and leaves both. Choosing a photo or a file leaves the panel open.
-- [ ] **F3:** The full-screen composer stops below the title bar with an attachment, a long prompt, and the formatting bar, and its corner button is easy to tap.
-- [ ] **F3:** The formatting button stays where it is as its bar opens and closes, on the iPhone and the iPad, and + and it are the same size.
-- [ ] **F3:** A new session on the iPhone has the pill, which opens the same composer, and sending from it opens the session.
-- [ ] **F3:** Sending a prompt, with and without an image, follows the reply to its end, also after scrolling up first. Opening and closing the composer keeps the end in view.
-- [ ] **F3:** With the runners updated, changing a session's mode, model, or effort on one device shows on another that has it open, without opening it again.
-- [ ] **F3:** The app doesn't freeze while a session works, with the composer as a pill, open, and full screen.
-- [ ] **F3:** Swiping past the end or the top of a transcript stretches and bounces back smoothly, as in other iPhone apps, also while a reply streams in. The reply goes on showing during the bounce, and the transcript follows it again afterwards, without Jump to End appearing.
-- [ ] **F3:** On the Mac, scrolling past either end of a transcript with the trackpad bounces back smoothly, and scrolling up while a reply streams stays where it's left.
+- [x] **F3:** On the iPhone, the dashboard opens on All Sessions, with Needs You first, the search field at the bottom, and the sidebar's places behind the back button. Search finds sessions on Ivy and Clu.
+- [x] **F3:** Opening three sessions from the dashboard and switching between them from the title's menu shows each, and only the one on screen clears its unread mark on the Mac. One behind the switcher, or open while the iPhone is locked or in another app, stays unread.
+- [x] **F3:** A session's back button shows the dashboard, and the title's menu brings the session back where it was. Close Session and Close Other Sessions in the menu close them, and New Session starts one where the session in front runs.
+- [x] **F3:** A session waiting on a permission request shows Answer in its dashboard row. Answering in the sheet works, the sheet closes, and the session stays unread.
+- [x] **F3:** The composer's mode, model, effort, +, the context ring, and send all fit on the iPhone, on two rows, and a prompt sends. A permission request's buttons in the bar fit, stacked when they're long.
+- [x] **F3:** Logging in to Claude on Ivy from the iPhone, with the line's runner using a separate `CLAUDE_CONFIG_DIR`, shows the link and a code field in a sheet that fits the screen, and the login completes.
+- [x] **F3:** Settings, from the sidebar's gear, lists the runners first with Done, and Add a Runner and Pair a Device fit the iPhone and pair.
+- [x] **F3:** Text size, from the title's menu in a session, makes the transcript and composer text smaller and bigger.
+- [x] **F3:** On the iPad, the title's menu lists the tabs too, and the tab bar, width, and text size controls are as before.
+- [x] **F3:** On the iPhone, back from the list to the sidebar's places shows none chosen. Tapping All Sessions, or any other, opens it, and going back and forth never lands on All Sessions by itself.
+- [x] **F3:** With the transcript at its end, bringing up the keyboard keeps its last message in view above the composer.
+- [x] **F3:** A long prompt grows the composer to about a third of the room above the keyboard, then scrolls, on the iPad.
+- [x] **F3:** Notices on the iPhone opens at half height with a title and Done, which closes it.
+- [x] **F3:** An image copied from the transcript pastes into the composer as an attachment. Save to Photos on it asks for access once, then saves, without the app closing.
+- [x] **F3:** The iPhone app stays in portrait when the phone turns. The iPad still turns.
+- [x] **F3:** Settings › Sessions on the iPhone has the text size and no width.
+- [x] **F3:** On the iPhone, tapping a session slides it in over the list, and the back button or a swipe from the left edge slides it away, with the list moving as in other apps.
+- [x] **F3:** A prompt typed and an image attached in a session are still there after going to the dashboard and to another session and back.
+- [x] **F3:** A long prompt stops growing at about a quarter of the room above the keyboard on the iPhone and scrolls, without covering the controls, and an empty composer is two lines tall. The corner button fills the screen with the prompt and back, and sending shrinks it.
+- [x] **F3:** Tapping the bell in a session that's working opens Notices without the app closing.
+- [x] **F3:** While a turn runs, "Working…" with a spinner and the time shows above the composer, on the iPhone, the iPad, and the Mac. With the runner updated, all of them show the same time, also when a session is opened in the middle of a turn, and the time goes on counting after a permission request is answered.
+- [x] **F3:** Jump to End is a round button that's easy to tap, and it reaches the end even while the transcript is still gliding.
+- [x] **F3:** Pinching or double-tapping the transcript doesn't zoom it.
+- [x] **F3:** Holding a finger on an image in the transcript shows Copy, Save to Photos, and Share. Share to Messages sends the picture.
+- [x] **F3:** On the iPhone, the back button and a swipe from the left edge each go back one screen: from a session to its list, and from the list to the places.
+- [x] **F3:** Switching sessions from the title's menu shows the new session's transcript, and a session opened again, or returned to, always shows its transcript.
+- [x] **F3:** Swiping down a transcript just after opening it scrolls it, rather than bouncing as if at the top. While a reply streams, scrolling it is smooth and stays where the finger leaves it.
+- [x] **F3:** Jump to End reaches the end on the first tap, even mid-glide.
+- [x] **F3:** After the runner on Ivy is updated, a session switched to Haiku and low effort shows Haiku and low when opened again later, on the iPhone and the Mac.
+- [x] **F3:** On the iPhone, the composer is a glass pill showing the context ring, +, and "Message the agent", or the start of an unsent prompt. Tapping it opens the composer on glass with the keyboard. A swipe down its grabber or between its controls, or sending, puts it back to the pill, keeping what was typed. A swipe in the text scrolls it.
+- [x] **F3:** The panel's corner button grows it to all the room above the keyboard with the text at the top and the controls at the bottom, and the same button shrinks it.
+- [x] **F3:** The transcript's last message scrolls clear of the pill, and Jump to End sits above it.
+- [x] **F3:** The Aa button shows the formatting bar on iPhone, iPad, and Mac, and it stays on after the app is quit. Bold, italic, and code wrap a selection, and again take the markers off. The lists and quote prefix each selected line, code block fences them, and link leaves the cursor for the address. Undo takes each back. On the Mac and with an iPad's keyboard, ⌘B, ⌘I, and ⌘E work with the bar hidden.
+- [x] **F3:** On the iPhone, swiping down the transcript until the finger reaches the composer puts it and the keyboard away. A shorter swipe scrolls and leaves both. Choosing a photo or a file leaves the panel open.
+- [x] **F3:** The full-screen composer stops below the title bar with an attachment, a long prompt, and the formatting bar, and its corner button is easy to tap.
+- [x] **F3:** The formatting button stays where it is as its bar opens and closes, on the iPhone and the iPad, and + and it are the same size.
+- [x] **F3:** A new session on the iPhone has the pill, which opens the same composer, and sending from it opens the session.
+- [x] **F3:** Sending a prompt, with and without an image, follows the reply to its end, also after scrolling up first. Opening and closing the composer keeps the end in view.
+- [x] **F3:** With the runners updated, changing a session's mode, model, or effort on one device shows on another that has it open, without opening it again.
+- [x] **F3:** The app doesn't freeze while a session works, with the composer as a pill, open, and full screen.
+- [x] **F3:** Swiping past the end or the top of a transcript stretches and bounces back smoothly, as in other iPhone apps, also while a reply streams in. The reply goes on showing during the bounce, and the transcript follows it again afterwards, without Jump to End appearing.
+- [x] **F3:** On the Mac, scrolling past either end of a transcript with the trackpad bounces back smoothly, and scrolling up while a reply streams stays where it's left.

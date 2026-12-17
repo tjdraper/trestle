@@ -77,4 +77,6 @@ Session 6 fixed how the transcript scrolls at its ends, found in the fourth Test
 
 - **Bouncing at either end:** iOS lets a scroll run past the end or the top and bounces it back, and the transcript set its position on every frame meanwhile, so the two pulled against each other. Now a person's scroll finishes on its own. A reply streaming in shows during the bounce, and the transcript goes back to following the end a tenth of a second after the list comes to rest. Films of swipes in the simulator, measured frame by frame, showed the old build turning back and forth up to 23 times in one bounce, and the new one turning once.
 - **A scroll that stops just short of the end** stays where it stopped until there's more to show, rather than snapping down.
-- **The Mac and the Linux app** share this code. Scrolling there wasn't tried by hand.
+- **The Mac** shares this code, and its scrolling was tried by hand afterwards. The Linux app will get it with its transcript (G3).
+
+Every check in `TestFlightChecks.md` passed on TestFlight 2026.2 (10), which finishes F3. The freeze from session 5 wasn't seen again, and its cause was never confirmed.
