@@ -3,6 +3,37 @@
     <channel>
         <title>Trestle</title>
         <item>
+            <title>2026.3</title>
+            <pubDate>Thu, 17 Dec 2026 14:08:14 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle</link>
+            <sparkle:version>2026.3</sparkle:version>
+            <sparkle:shortVersionString>2026.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## [2026.3] - 2026-12-17
+
+### Added
+
+- A formatting bar in the prompt box, shown and hidden with the new Aa button, for bold, italic, code, code blocks, lists, quotes, and links. ⌘B, ⌘I, and ⌘E work for bold, italic, and code even while the bar is hidden.
+- “Working…” above the prompt box while a turn runs, with the turn’s running time. Every device with the session open shows the same time.
+
+### Changed
+
+- Sending a prompt jumps to the end of the transcript and follows the reply, even after scrolling up.
+- The button that jumps to the end of the transcript is larger and easier to see.
+- A permission request’s buttons stack when there isn’t room side by side.
+
+### Fixed
+
+- Changing a session’s mode, model, or effort on one device now shows on every other device that has the session open.
+- Reopening a session shows the current mode, model, and effort, rather than the ones from the session’s start.
+- The transcript stays at the end when an image finishes loading or the prompt box changes height.
+- Runner Settings, from a runner’s menu in the sidebar, opens the settings of that runner.
+
+The working time and the fixes for mode, model, and effort come from the runner, so every computer running sessions needs this update.
+]]></description>
+            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.3/Trestle-2026.3.zip" length="113061251" type="application/octet-stream" sparkle:edSignature="gnLDnNv0r0zX1V1VMY3QHCxWLQ2sgG0MAG/UIjffapMt2iZvlYMTBK9XWgKrCvm1/9/PjRMZ9clTvFZwKZAGDA=="/>
+        </item>
+        <item>
             <title>2026.2</title>
             <pubDate>Wed, 16 Dec 2026 15:20:37 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle</link>
