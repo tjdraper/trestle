@@ -128,6 +128,26 @@ struct TranscriptWidthPills: View {
     }
 }
 
+#if os(iOS)
+/// The widths as one menu, for a window too narrow for the pills, showing the width chosen.
+struct TranscriptWidthChoice: View {
+    @Binding var width: TranscriptWidth
+
+    var body: some View {
+        Menu {
+            Picker("Conversation Width", selection: $width) {
+                ForEach(TranscriptWidth.allCases) { width in
+                    Label { Text(width.title) } icon: { width.icon }
+                        .tag(width)
+                }
+            }
+        } label: {
+            width.icon.accessibilityLabel("Conversation Width: \(width.title)")
+        }
+    }
+}
+#endif
+
 #if os(macOS)
 /// A window's own width, each with its shortcut, or the device's default, which only the menu
 /// offers. ⌘1 to ⌘9 already select tabs, so the widths take ⌥⌘ and the same digits.

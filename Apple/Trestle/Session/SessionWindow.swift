@@ -20,6 +20,11 @@ struct SessionWindow: View {
     /// This window, among others that may show the same session.
     @State private var viewer = UUID()
     @State private var attachments: [PromptAttachment] = []
+    #if os(iOS)
+    /// Whether the window is wide enough for the width pills beside the title and the other
+    /// controls, which a narrow one squeezes until they can't be read.
+    @State private var fitsWidthPills = true
+    #endif
     /// This window's width, or empty to follow the device's default.
     @SceneStorage("transcriptWidth") private var widthChoice = ""
     @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
@@ -92,14 +97,20 @@ struct SessionWindow: View {
             // Each its own pill, as on the Mac, rather than one glass shape around them all.
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                TranscriptWidthPills(width: Binding(get: { width }, set: { widthChoice = $0.rawValue }))
-                    .labelsHidden()
+                let choice = Binding(get: { width }, set: { widthChoice = $0.rawValue })
+                if fitsWidthPills {
+                    // Each segment at its own size, rather than spread across whatever room is left.
+                    TranscriptWidthPills(width: choice).labelsHidden().fixedSize()
+                } else {
+                    TranscriptWidthChoice(width: choice)
+                }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 TranscriptTextSizeControl()
             }
         }
+        .onGeometryChange(for: Bool.self, of: { $0.size.width >= 760 }, action: { fitsWidthPills = $0 })
         // A person reads the tab in front of a window in the foreground. Locking the iPad or
         // switching apps makes the scene inactive first.
         .onChange(of: isFrontTab && scenePhase == .active, initial: true) { _, seen in isSeen = seen }

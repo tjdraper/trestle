@@ -31,3 +31,4 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F2:** The context ring's popover opens above it, sized to its numbers, with how full the context is shown first.
 - [ ] **F2:** A suggested next prompt shows "Use" at its end without a hardware keyboard, and "Tab" with one. Tapping it fills in the suggestion. Tapping elsewhere in the box puts the cursor there.
 - [ ] **F2:** On a new session, Runner and Folder are bordered buttons. Folder opens a sheet with a path field, the runner's projects, and Browse, which moves into a folder on each tap, with Choose at the top.
+- [ ] **F2:** The width pills keep their own size whatever the window's width, and in a window narrower than about 760 points they become one menu showing the current width.
