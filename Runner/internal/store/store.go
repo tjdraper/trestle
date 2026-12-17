@@ -115,6 +115,16 @@ var migrations = []string{
 		acp_from_new INTEGER NOT NULL DEFAULT 0,
 		commands TEXT
 	);`,
+	// Which notifications each device gets, and where Apple's push service reaches it. The apps on
+	// the runner's own computer have the empty device ID, so this can't reference devices.
+	`CREATE TABLE device_notifications (
+		device_id TEXT PRIMARY KEY,
+		needs_you INTEGER NOT NULL DEFAULT 1,
+		finished INTEGER NOT NULL DEFAULT 1,
+		push_token TEXT,
+		push_environment TEXT,
+		push_topic TEXT
+	);`,
 }
 
 // Store is the open database.

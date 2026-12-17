@@ -37,6 +37,7 @@ public struct ProtocolError: Error, Codable, Sendable, Equatable {
     public static let attachmentRejected = 1030
     public static let fileUnreadable = 1031
     public static let runnerUnreachable = 1050
+    public static let pushFailed = 1060
 }
 
 /// Why a connection to a runner failed or ended on the client's side.

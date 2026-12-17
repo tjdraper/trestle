@@ -34,6 +34,7 @@ In the runner (`Runner/internal/`):
 - `authentication/`
 - `devices/`
 - `devicekeys/`
+- `notifications/`
 - `remote/`
 
 In the app (`Apple/Trestle/`):

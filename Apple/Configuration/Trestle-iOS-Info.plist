@@ -4,5 +4,7 @@
 <dict>
 	<key>TrestleBuildDate</key>
 	<string>$(TRESTLE_BUILD_DATE)</string>
+	<key>TrestleTeamID</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 </dict>
 </plist>

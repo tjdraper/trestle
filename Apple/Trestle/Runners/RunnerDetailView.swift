@@ -21,6 +21,9 @@ struct RunnerDetailView: View {
             if link.status == .connected {
                 LinesSection(link: link)
                 DevicesSection(link: link)
+                if !link.notifications.isTooOld {
+                    PushKeySection(link: link)
+                }
                 if link.settings != nil {
                     RunnerSettingsSection(link: link)
                 }

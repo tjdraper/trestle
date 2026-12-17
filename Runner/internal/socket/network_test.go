@@ -617,6 +617,8 @@ func TestRunnersPairOnlyWhenAllowedAndNeverActForAPerson(t *testing.T) {
 	relayFromRunner := ask(t, conn, 7, "runners/relay", map[string]string{"name": "Ivy"})
 	restartFromRunner := ask(t, conn, 8, "runner/restart", nil)
 	updateFromRunner := ask(t, conn, 9, "line/harness/update", map[string]any{"lineId": "claude", "byPerson": true})
+	setKeyFromRunner := ask(t, conn, 10, "notifications/setKey", map[string]string{"keyId": "ABC123DEFG", "teamId": "TEAM123456", "key": ""})
+	removeKeyFromRunner := ask(t, conn, 11, "notifications/removeKey", nil)
 	disallowed := ask(t, mac, 7, "settings/update", allow(false))
 	closing := receiveUntil(t, conn, isMethod("connection/closing"))
 	_, afterDisallowing := f.signIn(t, clu)
@@ -646,6 +648,7 @@ func TestRunnersPairOnlyWhenAllowedAndNeverActForAPerson(t *testing.T) {
 	for name, m := range map[string]map[string]any{
 		"settings/update": settingsFromRunner, "devices/revoke": revokeFromRunner,
 		"runner/restart": restartFromRunner, "line/harness/update": updateFromRunner,
+		"notifications/setKey": setKeyFromRunner, "notifications/removeKey": removeKeyFromRunner,
 	} {
 		if errorCode(m) != codeNeedsPerson {
 			t.Errorf("%s from a runner got %v, want needsPerson", name, m)

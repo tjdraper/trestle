@@ -14,6 +14,7 @@ struct RunnersWindow: View {
     private enum Page: Hashable {
         case runner(RunnerLink.ID)
         case sessions
+        case notifications
     }
     @State private var isAddingRunner = false
 
@@ -25,6 +26,7 @@ struct RunnersWindow: View {
                 }
                 Section("This Device") {
                     Label("Sessions", systemImage: "text.bubble").tag(Page.sessions)
+                    Label("Notifications", systemImage: "bell.badge").tag(Page.notifications)
                 }
             }
             .navigationTitle("Runners")
@@ -53,6 +55,9 @@ struct RunnersWindow: View {
                 if selection == .sessions {
                     SessionSettings()
                         .navigationTitle("Sessions")
+                } else if selection == .notifications {
+                    NotificationSettings()
+                        .navigationTitle("Notifications")
                 } else if case .runner(let id) = selection, let link = runners.links.first(where: { $0.id == id }) {
                     RunnerDetailView(link: link)
                 } else {
@@ -82,7 +87,7 @@ struct RunnersWindow: View {
         .onChange(of: runners.settingsRunnerID) { showRequestedRunner() }
         .onChange(of: runners.links.map(\.id)) { _, ids in
             if case .runner(let id) = selection, ids.contains(id) { return }
-            if selection != .sessions { selection = showsListFirst ? nil : ids.first.map(Page.runner) }
+            if selection != .sessions, selection != .notifications { selection = showsListFirst ? nil : ids.first.map(Page.runner) }
         }
     }
 

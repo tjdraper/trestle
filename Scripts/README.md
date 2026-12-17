@@ -79,6 +79,14 @@ Then, under TestFlight → Internal Testing, add a group with yourself in it and
 
 The app only uses the encryption built into iOS, its TLS and CryptoKit, so `ITSAppUsesNonExemptEncryption` is `NO` and TestFlight doesn't ask about export compliance for each build.
 
+### Push notifications key
+
+For notifications on iPhone and iPad, which each runner sends through Apple's push service with a key from your account. No script uses it.
+
+Go to developer.apple.com/account → Certificates, Identifiers & Profiles → Keys → **+**, name it, tick **Apple Push Notifications service (APNs)**, and under **Configure** choose the **Sandbox & Production** environment and the **Team Scoped (All Topics)** restriction. TestFlight builds use production and Debug builds the sandbox. Download the `.p8` (Apple only lets you download it once) and back it up somewhere safe.
+
+Then give it to each runner, in Trestle's Settings: choose the runner, and under Push Notifications choose the file. A paired runner, such as one on Linux, gets it over the same connection. The runner keeps its own copy, in the Keychain on a Mac and a file only your account can read on Linux, so the download can be deleted once every runner has it.
+
 ### Sparkle signing key
 
 Sparkle signs each update with the EdDSA key in your login keychain, the one `Scripts/sparkle-tools.sh generate_keys -p` prints the public half of. Put that public half in `UPDATES_PUBLIC_KEY`. The release script checks that the app carries it. `sparkle-tools.sh` downloads Sparkle's command line tools into `build/tools/` the first time, checked against a pinned checksum.

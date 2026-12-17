@@ -19,6 +19,11 @@ enum ThisDevice {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
+    /// The Apple Developer team that signed the app, which its push key belongs to.
+    static var teamID: String {
+        Bundle.main.object(forInfoDictionaryKey: "TrestleTeamID") as? String ?? ""
+    }
+
     static var platform: String {
         #if os(macOS)
         "macOS"

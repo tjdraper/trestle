@@ -19,6 +19,7 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
 	"github.com/tjdraper/trestle/Runner/internal/downloads"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
+	"github.com/tjdraper/trestle/Runner/internal/notifications"
 	"github.com/tjdraper/trestle/Runner/internal/pairing"
 	"github.com/tjdraper/trestle/Runner/internal/remote"
 	"github.com/tjdraper/trestle/Runner/internal/search"
@@ -126,7 +127,11 @@ func Run(ctx context.Context, cfg Config) error {
 	keyHash := tlsidentity.EncodeKeyHash(identity.KeyHash)
 
 	self := describe(cfg.Version, cfg.Build)
+	notifier := notifications.New(ctx, db, devicekeys.Default("Trestle runner push key", cfg.DataDir, "push"), self.Name, coordinator.Waiting, cfg.Log)
+	coordinator.Tell = notifier.SessionNews
+	defer notifier.Wait()
 	server := socket.NewServer(self, cfg.Log)
+	server.Notifications = notifier
 	server.Network = &socket.Network{
 		Identity:      identity,
 		Auth:          authentication.New(db, keyHash, authentication.NewLimiter(time.Now), time.Now),

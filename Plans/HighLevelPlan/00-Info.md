@@ -192,7 +192,8 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 - **Signing in:** the runner sends a challenge, the device signs it, and the runner returns a short-lived session token.
 - **Keys:**
   - The runner's identity key: the Keychain on the Mac, and a `0600` file in the data directory on Linux, since a lingering service or a headless server has no unlocked keyring at boot.
-  - Device keys: the Secure Enclave in the apps on Apple devices, the Keychain for the CLI on a Mac, the Secret Service in the Linux app, and a `0600` file for the CLI on Linux. A file gets the same trust as Claude's own `~/.claude/.credentials.json`.
+  - Device keys: the Secure Enclave in the apps on Apple devices, the Keychain for the CLI on a Mac, the Secret Service in the Linux app, and a `0600` file for the CLI on Linux.
+  - The runner's APNs key (§12): the Keychain on the Mac, and a `0600` file in the data directory on Linux. A file gets the same trust as Claude's own `~/.claude/.credentials.json`.
 - **Devices:** every client can list the runner's paired devices, with when each was last seen, and revoke any of them at once.
 - **Rate limiting and lockout** for failed sign-ins and pairing attempts, per address and per device, never for everyone at once.
 - **Runners pair with each other only when you turn it on** for that runner, and SECURITY.md says what that allows (C2).
@@ -239,7 +240,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 ## §12. Notifications
 
 - **When a session needs you or finishes,** every device that wants to know is told.
-- **On iPhone and iPad,** through Apple's push service, sent by the runner itself with an APNs key from your Apple Developer account. Someone who builds Trestle with their own account uses their own key. No server sits in between. Each device token carries its environment, since TestFlight builds use production APNs and Debug builds use the sandbox.
+- **On iPhone and iPad,** through Apple's push service, sent by the runner itself with an APNs key from your Apple Developer account, which you give each runner in its settings in the app. Someone who builds Trestle with their own account uses their own key. No server sits in between. Each device token carries its environment, since TestFlight builds use production APNs and Debug builds use the sandbox.
 - **On the Mac and Linux,** the app's local notifications, while it runs (F4, G4).
 - **Per-device settings** for which notifications to get, so the Mac and the iPhone aren't both buzzing about the same session.
 - **Build expiry warnings** before an iPhone or iPad build expires, as Hive's H4 does (F5).

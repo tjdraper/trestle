@@ -96,6 +96,7 @@ func (m *Coordinator) ask(r *request, method, idField string, body map[string]js
 		s.emitLocked(method, params)
 		if s.state == StateRunning {
 			s.setStateLocked(StateWaitingOnPerson, nil)
+			s.needsPersonLocked()
 		}
 		s.mu.Unlock()
 	} else {

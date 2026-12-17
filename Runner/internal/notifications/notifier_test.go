@@ -1,0 +1,453 @@
+package notifications
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"io"
+	"log/slog"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
+	"github.com/tjdraper/trestle/Runner/internal/sessions"
+	"github.com/tjdraper/trestle/Runner/internal/store"
+)
+
+const (
+	testKeyID  = "ABC123DEFG"
+	testTeamID = "TEAM123456"
+	phone      = "d_phone"
+	pad        = "d_pad"
+	session    = "claude:aaaaaaaa-0000-4000-8000-000000000001"
+)
+
+var (
+	phoneToken = strings.Repeat("0a", 32)
+	padToken   = strings.Repeat("0b", 32)
+)
+
+type received struct {
+	token  string
+	header http.Header
+	body   map[string]any
+}
+
+// fakeApple is Apple's push service on a loopback port, answering each push as answer says.
+type fakeApple struct {
+	mu     sync.Mutex
+	pushes []received
+	answer func(n int, w http.ResponseWriter)
+}
+
+func (f *fakeApple) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	var decoded map[string]any
+	_ = json.Unmarshal(body, &decoded)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pushes = append(f.pushes, received{token: strings.TrimPrefix(r.URL.Path, "/3/device/"), header: r.Header, body: decoded})
+	if f.answer != nil {
+		f.answer(len(f.pushes), w)
+	}
+}
+
+func (f *fakeApple) received() []received {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]received(nil), f.pushes...)
+}
+
+func refuse(status int, reason string) func(int, http.ResponseWriter) {
+	return func(_ int, w http.ResponseWriter) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"reason":"`+reason+`"}`)
+	}
+}
+
+func newKeyText(t *testing.T, curve elliptic.Curve) (string, *ecdsa.PrivateKey) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(curve, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})), key
+}
+
+type setup struct {
+	*Notifier
+	apple   *fakeApple
+	private *ecdsa.PrivateKey
+	keyText string
+	log     *bytes.Buffer
+	waiting atomic.Bool
+}
+
+// start makes a notifier with a key and a paired phone and iPad that both registered.
+func start(t *testing.T) *setup {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "trestle.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &setup{apple: &fakeApple{}, log: &bytes.Buffer{}}
+	server := httptest.NewServer(s.apple)
+	s.Notifier = New(ctx, db, devicekeys.Files{Dir: filepath.Join(t.TempDir(), "push")}, "Ivy",
+		func(string) bool { return s.waiting.Load() }, slog.New(slog.NewTextHandler(s.log, nil)))
+	s.Notifier.apple.client = server.Client()
+	s.Notifier.apple.hosts = map[string]string{production: server.URL, sandbox: server.URL}
+	s.Notifier.apple.retryAfter = []time.Duration{time.Millisecond, time.Millisecond}
+	s.watchedDelay = 20 * time.Millisecond
+	t.Cleanup(func() {
+		cancel()
+		s.Wait()
+		server.Close()
+		_ = db.Close()
+	})
+	for id, token := range map[string]string{phone: phoneToken, pad: padToken} {
+		if err := db.AddDevice(ctx, store.Device{ID: id, Name: id, Kind: "app", Platform: "iOS", PublicKey: []byte{1}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Register(ctx, id, store.PushToken{Token: token, Environment: production, Topic: "com.example.Trestle"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.keyText, s.private = newKeyText(t, elliptic.P256())
+	if err := s.SetKey(testKeyID, testTeamID, s.keyText); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (s *setup) tokens() map[string]int {
+	tokens := map[string]int{}
+	for _, p := range s.apple.received() {
+		tokens[p.token]++
+	}
+	return tokens
+}
+
+func TestAPushIsSignedAndHoldsOnlyTheTitleOfTheSession(t *testing.T) {
+	// Arrange
+	s := start(t)
+	if err := s.Choose(t.Context(), pad, new(false), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	s.SessionNews(sessions.News{SessionID: session, Title: "Add a README", NeedsYou: true, What: "Needs you"})
+	s.Wait()
+
+	// Assert
+	pushes := s.apple.received()
+	if len(pushes) != 1 || pushes[0].token != phoneToken {
+		t.Fatalf("pushed to %v, want only the phone, since the iPad turned it off", s.tokens())
+	}
+	p := pushes[0]
+	got, _ := json.Marshal(p.body)
+	want := `{"aps":{"alert":{"body":"Needs you","subtitle":"Ivy","title":"Add a README"},"sound":"default","thread-id":"` + session +
+		`"},"trestle":{"deviceId":"d_phone","kind":"needsYou","sessionId":"` + session + `"}}`
+	if string(got) != want {
+		t.Errorf("payload %s, want %s", got, want)
+	}
+	if p.header.Get("Apns-Topic") != "com.example.Trestle" || p.header.Get("Apns-Push-Type") != "alert" || len(p.header.Get("Apns-Collapse-Id")) > 64 {
+		t.Errorf("headers %v", p.header)
+	}
+	parts := strings.Split(strings.TrimPrefix(p.header.Get("Authorization"), "bearer "), ".")
+	if len(parts) != 3 {
+		t.Fatalf("authorization has %d parts, want a JWT's 3", len(parts))
+	}
+	header, _ := base64.RawURLEncoding.DecodeString(parts[0])
+	claims, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	if !strings.Contains(string(header), testKeyID) || !strings.Contains(string(claims), testTeamID) {
+		t.Errorf("the token's header is %s and its claims %s", header, claims)
+	}
+	signature, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	r, v := new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])
+	if len(signature) != 64 || !ecdsa.Verify(&s.private.PublicKey, digest[:], r, v) {
+		t.Error("the key doesn't verify the token's signature")
+	}
+}
+
+func TestEachDeviceGetsOnlyWhatItChose(t *testing.T) {
+	// Arrange
+	s := start(t)
+	if err := s.Choose(t.Context(), phone, nil, new(false)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	s.SessionNews(sessions.News{SessionID: session, What: "Finished"})
+	s.Wait()
+	finished := s.tokens()
+	s.SessionNews(sessions.News{SessionID: session, NeedsYou: true, What: "Needs you"})
+	s.Wait()
+	both := s.tokens()
+
+	// Assert
+	if finished[phoneToken] != 0 || finished[padToken] != 1 {
+		t.Errorf("a finished session went to %v, want only the iPad", finished)
+	}
+	if both[phoneToken] != 1 || both[padToken] != 2 {
+		t.Errorf("after it needed a person too, pushes went to %v, want it on both", both)
+	}
+}
+
+func TestASessionSomeoneWatchesPushesOnlyWhatStaysUnanswered(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		news    sessions.News
+		waiting bool
+		want    int
+	}{
+		{"finished", sessions.News{Watched: true}, false, 0},
+		{"answered in time", sessions.News{Watched: true, NeedsYou: true}, false, 0},
+		{"left unanswered", sessions.News{Watched: true, NeedsYou: true}, true, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			s := start(t)
+			s.waiting.Store(c.waiting)
+			c.news.SessionID = session
+
+			// Act
+			s.SessionNews(c.news)
+			s.Wait()
+
+			// Assert
+			if got := len(s.apple.received()); got != c.want {
+				t.Errorf("%d pushes, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+func TestNewerNewsReplacesAPushHeldBack(t *testing.T) {
+	// Arrange
+	s := start(t)
+	s.waiting.Store(true)
+	s.watchedDelay = time.Hour
+
+	// Act
+	s.SessionNews(sessions.News{SessionID: session, NeedsYou: true, Watched: true, What: "Needs you"})
+	s.SessionNews(sessions.News{SessionID: session, What: "Finished"})
+	s.Wait()
+
+	// Assert
+	for _, p := range s.apple.received() {
+		if kind := p.body["trestle"].(map[string]any)["kind"]; kind != "finished" {
+			t.Errorf("pushed %v, want only finished", kind)
+		}
+	}
+	if got := len(s.apple.received()); got != 2 {
+		t.Errorf("%d pushes, want one to each device", got)
+	}
+}
+
+func TestADeadTokenIsForgottenAndABusyServiceIsTriedAgain(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		answer     func(int, http.ResponseWriter)
+		pushes     int
+		registered bool
+	}{
+		{"unregistered", refuse(http.StatusGone, "Unregistered"), 1, false},
+		{"bad token", refuse(http.StatusBadRequest, "BadDeviceToken"), 1, false},
+		{"wrong key", refuse(http.StatusForbidden, "InvalidProviderToken"), 1, true},
+		{"busy", refuse(http.StatusServiceUnavailable, "ServiceUnavailable"), 3, true},
+		{"busy once", func(n int, w http.ResponseWriter) {
+			if n == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+			}
+		}, 2, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			s := start(t)
+			if _, err := s.store.RemoveDevice(t.Context(), pad); err != nil {
+				t.Fatal(err)
+			}
+			s.apple.answer = c.answer
+
+			// Act
+			s.SessionNews(sessions.News{SessionID: session, What: "Finished"})
+			s.Wait()
+
+			// Assert
+			status, err := s.Status(t.Context(), phone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(s.apple.received()); got != c.pushes || status.Push.Registered != c.registered {
+				t.Errorf("%d pushes and registered %v, want %d and %v", got, status.Push.Registered, c.pushes, c.registered)
+			}
+		})
+	}
+}
+
+func TestATokenRegisteredAgainLeavesTheOldPairing(t *testing.T) {
+	// Arrange
+	s := start(t)
+
+	// Act
+	err := s.Register(t.Context(), pad, store.PushToken{Token: phoneToken, Environment: sandbox, Topic: "com.example.Trestle"})
+	s.SessionNews(sessions.News{SessionID: session, What: "Finished"})
+	s.Wait()
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.tokens(); len(got) != 1 || got[phoneToken] != 1 {
+		t.Errorf("pushes went to %v, want the token once", got)
+	}
+}
+
+func TestMalformedRegistrationsAndKeysAreRefused(t *testing.T) {
+	// Arrange
+	s := start(t)
+	good := store.PushToken{Token: phoneToken, Environment: production, Topic: "com.example.Trestle"}
+	traversal, host, header := good, good, good
+	traversal.Token = "../../" + phoneToken
+	host.Environment = "https://example.com"
+	header.Topic = "com.example\r\nX: y"
+	wrongCurve, _ := newKeyText(t, elliptic.P384())
+
+	for name, act := range map[string]func() error{
+		"a token with a path":          func() error { return s.Register(t.Context(), phone, traversal) },
+		"an environment that's a host": func() error { return s.Register(t.Context(), phone, host) },
+		"a topic with a header":        func() error { return s.Register(t.Context(), phone, header) },
+		"a key on another curve":       func() error { return s.SetKey(testKeyID, testTeamID, wrongCurve) },
+		"text that isn't a key":        func() error { return s.SetKey(testKeyID, testTeamID, "hello") },
+		"a malformed key ID":           func() error { return s.SetKey("abc", testTeamID, s.keyText) },
+	} {
+		// Act
+		err := act()
+
+		// Assert
+		if invalid := (*InvalidError)(nil); !errors.As(err, &invalid) {
+			t.Errorf("%s got %v, want it refused", name, err)
+		}
+	}
+}
+
+func TestTheKeyIsKeptAcrossRestartsAndForgottenWhenRemoved(t *testing.T) {
+	// Arrange
+	s := start(t)
+	restarted := New(t.Context(), s.store, s.keys, "Ivy", s.Notifier.waiting, s.Notifier.log)
+
+	// Act
+	kept, keptErr := restarted.Status(t.Context(), phone)
+	removeErr := restarted.RemoveKey()
+	removed, removedErr := restarted.Status(t.Context(), phone)
+	testErr := restarted.Test(t.Context(), phone)
+
+	// Assert
+	if err := errors.Join(keptErr, removeErr, removedErr); err != nil {
+		t.Fatal(err)
+	}
+	if kept.Push.KeyID == nil || *kept.Push.KeyID != testKeyID || removed.Push.KeyID != nil {
+		t.Errorf("the key's ID was %v after a restart and %v once removed", kept.Push.KeyID, removed.Push.KeyID)
+	}
+	if failed := (*TestError)(nil); !errors.As(testErr, &failed) || failed.Reason != "noKey" {
+		t.Errorf("a test without a key got %v", testErr)
+	}
+}
+
+func TestATestSaysWhyAppleRefusedIt(t *testing.T) {
+	// Arrange
+	s := start(t)
+
+	// Act
+	worked := s.Test(t.Context(), phone)
+	s.apple.answer = refuse(http.StatusForbidden, "InvalidProviderToken")
+	refused := s.Test(t.Context(), phone)
+	local := s.Test(t.Context(), store.LocalDevice)
+
+	// Assert
+	if worked != nil {
+		t.Errorf("a test Apple took got %v", worked)
+	}
+	if failed := (*TestError)(nil); !errors.As(refused, &failed) || failed.Reason != "rejected" || failed.Apple != "InvalidProviderToken" {
+		t.Errorf("a test Apple refused got %v", refused)
+	}
+	if failed := (*TestError)(nil); !errors.As(local, &failed) || failed.Reason != "notRegistered" {
+		t.Errorf("a test to the runner's own computer got %v", local)
+	}
+}
+
+func TestNoLogHoldsATokenAKeyOrATitle(t *testing.T) {
+	// Arrange
+	s := start(t)
+	s.Notifier.apple.hosts = map[string]string{production: "http://127.0.0.1:1"}
+
+	// Act
+	s.SessionNews(sessions.News{SessionID: session, Title: "Secret title", What: "Finished"})
+	s.Wait()
+	_ = s.Test(t.Context(), phone)
+
+	// Assert
+	log := s.log.String()
+	if !strings.Contains(log, "couldn't push a notification") {
+		t.Fatalf("the log doesn't say a push failed: %s", log)
+	}
+	for _, secret := range []string{phoneToken, padToken, "Secret title", "PRIVATE KEY", "bearer", session} {
+		if strings.Contains(log, secret) {
+			t.Errorf("the log holds %q: %s", secret, log)
+		}
+	}
+}
+
+func TestPushesGoOnlyOverTLS13(t *testing.T) {
+	for version, want := range map[uint16]int{tls.VersionTLS12: 0, tls.VersionTLS13: 1} {
+		// Arrange
+		received := &fakeApple{}
+		server := httptest.NewUnstartedServer(received)
+		server.EnableHTTP2 = true
+		server.TLS = &tls.Config{MinVersion: version, MaxVersion: version}
+		server.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)
+		server.StartTLS()
+		a := newApple()
+		pool := x509.NewCertPool()
+		pool.AddCert(server.Certificate())
+		a.client.Transport.(*http.Transport).TLSClientConfig.RootCAs = pool
+		a.hosts = map[string]string{production: server.URL}
+		text, _ := newKeyText(t, elliptic.P256())
+		key, err := ParseKey(testKeyID, testTeamID, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Act
+		err = a.send(t.Context(), key, store.PushToken{Token: phoneToken, Environment: production, Topic: "com.example.Trestle"}, "c", []byte("{}"), false)
+
+		// Assert
+		if got := len(received.received()); got != want || (err == nil) != (want == 1) {
+			t.Errorf("over %s, %d pushes arrived with error %v, want %d", tls.VersionName(version), got, err, want)
+		}
+		a.client.CloseIdleConnections()
+		server.Close()
+	}
+}

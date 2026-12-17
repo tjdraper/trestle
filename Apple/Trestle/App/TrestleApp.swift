@@ -11,6 +11,8 @@ struct TrestleApp: App {
     @State private var palette = CommandPalettePresenter()
     @State private var updater = AppUpdater()
     @State private var alerts = SessionAlerts()
+    #else
+    @UIApplicationDelegateAdaptor private var push: PushNotifications
     #endif
 
     var body: some Scene {
@@ -31,8 +33,10 @@ struct TrestleApp: App {
                 .environment(runners)
                 .environment(downloads)
                 .environment(notices)
+                .environment(push)
                 .task {
                     runners.start()
+                    push.start(runners: runners)
                     PreloadedTranscriptPage.preload()
                 }
         }

@@ -137,6 +137,9 @@ type Coordinator struct {
 	// TurnEnded, when set, learns each time a turn ends, such as for the search index to index
 	// what the turn added. Set it before Serve.
 	TurnEnded func(sessionID string)
+	// Tell, when set, learns when a session needs a person or finishes a turn. It's called while
+	// the session is locked, so it mustn't block or call back. Set it before Serve.
+	Tell func(News)
 
 	wg sync.WaitGroup
 	// restarting is set once the runner is restarting, after which no new turn starts.

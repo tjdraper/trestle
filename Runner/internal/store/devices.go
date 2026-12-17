@@ -74,9 +74,14 @@ func (s *Store) DeviceSeen(ctx context.Context, id string, at time.Time) error {
 	return nil
 }
 
-// RemoveDevice forgets a device, and reports whether there was one to forget.
+// RemoveDevice forgets a device and its notifications, and reports whether there was one to forget.
 func (s *Store) RemoveDevice(ctx context.Context, id string) (bool, error) {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM devices WHERE device_id = ?", id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("store: removing a device: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE device_id = ?", id)
 	if err != nil {
 		return false, fmt.Errorf("store: removing a device: %w", err)
 	}
@@ -84,7 +89,16 @@ func (s *Store) RemoveDevice(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("store: removing a device: %w", err)
 	}
-	return n > 0, nil
+	if n == 0 {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM device_notifications WHERE device_id = ?", id); err != nil {
+		return false, fmt.Errorf("store: removing a device: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("store: removing a device: %w", err)
+	}
+	return true, nil
 }
 
 func scanDevice(row interface{ Scan(...any) error }) (Device, error) {

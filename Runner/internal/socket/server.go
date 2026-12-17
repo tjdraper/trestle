@@ -21,6 +21,7 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/client"
 	"github.com/tjdraper/trestle/Runner/internal/downloads"
 	"github.com/tjdraper/trestle/Runner/internal/lines"
+	"github.com/tjdraper/trestle/Runner/internal/notifications"
 	"github.com/tjdraper/trestle/Runner/internal/protocol"
 	"github.com/tjdraper/trestle/Runner/internal/remote"
 	"github.com/tjdraper/trestle/Runner/internal/search"
@@ -65,6 +66,8 @@ type Server struct {
 	// Remote is the runners this runner paired with, which clients on its socket reach through
 	// it. Set it before Serve.
 	Remote *remote.Runners
+	// Notifications pushes to paired devices and keeps what each wants. Set it before Serve.
+	Notifications *notifications.Notifier
 	// Restart starts restarting the runner and returns how many turns are under way. Set it
 	// before Serve, or leave it nil to refuse restarting.
 	Restart func() int
@@ -334,7 +337,7 @@ func (s *Server) answer(c *conn, m request) bool {
 	case "line/harness/update":
 		s.updateHarness(c, m)
 	default:
-		if s.answerNetwork(c, m) || s.answerRunners(c, m) || s.answerAttachments(c, m) || s.answerFiles(c, m) || s.answerSessions(c, m) {
+		if s.answerNetwork(c, m) || s.answerNotifications(c, m) || s.answerRunners(c, m) || s.answerAttachments(c, m) || s.answerFiles(c, m) || s.answerSessions(c, m) {
 			return true
 		}
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)

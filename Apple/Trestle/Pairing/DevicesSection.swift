@@ -10,6 +10,9 @@ struct DevicesSection: View {
 
     var body: some View {
         Section {
+            if link.devices.isEmpty {
+                Text("No devices have paired with this runner.").foregroundStyle(.secondary)
+            }
             ForEach(link.devices) { device in
                 LabeledContent {
                     if device.current != true {

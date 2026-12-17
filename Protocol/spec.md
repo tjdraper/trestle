@@ -119,7 +119,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 - any of these from a connection that said `"interactive": false` in `hello`
 - any of these from a runner acting as a device, whatever it says. A device is a runner when it paired through a window opened for a runner (§12), never because it says so.
 
-**A runner acting as a device** acts for agents, with nobody at it. Besides the messages above, the runner refuses it these with `needsPerson`, whatever its parameters: `runner/restart`, `settings/update`, `devices/revoke`, `line/login/start`, `line/login/input`, `session/delete`, and `attachments/clear`. Everything else works, so it can start, prompt, follow, and cancel sessions (§12).
+**A runner acting as a device** acts for agents, with nobody at it. Besides the messages above, the runner refuses it these with `needsPerson`, whatever its parameters: `runner/restart`, `settings/update`, `devices/revoke`, `line/login/start`, `line/login/input`, `session/delete`, `attachments/clear`, `notifications/setKey`, and `notifications/removeKey`. Everything else works, so it can start, prompt, follow, and cancel sessions (§12).
 
 **Oversight** comes from the line's manifest, never from how the line labels an option. The manifest lists the line's modes from most oversight to least, such as `plan`, `default`, `acceptEdits`, `auto`, then `bypassPermissions` for Claude, and names each config option that changes oversight, with its values in the same order. A mode or value the manifest doesn't list counts as the least oversight of all, so a new mode in the harness needs a person until the manifest says otherwise. A config option the manifest doesn't name needs no person, so a manifest has to name every option that changes permissions.
 
@@ -456,6 +456,24 @@ A device is `{"deviceId", "name", "kind", "platform", "pairedAt", "lastSeenAt", 
 
 A token that's wrong, used, or expired, or a `pairing/pair` with no window open, gets `pairingRefused` (1005), and counts toward the rate limit (§4).
 
+### Notifications
+
+A device is told when a session needs a person or finishes (§12 of the plan). The runner keeps each device's choice of which to get, for every client alike. An iPhone or iPad gets them through Apple's push service, sent by the runner itself. A client that shows its own while it runs, as on the Mac and Linux, follows the same choice, from `sessions/changed`.
+
+```json
+{"notifications": {"needsYou": true, "finished": true}, "push": {"keyId": "ABC123DEFG", "registered": true}}
+```
+
+- **`notifications/get`** answers with the choices of the device on this connection, and what the runner has for pushing to it. `needsYou` is for a permission request or a form, and `finished` for a turn that ended or failed. Both are `true` until changed. `push.keyId` is the ID of the runner's key for Apple's push service, or `null` without one, and `push.registered` is whether this device has registered a push token. On the Unix socket, the choices are those of the apps on the runner's own computer, which share one set.
+- **`notifications/update`** with any of `needsYou` and `finished` changes them for this device, and answers as `notifications/get` does.
+- **`notifications/register`** with `token`, the device's push token in hexadecimal, `environment`, `production` or `sandbox`, and `topic`, the app's bundle ID, has the runner push to this device. The app sends it each time it connects, since Apple can change the token. A token belongs to one device at a time, so one registered again under a new pairing leaves the old one. Only a device signed in over TLS registers, and the Unix socket is refused with `-32600`. The runner forgets the token when the device is revoked or Apple says it no longer works.
+- **`notifications/setKey`** with `keyId`, `teamId`, and `key`, the text of the `.p8` file Apple gives for an APNs key, gives the runner its key, replacing any it had, and answers as `notifications/get` does. The runner keeps it where §8 of the plan keeps keys, and never sends it back. A key that isn't a P-256 private key, or an ID that isn't 10 capital letters and digits, is refused with `-32602`. **`notifications/removeKey`** forgets it. A runner acting as a device is refused both (§5).
+- **`notifications/test`** pushes a test notification to this device, whatever its choices, and answers `{}` once Apple has accepted it. It fails with `pushFailed` (1060) and `data.reason`: `noKey`, `notRegistered`, `unreachable`, or `rejected`, with Apple's own reason in `data.apple`, such as `InvalidProviderToken` for a key that doesn't match its IDs.
+
+**When the runner pushes.** A session that a person is reading (§8) doesn't push when it finishes. When it needs a person, the runner waits 30 seconds and pushes if the request is still unanswered, since a window left open doesn't mean anyone is at it. A turn someone cancelled isn't pushed, nor one with a prompt waiting behind it.
+
+**What a push holds.** The session's title, the runner's name, a word or two such as "Needs you" or "Finished", and in `trestle` the `deviceId` this runner gave the device, the `sessionId`, and `kind`, `needsYou`, `finished`, or `test`. Nothing else from the session goes to Apple. A session's newest push replaces the one before it.
+
 ### Runners driving each other
 
 A runner can pair with another runner as a device, so programs on its computer, such as a session's agent, drive the other runner's sessions through it without a device key of their own (§13 of the plan). Each direction is its own pairing, turned on by `allowRunners` on the runner being driven.
@@ -507,6 +525,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1031 | fileUnreadable | The runner can't read the file (§7). `data.reason` is `missing`, `folder`, `notAFile`, `denied`, or `changed`. |
 | 1040 | lineError | The line returned an ACP error. `data.acp` holds it. |
 | 1050 | runnerUnreachable | The runner couldn't reach a runner it paired with, or was refused there (§12). `data.reason` is `unreachable`, `wrongKey`, or `refused`. |
+| 1060 | pushFailed | A test notification didn't go out (§12). `data.reason` is `noKey`, `notRegistered`, `unreachable`, or `rejected`, with Apple's reason in `data.apple`. |
 
 ## 15. Message index
 
@@ -564,6 +583,12 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `attachments/clear` | client | | | §11 |
 | `devices/list` | client | | | §12 |
 | `devices/revoke` | client | | | §12 |
+| `notifications/get` | client | | | §12 |
+| `notifications/update` | client | | | §12 |
+| `notifications/register` | client | | | §12 |
+| `notifications/setKey` | client | | | §12 |
+| `notifications/removeKey` | client | | | §12 |
+| `notifications/test` | client | | | §12 |
 | `pairing/open` | client | | always | §12 |
 | `pairing/close` | client | | | §12 |
 | `pairing/pair` | client | yes | | §12 |
@@ -621,7 +646,3 @@ Every client's tests read every fixture. The Go module's tests check each agains
 - every message in §15 appears in some fixture
 
 They don't check each message's fields yet. A JSON Schema for each message would, and is worth adding before a second client starts.
-
-## Left to later slices
-
-- **F4** adds registering a device for push notifications, and the per-device settings for them.

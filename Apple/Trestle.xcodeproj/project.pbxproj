@@ -18,6 +18,7 @@
 		7E000000000000000000000A /* Signing.template.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.template.xcconfig; sourceTree = "<group>"; };
 		7E000000000000000000000B /* TrestleKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = TrestleKit; sourceTree = "<group>"; };
 		7E000000000000000000000F /* Trestle.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Trestle.entitlements; sourceTree = "<group>"; };
+		7E00000000000000000000F4 /* Trestle-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Trestle-iOS.entitlements"; sourceTree = "<group>"; };
 		7E0000000000000000000011 /* Trestle-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Trestle-Info.plist"; sourceTree = "<group>"; };
 		7E0000000000000000000010 /* ClaudeAdapter.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClaudeAdapter.entitlements; sourceTree = "<group>"; };
 		7E000000000000000000000C /* Trestle.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Trestle.icon; sourceTree = "<group>"; };
@@ -71,6 +72,7 @@
 				7E0000000000000000000009 /* Signing.xcconfig */,
 				7E000000000000000000000A /* Signing.template.xcconfig */,
 				7E000000000000000000000F /* Trestle.entitlements */,
+				7E00000000000000000000F4 /* Trestle-iOS.entitlements */,
 				7E0000000000000000000010 /* ClaudeAdapter.entitlements */,
 				7E0000000000000000000011 /* Trestle-Info.plist */,
 			);
@@ -359,6 +361,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Trestle;
 				CODE_SIGN_ENTITLEMENTS = Configuration/Trestle.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Configuration/Trestle-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Configuration/Trestle-iOS.entitlements";
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Trestle reaches your runners on other computers over your local network, and runs sessions that reach it.";
 				"INFOPLIST_KEY_NSLocalNetworkUsageDescription[sdk=iphoneos*]" = "Trestle reaches your runners on other computers over your local network.";
@@ -405,6 +409,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Trestle;
 				CODE_SIGN_ENTITLEMENTS = Configuration/Trestle.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "Configuration/Trestle-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "Configuration/Trestle-iOS.entitlements";
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Trestle reaches your runners on other computers over your local network, and runs sessions that reach it.";
 				"INFOPLIST_KEY_NSLocalNetworkUsageDescription[sdk=iphoneos*]" = "Trestle reaches your runners on other computers over your local network.";

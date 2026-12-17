@@ -1,0 +1,317 @@
+// Package notifications tells paired devices when a session needs a person or finishes, through
+// Apple's push service, and keeps which notifications each device wants (Protocol/spec.md §12).
+package notifications
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
+	"github.com/tjdraper/trestle/Runner/internal/sessions"
+	"github.com/tjdraper/trestle/Runner/internal/store"
+)
+
+// watchedDelay is how long a request a person seems to be looking at waits before it's pushed,
+// since a window left open doesn't mean anyone is at it.
+const watchedDelay = 30 * time.Second
+
+// Notifier pushes what happens in sessions to the devices that want it.
+type Notifier struct {
+	ctx    context.Context
+	store  *store.Store
+	keys   devicekeys.Keys
+	runner string
+	log    *slog.Logger
+	apple  *apple
+	// waiting is whether a session still waits on a person.
+	waiting      func(sessionID string) bool
+	watchedDelay time.Duration
+
+	wg sync.WaitGroup
+
+	mu  sync.Mutex
+	key *Key
+	// held stops the push held back for each session a person seems to be looking at.
+	held map[string]context.CancelFunc
+}
+
+// New makes a notifier for the runner named runner, which keeps its key in keys. waiting is whether
+// a session still waits on a person.
+func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner string, waiting func(string) bool, log *slog.Logger) *Notifier {
+	return &Notifier{
+		ctx: ctx, store: db, keys: keys, runner: runner, log: log, apple: newApple(), waiting: waiting,
+		watchedDelay: watchedDelay, held: map[string]context.CancelFunc{},
+	}
+}
+
+// Wait waits for pushes under way to stop, once the notifier's context is cancelled.
+func (n *Notifier) Wait() { n.wg.Wait() }
+
+// SessionNews pushes news of a session to every device that wants it. It returns at once, since a
+// session calls it while it's locked.
+func (n *Notifier) SessionNews(news sessions.News) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	// Whatever was held back for the session is old news now.
+	if stop := n.held[news.SessionID]; stop != nil {
+		stop()
+		delete(n.held, news.SessionID)
+	}
+	if news.Watched && !news.NeedsYou {
+		return
+	}
+	if !news.Watched {
+		n.wg.Go(func() { n.push(news) })
+		return
+	}
+	ctx, stop := context.WithCancel(n.ctx)
+	n.held[news.SessionID] = stop
+	n.wg.Go(func() {
+		defer stop()
+		select {
+		case <-ctx.Done():
+		case <-time.After(n.watchedDelay):
+			if n.waiting(news.SessionID) {
+				n.push(news)
+			}
+		}
+	})
+}
+
+func (n *Notifier) push(news sessions.News) {
+	devices, err := n.store.PushDevices(n.ctx)
+	if err != nil {
+		n.log.Error("couldn't list the devices to notify", "error", err)
+		return
+	}
+	kind := "finished"
+	if news.NeedsYou {
+		kind = "needsYou"
+	}
+	var wanting []store.PushDevice
+	for _, d := range devices {
+		if news.NeedsYou && d.Choices.NeedsYou || !news.NeedsYou && d.Choices.Finished {
+			wanting = append(wanting, d)
+		}
+	}
+	if len(wanting) == 0 {
+		return
+	}
+	key, err := n.currentKey()
+	if err != nil {
+		n.log.Error("couldn't read the push key", "error", err)
+		return
+	}
+	if key == nil {
+		n.log.Info("didn't push, since the runner has no push key", "kind", kind, "devices", len(wanting))
+		return
+	}
+	// A harness titles a session from its first prompt, which can run to several lines.
+	title := strings.Join(strings.Fields(news.Title), " ")
+	if title == "" {
+		title = "Untitled Session"
+	}
+	for _, d := range wanting {
+		n.wg.Go(func() {
+			started := time.Now()
+			err := n.apple.send(n.ctx, key, d.Push, collapseID(news.SessionID), n.payload(d.DeviceID, kind, title, news.What, news.SessionID), true)
+			n.sent(d, kind, err, time.Since(started))
+		})
+	}
+}
+
+// sent logs how a push went, and forgets a push token Apple says is dead.
+func (n *Notifier) sent(d store.PushDevice, kind string, err error, took time.Duration) {
+	var rejected *rejectedError
+	switch {
+	case err == nil:
+		n.log.Info("pushed a notification", "kind", kind, "duration", took.Round(time.Millisecond))
+	case n.ctx.Err() != nil:
+	case errors.As(err, &rejected):
+		n.log.Warn("Apple refused a push", "kind", kind, "status", rejected.status, "reason", rejected.reason)
+		if rejected.deadToken() {
+			if err := n.store.ForgetPush(n.ctx, d.DeviceID, d.Push.Token); err != nil {
+				n.log.Error("couldn't forget a push token", "error", err)
+			}
+		}
+	default:
+		n.log.Warn("couldn't push a notification", "kind", kind, "error", err)
+	}
+}
+
+// maxTitle keeps the payload well under Apple's 4 KiB.
+const maxTitle = 200
+
+func (n *Notifier) payload(deviceID, kind, title, what, sessionID string) []byte {
+	if runes := []rune(title); len(runes) > maxTitle {
+		title = string(runes[:maxTitle-1]) + "…"
+	}
+	about := map[string]string{"deviceId": deviceID, "kind": kind}
+	aps := map[string]any{"alert": map[string]string{"title": title, "subtitle": n.runner, "body": what}, "sound": "default"}
+	if sessionID != "" {
+		about["sessionId"] = sessionID
+		aps["thread-id"] = sessionID
+	}
+	body, _ := json.Marshal(map[string]any{"aps": aps, "trestle": about})
+	return body
+}
+
+// collapseID is the same for every push about a session. Apple allows 64 bytes, and a harness can
+// name its sessions as it likes.
+func collapseID(sessionID string) string {
+	sum := sha256.Sum256([]byte(sessionID))
+	return hex.EncodeToString(sum[:16])
+}
+
+// Status is what notifications/get answers.
+type Status struct {
+	Notifications store.NotificationChoices `json:"notifications"`
+	Push          PushStatus                `json:"push"`
+}
+
+// PushStatus is what the runner has for pushing to a device.
+type PushStatus struct {
+	KeyID      *string `json:"keyId"`
+	Registered bool    `json:"registered"`
+}
+
+// Status returns a device's choices, and what the runner has for pushing to it.
+func (n *Notifier) Status(ctx context.Context, deviceID string) (Status, error) {
+	choices, registered, err := n.store.NotificationChoices(ctx, deviceID)
+	if err != nil {
+		return Status{}, err
+	}
+	key, err := n.currentKey()
+	if err != nil {
+		return Status{}, err
+	}
+	status := Status{Notifications: choices, Push: PushStatus{Registered: registered}}
+	if key != nil {
+		status.Push.KeyID = &key.KeyID
+	}
+	return status, nil
+}
+
+// Choose changes which notifications a device gets, leaving a nil one as it was.
+func (n *Notifier) Choose(ctx context.Context, deviceID string, needsYou, finished *bool) error {
+	return n.store.ChooseNotifications(ctx, deviceID, needsYou, finished)
+}
+
+var (
+	pushToken = regexp.MustCompile(`^([0-9a-fA-F]{2}){16,100}$`)
+	bundleID  = regexp.MustCompile(`^[A-Za-z0-9.-]{1,255}$`)
+)
+
+// Register keeps where Apple's push service reaches a device. Each part goes into a request to
+// Apple, so nothing but the form it should have gets through.
+func (n *Notifier) Register(ctx context.Context, deviceID string, push store.PushToken) error {
+	if !pushToken.MatchString(push.Token) || !bundleID.MatchString(push.Topic) || push.Environment != production && push.Environment != sandbox {
+		return &InvalidError{"notifications/register needs token in hexadecimal, environment production or sandbox, and topic."}
+	}
+	return n.store.RegisterPush(ctx, deviceID, push)
+}
+
+// SetKey keeps the key the runner signs in to Apple's push service with, replacing any it had.
+func (n *Notifier) SetKey(keyID, teamID, text string) error {
+	key, err := ParseKey(keyID, teamID, text)
+	if err != nil {
+		return err
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if err := saveKey(n.keys, key); err != nil {
+		return err
+	}
+	n.key = key
+	n.log.Info("push key set")
+	return nil
+}
+
+// RemoveKey forgets the runner's push key.
+func (n *Notifier) RemoveKey() error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if err := n.keys.Delete(keyName); err != nil {
+		return err
+	}
+	n.key = nil
+	n.log.Info("push key removed")
+	return nil
+}
+
+// currentKey returns the runner's push key, reading it the first time it's needed, or nil when
+// there's none.
+func (n *Notifier) currentKey() (*Key, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.key == nil {
+		key, err := loadKey(n.keys)
+		if err != nil {
+			return nil, err
+		}
+		n.key = key
+	}
+	return n.key, nil
+}
+
+// TestError is why a test notification didn't go out, as pushFailed's data carries it.
+type TestError struct {
+	Message string `json:"-"`
+	Reason  string `json:"reason"`
+	Apple   string `json:"apple,omitempty"`
+}
+
+func (e *TestError) Error() string { return e.Message }
+
+// Test pushes a notification to one device, and returns once Apple has taken it.
+func (n *Notifier) Test(ctx context.Context, deviceID string) error {
+	devices, err := n.store.PushDevices(ctx)
+	if err != nil {
+		return err
+	}
+	var device *store.PushDevice
+	for _, d := range devices {
+		if d.DeviceID == deviceID {
+			device = &d
+		}
+	}
+	if device == nil {
+		return &TestError{Message: "This device hasn't registered for push notifications.", Reason: "notRegistered"}
+	}
+	key, err := n.currentKey()
+	if err != nil {
+		return err
+	}
+	if key == nil {
+		return &TestError{Message: "This runner has no key for Apple's push service.", Reason: "noKey"}
+	}
+	started := time.Now()
+	err = n.apple.send(ctx, key, device.Push, "test", n.payload(deviceID, "test", "Notifications work", "This is a test.", ""), false)
+	n.sent(*device, "test", err, time.Since(started))
+	var rejected *rejectedError
+	switch {
+	case errors.As(err, &rejected):
+		return &TestError{Message: "Apple refused the notification: " + rejected.reason + ".", Reason: "rejected", Apple: rejected.reason}
+	case err != nil:
+		return &TestError{Message: "The runner couldn't reach Apple's push service.", Reason: "unreachable"}
+	}
+	return nil
+}
+
+// withoutURL is an HTTP client's error without the URL it names.
+func withoutURL(err error) error {
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		return failed.Err
+	}
+	return err
+}

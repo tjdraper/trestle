@@ -7,7 +7,8 @@ import UserNotifications
 
 /// The Dock badge, counting the sessions in the dashboard's Needs You, and a notification when a
 /// session needs a person or finishes a turn while its window isn't the one a person is looking at
-/// (§12 of the plan). Choosing a notification opens the session.
+/// (§12 of the plan), unless this device turned that kind off. Choosing a notification opens the
+/// session.
 @MainActor
 final class SessionAlerts: NSObject {
     private var tabs: SessionTabs?
@@ -49,7 +50,7 @@ final class SessionAlerts: NSObject {
             for session in runner.sessions.values {
                 guard let old = before[session.sessionId], old.status != session.status else { continue }
                 if !session.needsYou { cleared.append(session.notificationID) }
-                guard !session.isRead, let news = Self.news(from: old.status, to: session.status) else { continue }
+                guard !session.isRead, let news = Self.news(from: old.status, to: session.status, wanting: runner.choices) else { continue }
                 notify(news, about: session, on: runner)
             }
         }
@@ -59,11 +60,11 @@ final class SessionAlerts: NSObject {
 
     /// What a change of status is worth a notification for: a request or a form, or a turn that
     /// ended. A turn that ended while someone read it, on any device, isn't unread, so it isn't news.
-    private static func news(from old: SessionStatus, to new: SessionStatus) -> String? {
+    private static func news(from old: SessionStatus, to new: SessionStatus, wanting choices: NotificationChoices) -> String? {
         switch (old, new) {
-        case (_, .needsYou): "Needs you"
-        case (.working, .unread), (.needsYou, .unread): "Finished"
-        case (.working, .problem(let problem)), (.needsYou, .problem(let problem)): problem
+        case (_, .needsYou): choices.needsYou ? "Needs you" : nil
+        case (.working, .unread), (.needsYou, .unread): choices.finished ? "Finished" : nil
+        case (.working, .problem(let problem)), (.needsYou, .problem(let problem)): choices.finished ? problem : nil
         default: nil
         }
     }
@@ -107,6 +108,7 @@ private struct RunnerSnapshot: Equatable {
     let id: String
     let name: String
     let isConnected: Bool
+    let choices: NotificationChoices
     let sessions: [String: SessionSnapshot]
 
     static func all(in runners: RunnersStore) -> [Self] {
@@ -118,7 +120,7 @@ private struct RunnerSnapshot: Equatable {
                 )
             }
             return Self(
-                id: link.id, name: link.name, isConnected: link.status == .connected,
+                id: link.id, name: link.name, isConnected: link.status == .connected, choices: link.notifications.choices,
                 sessions: Dictionary(sessions.map { ($0.sessionId, $0) }, uniquingKeysWith: { first, _ in first })
             )
         }

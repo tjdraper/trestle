@@ -22,7 +22,9 @@ A Trestle runner starts coding agents that run commands on its computer as you. 
 
 **The transcript.** Agent output can carry text from anywhere, such as a web page an agent read. The apps draw it with no raw HTML, under a content security policy that runs no inline script and loads nothing from the network. An image in a reply that points at a URL loads only after you choose to load it or trust its host, and the app fetches it over HTTPS, never the web view. Links open in your browser, and nothing in the transcript can answer a permission request.
 
-**Keys.** Device keys and runners' identity keys live in the Keychain or the Secure Enclave on Apple devices, the Secret Service in the Linux app, and files only your account can read for the runner and the CLI on Linux. Logs never hold a key, a token, a pairing code, a prompt, or a path.
+**Notifications.** A runner notifies an iPhone or iPad through Apple's push service, itself, with no other server in between. Apple gets the session's title, the runner's name, whether it needs you or finished, and IDs that mean nothing outside your runners, and nothing else from the session. The key it signs in to Apple with comes from your own Apple Developer account. You give it to the runner in the app, over the same socket or TLS connection as everything else. The runner never sends it back, and another runner can't change it.
+
+**Keys.** Device keys and runners' identity keys live in the Keychain or the Secure Enclave on Apple devices, the Secret Service in the Linux app, and files only your account can read for the runner and the CLI on Linux. A runner's push key lives where its identity key does. Logs never hold a key, a token, a pairing code, a prompt, or a path.
 
 ## Runners driving each other
 

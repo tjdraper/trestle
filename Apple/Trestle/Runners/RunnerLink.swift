@@ -42,6 +42,7 @@ final class RunnerLink: Identifiable {
     private(set) var pairedDevice: (pairingId: String, device: Device)?
     let sessions = RunnerSessions()
     let harnessUpdates = HarnessUpdates()
+    let notifications = RunnerNotifications()
     /// The sessions this device's windows follow, which follow again after reconnecting.
     private var followers: [String: SessionFollower] = [:]
     private var viewers = SessionViewers()
@@ -63,6 +64,9 @@ final class RunnerLink: Identifiable {
     }
 
     var isLocal: Bool { if case .local = kind { true } else { false } }
+
+    /// The ID the runner gave this device when they paired.
+    var deviceId: String? { if case .paired(let credential) = kind { credential.runner.deviceId } else { nil } }
 
     /// Starts connecting, and keeps reconnecting until `stop`.
     func start(adopting connection: RunnerConnection? = nil) {
@@ -139,6 +143,7 @@ final class RunnerLink: Identifiable {
         settings = try await connection.settings()
         devices = try await connection.devices()
         runnerStatus = try? await connection.status()
+        await notifications.load(from: connection)
         try await sessions.load(from: connection)
         status = .connected
         Self.logger.info("Connected to a runner")

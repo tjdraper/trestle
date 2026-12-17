@@ -1,6 +1,7 @@
 // Package devicekeys keeps the private keys a device signs in to paired runners with, as PKCS #8,
 // each under a name: the Keychain on the Mac, and files only their user can read on Linux (§8 of
-// the plan). The CLI keeps its keys here, and so does a runner that pairs with other runners.
+// the plan). The CLI keeps its keys here, and so does a runner that pairs with other runners. The
+// runner's push key is kept the same way.
 package devicekeys
 
 import (

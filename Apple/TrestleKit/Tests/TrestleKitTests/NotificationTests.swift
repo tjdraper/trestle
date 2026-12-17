@@ -1,0 +1,70 @@
+import Foundation
+import Testing
+@testable import TrestleKit
+
+struct NotificationTests {
+    private let hello = ClientHello(name: "Trestle", version: "0.1.0", platform: "iOS")
+
+    @Test func phoneRegistersTestsAndTurnsOneKindOff() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("22-notifications.json"), connection: "phone")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        _ = try? await connection.notifications()
+        _ = try await connection.call("auth/token", ["deviceId": "d_2kq7", "token": "t_exampleToken0001"])
+        let registration = PushRegistration(deviceToken: Data([0x00, 0xaa, 0x0f]), environment: .production, topic: "com.example.Trestle")
+
+        // Act
+        try await connection.registerForPush(registration)
+        let before = try await connection.notifications()
+        let withoutKey = await #expect(throws: ProtocolError.self) { try await connection.testNotification() }
+        try await connection.testNotification()
+        var choices = before.notifications
+        choices.finished = false
+        let after = try await connection.chooseNotifications(choices, from: before.notifications)
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(transport.sent[3]["params"] == .object([
+            "token": .string("00aa0f"), "environment": .string("production"), "topic": .string("com.example.Trestle"),
+        ]))
+        #expect(before.push.keyId == nil)
+        #expect(before.push.registered)
+        #expect(withoutKey?.code == ProtocolError.pushFailed)
+        #expect(transport.sent.last?["params"] == .object(["finished": .bool(false)]))
+        #expect(after.notifications == NotificationChoices(needsYou: true, finished: false))
+        #expect(after.push.keyId == "ABC123DEFG")
+    }
+
+    @Test func macGivesTheRunnerItsKeyAndTakesItBack() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("22-notifications.json"), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+
+        // Act
+        let refusal = await #expect(throws: ProtocolError.self) {
+            _ = try await connection.setPushKey("key", keyId: "ABC123DEFG", teamId: "nope")
+        }
+        let given = try await connection.setPushKey("key", keyId: "ABC123DEFG", teamId: "TEAM123456")
+        _ = try await connection.notifications()
+        let removed = try await connection.removePushKey()
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(refusal?.code == ProtocolError.invalidParams)
+        #expect(given.push.keyId == "ABC123DEFG")
+        #expect(removed.push.keyId == nil)
+    }
+
+    @Test func aPushNamesItsSessionAndATestNamesNone() {
+        // Act
+        let session = PushedNotification(userInfo: [
+            "aps": [:], "trestle": ["deviceId": "d_2kq7", "sessionId": "claude:1", "kind": "needsYou"],
+        ])
+        let test = PushedNotification(userInfo: ["aps": [:], "trestle": ["deviceId": "d_2kq7", "kind": "test"]])
+
+        // Assert
+        #expect(session?.deviceId == "d_2kq7")
+        #expect(session?.sessionId == "claude:1")
+        #expect(test == nil)
+    }
+}

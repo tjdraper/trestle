@@ -473,8 +473,11 @@ func (s *Session) lineStopped() {
 	s.resolveAllLocked()
 	s.dropQueueLocked()
 	extra := map[string]any{}
-	if s.state == StateRunning || s.state == StateWaitingOnPerson {
-		extra["error"] = map[string]any{"code": codeLineUnavailable, "message": "The line stopped unexpectedly and is starting again."}
+	if s.inTurnLocked() {
+		failure := map[string]any{"code": codeLineUnavailable, "message": "The line stopped unexpectedly and is starting again."}
+		extra["error"] = failure
+		// Once the state says the turn is over, whichever way the session goes from here.
+		defer s.turnEndedLocked(failure)
 	}
 	if len(s.followers) == 0 {
 		s.dropLocked()

@@ -1,0 +1,91 @@
+package socket
+
+import (
+	"encoding/json"
+	"errors"
+
+	"github.com/tjdraper/trestle/Runner/internal/notifications"
+	"github.com/tjdraper/trestle/Runner/internal/store"
+)
+
+const codePushFailed = 1060
+
+// answerNotifications answers a request about notifications, and reports whether it was one
+// (spec §12).
+func (s *Server) answerNotifications(c *conn, m request) bool {
+	switch m.Method {
+	case "notifications/get", "notifications/update", "notifications/register",
+		"notifications/setKey", "notifications/removeKey", "notifications/test":
+	default:
+		return false
+	}
+	if s.Notifications == nil {
+		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)
+		return true
+	}
+	// The Keychain and Apple can each keep a request waiting.
+	c.inFlight.Go(func() {
+		result, err := s.notifications(c, m)
+		var invalid *notifications.InvalidError
+		var failed *notifications.TestError
+		switch {
+		case err == nil:
+			c.reply(m.ID, result)
+		case errors.Is(err, errNotPaired):
+			c.fail(m.ID, -32600, "Only a paired device gets push notifications.", nil)
+		case errors.As(err, &invalid):
+			c.fail(m.ID, -32602, invalid.Message, nil)
+		case errors.As(err, &failed):
+			c.fail(m.ID, codePushFailed, failed.Message, failed)
+		default:
+			s.log.Error("couldn't answer a notifications request", "method", m.Method, "error", err)
+			c.fail(m.ID, -32603, "The runner failed.", nil)
+		}
+	})
+	return true
+}
+
+var errNotPaired = errors.New("the connection isn't a paired device's")
+
+func (s *Server) notifications(c *conn, m request) (any, error) {
+	var p struct {
+		NeedsYou    *bool  `json:"needsYou"`
+		Finished    *bool  `json:"finished"`
+		Token       string `json:"token"`
+		Environment string `json:"environment"`
+		Topic       string `json:"topic"`
+		KeyID       string `json:"keyId"`
+		TeamID      string `json:"teamId"`
+		Key         string `json:"key"`
+	}
+	if len(m.Params) > 0 && json.Unmarshal(m.Params, &p) != nil {
+		return nil, &notifications.InvalidError{Message: m.Method + "'s parameters are malformed."}
+	}
+	device := store.LocalDevice
+	if c.address != "" {
+		device = c.signedInDevice().ID
+	}
+	var err error
+	switch m.Method {
+	case "notifications/update":
+		if p.NeedsYou == nil && p.Finished == nil {
+			return nil, &notifications.InvalidError{Message: "notifications/update needs needsYou or finished."}
+		}
+		err = s.Notifications.Choose(c.ctx, device, p.NeedsYou, p.Finished)
+	case "notifications/register":
+		if device == store.LocalDevice {
+			return nil, errNotPaired
+		}
+		return struct{}{}, s.Notifications.Register(c.ctx, device, store.PushToken{Token: p.Token, Environment: p.Environment, Topic: p.Topic})
+	case "notifications/test":
+		return struct{}{}, s.Notifications.Test(c.ctx, device)
+	case "notifications/setKey":
+		err = s.Notifications.SetKey(p.KeyID, p.TeamID, p.Key)
+	case "notifications/removeKey":
+		err = s.Notifications.RemoveKey()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.Notifications.Status(c.ctx, device)
+}

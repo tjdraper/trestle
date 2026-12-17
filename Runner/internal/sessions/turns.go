@@ -254,16 +254,19 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.
 		return
 	}
 	ended := map[string]any{"stopReason": res.StopReason}
+	var failure map[string]any
 	if err != nil {
 		e := fromLine(s.line.ID(), err)
 		m.log.Info("turn failed", "lineId", s.line.ID(), "code", e.Code, "duration", time.Since(started).Round(time.Millisecond))
-		ended = map[string]any{"error": map[string]any{"code": e.Code, "message": e.Message}}
+		failure = map[string]any{"code": e.Code, "message": e.Message}
+		ended = map[string]any{"error": failure}
 	} else {
 		m.log.Info("turn ended", "lineId", s.line.ID(), "stopReason", res.StopReason, "duration", time.Since(started).Round(time.Millisecond))
 		s.stopReason = res.StopReason
 	}
 	s.setStateLocked(StateIdle, ended)
 	m.nextQueuedLocked(s)
+	s.turnEndedLocked(failure)
 }
 
 // removeInline removes the attachments a line has taken inline, since the harness keeps them in

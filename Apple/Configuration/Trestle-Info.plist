@@ -8,5 +8,7 @@
 	<true/>
 	<key>SUPublicEDKey</key>
 	<string>$(UPDATES_PUBLIC_KEY)</string>
+	<key>TrestleTeamID</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 </dict>
 </plist>
