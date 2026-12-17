@@ -40,6 +40,8 @@ struct SessionWindow: View {
                     Composer(link: link, target: .session(follower), width: width, attachments: $attachments)
                 }
                 .background(TranscriptScrollKeys(bridge: bridge))
+                // Down to the window's edge, below the composer.
+                .background(TranscriptBackground.color)
                 .attachesDroppedFiles(to: $attachments)
             } else if link == nil {
                 ContentUnavailableView("Runner Not Found", systemImage: "server.rack")
@@ -87,10 +89,13 @@ struct SessionWindow: View {
             ToolbarItem(placement: .primaryAction) {
                 NoticesButton()
             }
+            // Each its own pill, as on the Mac, rather than one glass shape around them all.
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 TranscriptWidthPills(width: Binding(get: { width }, set: { widthChoice = $0.rawValue }))
                     .labelsHidden()
             }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 TranscriptTextSizeControl()
             }
@@ -191,7 +196,11 @@ enum TranscriptBackground {
         #if os(macOS)
         Color(nsColor: .textBackgroundColor)
         #else
-        Color(uiColor: .systemBackground)
+        // At the base level always, as the transcript resolves it, since a window that isn't full
+        // screen is elevated, which turns the dark background gray behind the composer alone.
+        Color(uiColor: UIColor { traits in
+            UIColor.systemBackground.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceLevel = .base })
+        })
         #endif
     }
 }

@@ -38,7 +38,11 @@ struct TranscriptAppearance: Equatable {
             }
         }
         #else
-        let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+        // At the base level, as `TranscriptBackground` is.
+        let traits = UITraitCollection { traits in
+            traits.userInterfaceStyle = colorScheme == .dark ? .dark : .light
+            traits.userInterfaceLevel = .base
+        }
         let colors: [String: UIColor] = [
             "--text": .label,
             "--text-secondary": .secondaryLabel,
