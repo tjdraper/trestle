@@ -243,15 +243,24 @@ func (f *networkFixture) sign(t *testing.T, key *ecdsa.PrivateKey, first string,
 // signIn connects over TLS and signs in as d, returning the connection and the answer.
 func (f *networkFixture) signIn(t *testing.T, d device) (net.Conn, map[string]any) {
 	t.Helper()
+	return f.signInReporting(t, d, nil)
+}
+
+// signInReporting signs in as d, reporting app as the build it runs when it isn't nil.
+func (f *networkFixture) signInReporting(t *testing.T, d device, app any) (net.Conn, map[string]any) {
+	t.Helper()
 	c := f.dialTLS(t)
 	send(t, c, helloInteractive)
 	receive(t, c)
 	challenge := result(t, call(t, c, 2, "auth/challenge", map[string]string{"deviceId": d.id, "purpose": "signIn"}))
-	answer := call(t, c, 3, "auth/signIn", map[string]string{
+	params := map[string]any{
 		"deviceId": d.id, "challengeId": challenge["challengeId"].(string),
 		"signature": f.sign(t, d.key, "trestle-sign-in-v1", d.id, challenge["nonce"].(string)),
-	})
-	return c, answer
+	}
+	if app != nil {
+		params["app"] = app
+	}
+	return c, call(t, c, 3, "auth/signIn", params)
 }
 
 func TestUnauthenticatedTLSConnectionReachesOnlyTheSignInMethods(t *testing.T) {
@@ -376,6 +385,40 @@ func TestDevicePairsSignsInAndIsClosedWhenRevoked(t *testing.T) {
 	assertClosedWithoutAnswer(t, c)
 	if errorCode(again) != 1002 || errorCode(tokenAgain) != 1002 {
 		t.Errorf("after revoking, signing in got %v and its token %v, want signInFailed", again, tokenAgain)
+	}
+}
+
+func TestASignInRecordsTheBuildTheDeviceRunsAndLeavesOutOneItCantRead(t *testing.T) {
+	// Arrange
+	f := startNetwork(t, true)
+	_, code := f.openWindow(t)
+	phone, _ := f.pairAs(t, code.Token, "app")
+	build := map[string]any{"version": "2026.3", "build": "11", "expiresAt": "2027-03-01T12:00:00Z"}
+	unreadable := map[string]any{"version": "2026.3\n", "build": "12", "expiresAt": "2027-03-01T12:00:00Z"}
+	badDate := map[string]any{"version": "2026.3", "build": "12", "expiresAt": "next March"}
+
+	// Act
+	reported, signedIn := f.signInReporting(t, phone, build)
+	listed := result(t, call(t, reported, 4, "devices/list", struct{}{}))
+	var refusedLists []map[string]any
+	var refusedSignIns []map[string]any
+	for _, app := range []map[string]any{unreadable, badDate} {
+		c, answer := f.signInReporting(t, phone, app)
+		refusedSignIns = append(refusedSignIns, answer)
+		refusedLists = append(refusedLists, result(t, call(t, c, 4, "devices/list", struct{}{})))
+	}
+
+	// Assert
+	result(t, signedIn)
+	app, _ := listed["devices"].([]any)[0].(map[string]any)["app"].(map[string]any)
+	if app["version"] != "2026.3" || app["build"] != "11" || app["expiresAt"] != "2027-03-01T12:00:00Z" {
+		t.Errorf("devices/list gave the build %v", app)
+	}
+	for i, answer := range refusedSignIns {
+		result(t, answer)
+		if app, ok := refusedLists[i]["devices"].([]any)[0].(map[string]any)["app"]; ok {
+			t.Errorf("after reporting a build it can't read, the device's build is %v, want none", app)
+		}
 	}
 }
 

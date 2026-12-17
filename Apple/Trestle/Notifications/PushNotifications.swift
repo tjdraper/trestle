@@ -79,12 +79,16 @@ final class PushNotifications: NSObject, UIApplicationDelegate {
     }
 
     /// Takes away the notifications of sessions that no longer need anyone, such as a request
-    /// answered on another device.
+    /// answered on another device, and warnings about a build this device no longer runs.
     private func removeSettled(_ runners: [RunnerSnapshot]) {
         let needing = Dictionary(runners.map { ($0.deviceId, $0.needingYou) }, uniquingKeysWith: { first, _ in first })
+        let build = ThisDevice.build
         Task {
             let center = UNUserNotificationCenter.current()
             let settled = await center.deliveredNotifications().filter { delivered in
+                if let warning = BuildExpiryWarning(userInfo: delivered.request.content.userInfo) {
+                    return warning.build.map { $0 != build } ?? false
+                }
                 guard let push = PushedNotification(userInfo: delivered.request.content.userInfo),
                       let sessions = needing[push.deviceId]
                 else { return false }

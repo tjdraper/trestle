@@ -80,3 +80,6 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F4:** A session that finishes while nobody reads it notifies the iPhone. One being read on the Mac doesn't. A request in a session open on the Mac notifies the iPhone only if it's still unanswered after 30 seconds.
 - [ ] **F4:** A request answered on the Mac takes its notification off the iPhone the next time Trestle opens there.
 - [ ] **F4:** With the app open on the iPhone, another session's notification shows as a banner, and none shows for the session on screen.
+- [ ] **F5:** With the runners updated, Settings › a runner › Paired Devices shows the iPhone's TestFlight build and the date it expires, 90 days after upload. The Mac shows its build with no date.
+- [ ] **F5:** Settings › Notifications on the iPhone has "When a TestFlight build is about to expire" for each runner, and the runner's own settings have "Warn before TestFlight builds expire" under iPhone and iPad Notifications. Both are on until turned off.
+- [ ] **F5:** About 76 days after a build's upload, the iPhone and the iPad each get one warning from each runner with the setting on, saying it expires in 14 days, and after installing a newer build from TestFlight, the warning about the old build goes away the next time Trestle opens.

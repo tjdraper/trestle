@@ -51,6 +51,7 @@ func (s *Server) notifications(c *conn, m request) (any, error) {
 	var p struct {
 		NeedsYou    *bool  `json:"needsYou"`
 		Finished    *bool  `json:"finished"`
+		BuildExpiry *bool  `json:"buildExpiry"`
 		Token       string `json:"token"`
 		Environment string `json:"environment"`
 		Topic       string `json:"topic"`
@@ -68,10 +69,10 @@ func (s *Server) notifications(c *conn, m request) (any, error) {
 	var err error
 	switch m.Method {
 	case "notifications/update":
-		if p.NeedsYou == nil && p.Finished == nil {
-			return nil, &notifications.InvalidError{Message: "notifications/update needs needsYou or finished."}
+		if p.NeedsYou == nil && p.Finished == nil && p.BuildExpiry == nil {
+			return nil, &notifications.InvalidError{Message: "notifications/update needs needsYou, finished, or buildExpiry."}
 		}
-		err = s.Notifications.Choose(c.ctx, device, p.NeedsYou, p.Finished)
+		err = s.Notifications.Choose(c.ctx, device, store.ChoiceChanges{NeedsYou: p.NeedsYou, Finished: p.Finished, BuildExpiry: p.BuildExpiry})
 	case "notifications/register":
 		if device == store.LocalDevice {
 			return nil, errNotPaired

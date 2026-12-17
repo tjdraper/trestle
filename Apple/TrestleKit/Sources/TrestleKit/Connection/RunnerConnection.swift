@@ -8,12 +8,38 @@ public struct ClientHello: Sendable {
     public var platform: String
     /// False when no person can answer at this client. The apps always have one.
     public var interactive: Bool
+    /// The build reported when signing in to a runner over the network, which warns before it
+    /// expires (spec §4).
+    public var app: AppBuild?
 
-    public init(name: String, version: String, platform: String, interactive: Bool = true) {
+    public init(name: String, version: String, platform: String, interactive: Bool = true, app: AppBuild? = nil) {
         self.name = name
         self.version = version
         self.platform = platform
         self.interactive = interactive
+        self.app = app
+    }
+}
+
+/// A build of the app, as a device reports it when it signs in (spec §4).
+public struct AppBuild: Codable, Sendable, Equatable {
+    public let version: String
+    public let build: String
+    /// When the build stops opening, such as a TestFlight build's, or nil for one that doesn't.
+    public let expiresAt: Date?
+
+    public init(version: String, build: String, expiresAt: Date?) {
+        self.version = version
+        self.build = build
+        self.expiresAt = expiresAt
+    }
+
+    /// Encodes a missing expiry as JSON's `null`, as the spec gives it.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        try container.encode(build, forKey: .build)
+        try container.encode(expiresAt, forKey: .expiresAt)
     }
 }
 

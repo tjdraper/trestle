@@ -116,10 +116,11 @@ func (s *Server) challenge(c *conn, m request) {
 
 func (s *Server) signIn(c *conn, m request) {
 	var p struct {
-		DeviceID    string `json:"deviceId"`
-		ChallengeID string `json:"challengeId"`
-		Signature   string `json:"signature"`
-		Token       string `json:"token"`
+		DeviceID    string       `json:"deviceId"`
+		ChallengeID string       `json:"challengeId"`
+		Signature   string       `json:"signature"`
+		Token       string       `json:"token"`
+		App         *reportedApp `json:"app"`
 	}
 	tokenSignIn := m.Method == "auth/token"
 	if json.Unmarshal(m.Params, &p) != nil || p.DeviceID == "" || (tokenSignIn && p.Token == "") || (!tokenSignIn && (p.ChallengeID == "" || p.Signature == "")) {
@@ -154,6 +155,9 @@ func (s *Server) signIn(c *conn, m request) {
 	}
 
 	s.signedIn(c, session)
+	if session.Device.Kind != "runner" {
+		s.recordApp(c, session.Device.ID, p.App)
+	}
 	result := map[string]any{"expiresAt": timestamp(session.Expires), "runner": s.describe()}
 	if !tokenSignIn {
 		result["token"] = session.Token
@@ -477,9 +481,51 @@ func (s *Server) revokeDevice(c *conn, m request) {
 }
 
 func deviceInfo(d store.Device, current bool) map[string]any {
-	return map[string]any{
+	info := map[string]any{
 		"deviceId": d.ID, "name": d.Name, "kind": d.Kind, "platform": d.Platform,
 		"pairedAt": timestamp(d.PairedAt), "lastSeenAt": timestamp(d.LastSeenAt), "current": current,
+	}
+	if d.App != nil {
+		app := map[string]any{"version": d.App.Version, "build": d.App.Build, "expiresAt": nil}
+		if d.App.ExpiresAt != nil {
+			app["expiresAt"] = timestamp(*d.App.ExpiresAt)
+		}
+		info["app"] = app
+	}
+	return info
+}
+
+// reportedApp is the build of the app a device signs in with (spec §4).
+type reportedApp struct {
+	Version   string  `json:"version"`
+	Build     string  `json:"build"`
+	ExpiresAt *string `json:"expiresAt"`
+}
+
+// recordApp keeps the build a device signed in with. Its version and build go into warnings sent
+// through Apple, so a build that isn't short, printable text is left out, and the sign-in goes
+// ahead.
+func (s *Server) recordApp(c *conn, deviceID string, reported *reportedApp) {
+	var app *store.AppBuild
+	if reported != nil && label(reported.Version, 32) && label(reported.Build, 32) {
+		app = &store.AppBuild{Version: reported.Version, Build: reported.Build}
+		if reported.ExpiresAt != nil {
+			if at, err := time.Parse(time.RFC3339, *reported.ExpiresAt); err == nil {
+				app.ExpiresAt = &at
+			} else {
+				app = nil
+			}
+		}
+	}
+	if reported != nil && app == nil {
+		s.log.Warn("left out a build a device reported that the runner can't read")
+	}
+	if err := s.Network.Store.DeviceApp(c.ctx, deviceID, app); err != nil {
+		s.log.Error("couldn't record a device's build", "error", err)
+		return
+	}
+	if s.Notifications != nil {
+		s.Notifications.BuildsChanged()
 	}
 }
 

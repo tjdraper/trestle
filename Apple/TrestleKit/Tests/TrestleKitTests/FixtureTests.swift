@@ -216,6 +216,7 @@ struct FixtureTests {
         // Assert
         #expect(transport.mismatch == nil)
         #expect(current.listenAddresses == ["100.64.0.2"])
+        #expect(current.buildExpiryWarnings == true)
         #expect(refusal?.code == ProtocolError.invalidParams)
         #expect(updated.closeIdleSessionsAfter == 1800)
         // Only what changed is sent, and a change that doesn't turn allowRunners on claims no person.

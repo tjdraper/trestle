@@ -151,7 +151,7 @@ func (s *setup) tokens() map[string]int {
 func TestAPushIsSignedAndHoldsOnlyTheTitleOfTheSession(t *testing.T) {
 	// Arrange
 	s := start(t)
-	if err := s.Choose(t.Context(), pad, new(false), nil); err != nil {
+	if err := s.Choose(t.Context(), pad, store.ChoiceChanges{NeedsYou: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,7 +194,7 @@ func TestAPushIsSignedAndHoldsOnlyTheTitleOfTheSession(t *testing.T) {
 func TestEachDeviceGetsOnlyWhatItChose(t *testing.T) {
 	// Arrange
 	s := start(t)
-	if err := s.Choose(t.Context(), phone, nil, new(false)); err != nil {
+	if err := s.Choose(t.Context(), phone, store.ChoiceChanges{Finished: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 

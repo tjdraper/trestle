@@ -125,6 +125,18 @@ var migrations = []string{
 		push_environment TEXT,
 		push_topic TEXT
 	);`,
+	// The build of the app each device last signed in with, and the expiry warnings sent for each
+	// build, so a restart can't send one twice. app_expires_at is Unix seconds.
+	`ALTER TABLE devices ADD COLUMN app_version TEXT;
+	ALTER TABLE devices ADD COLUMN app_build TEXT;
+	ALTER TABLE devices ADD COLUMN app_expires_at INTEGER;
+	ALTER TABLE device_notifications ADD COLUMN build_expiry INTEGER NOT NULL DEFAULT 1;
+	CREATE TABLE build_warnings (
+		version TEXT NOT NULL,
+		build TEXT NOT NULL,
+		days INTEGER NOT NULL,
+		PRIMARY KEY (version, build, days)
+	);`,
 }
 
 // Store is the open database.

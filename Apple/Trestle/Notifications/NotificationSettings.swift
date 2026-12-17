@@ -80,6 +80,10 @@ private struct RunnerNotificationsSection: View {
                 Toggle("When a session needs you", isOn: choice(\.needsYou))
                 Toggle("When a session finishes", isOn: choice(\.finished))
                 #if os(iOS)
+                // A runner older than the warnings has no setting for them.
+                if link.settings?.buildExpiryWarnings != nil {
+                    Toggle("When a TestFlight build is about to expire", isOn: choice(\.buildExpiry))
+                }
                 if current.push.keyId == nil {
                     Text("\(link.name) can’t send notifications yet. Give it a push key in its own settings.")
                         .foregroundStyle(.secondary)

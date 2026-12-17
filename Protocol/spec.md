@@ -85,6 +85,7 @@ trestle-sign-in-v1
 {"jsonrpc": "2.0", "id": 3, "result": {"token": "t_Jx0…", "expiresAt": "2026-12-11T16:04:05Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}
 ```
 
+- **`app`** in `auth/signIn` or `auth/token`, which a client may leave out, is the build of the app signing in: `{"version": "2026.3", "build": "11", "expiresAt": "2027-03-17T12:00:00Z"}`, with `expiresAt` when the build stops opening, such as a TestFlight build 90 days after it was uploaded, or `null` for one that doesn't. The runner keeps it for the device until the next sign-in, which may name another build or none, and warns before it expires (§12). A `version` or `build` that's empty, over 32 characters, or holds a control character, or an `expiresAt` that isn't an RFC 3339 time, leaves the build out, and the sign-in goes ahead. A runner acting as a device reports none.
 - **The connection is signed in** from this answer until the token expires, an hour later. Before then the client signs in again on the same connection, and gets a new token. When it doesn't, the runner sends `connection/closing` and closes it.
 - **`auth/token`** with `deviceId` and `token` signs a new connection in with a token that hasn't expired, and answers with its `expiresAt` and `runner`, so a phone that lost its connection for a moment reconnects without signing again. The token is a secret: the client keeps it in memory or the platform's secure storage, and the runner keeps only its hash.
 - **Every failure is `signInFailed` (1002),** with the same message, whether the device is unknown or revoked, the signature is wrong, or the challenge or token has expired or was used.
@@ -201,12 +202,13 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 The runner keeps its settings in its store. `settings/get` answers with `settings`, holding every one. `settings/update` with `settings`, holding only those to change, checks them all before changing any, refuses a value out of range or a setting it doesn't know with `-32602`, and answers with every setting. `settings/changed` then carries every setting to each signed-in connection.
 
 ```json
-{"settings": {"allowRunners": false, "closeIdleSessionsAfter": 600, "listenAddresses": [], "listenPort": 4485}}
+{"settings": {"allowRunners": false, "buildExpiryWarnings": true, "closeIdleSessionsAfter": 600, "listenAddresses": [], "listenPort": 4485}}
 ```
 
 | Setting | Meaning |
 | --- | --- |
 | `allowRunners` | Whether other runners can pair with this one and drive its sessions (§12). `false` by default. Turning it on needs a person (§5). Turning it off closes every connection from a runner, and refuses runners signing in until it's on again, without forgetting them. |
+| `buildExpiryWarnings` | Whether the runner warns before a build of the app a paired device runs expires (§12). `true` by default. With several runners, turning it off on all but one sends each warning once. |
 | `closeIdleSessionsAfter` | Seconds a session stays open in its line while it's `idle` and nobody follows it, before the runner closes it so a terminal can resume it safely (§6 of the plan). From 60 to 86400, and 600 by default. |
 | `listenAddresses` | The IP addresses the runner serves TLS on, beyond its Unix socket, such as its Tailscale address, or `["all"]` alone for every address the computer has. At most 16, and none by default. An address the computer doesn't have yet, such as Tailscale's before it logs in, is listened on within a few seconds of appearing. |
 | `listenPort` | The TCP port for `listenAddresses`. From 1024 to 65535, and 4485 by default. |
@@ -445,7 +447,7 @@ The harness keeps an image or text sent in the prompt in its transcript, as Clau
 
 ### Devices
 
-A device is `{"deviceId", "name", "kind", "platform", "pairedAt", "lastSeenAt", "current"}`, with `kind` `app`, `cli`, or `runner`, and `current` true for the device on this connection. `devices/list` answers with `devices`, and `devices/revoke` with `deviceId` revokes one at once (§4).
+A device is `{"deviceId", "name", "kind", "platform", "pairedAt", "lastSeenAt", "current", "app"}`, with `kind` `app`, `cli`, or `runner`, `current` true for the device on this connection, and `app` the build it last signed in with, as it reported it (§4), left out when it reported none. `devices/list` answers with `devices`, and `devices/revoke` with `deviceId` revokes one at once (§4).
 
 ### Pairing
 
@@ -461,18 +463,20 @@ A token that's wrong, used, or expired, or a `pairing/pair` with no window open,
 A device is told when a session needs a person or finishes (§12 of the plan). The runner keeps each device's choice of which to get, for every client alike. An iPhone or iPad gets them through Apple's push service, sent by the runner itself. A client that shows its own while it runs, as on the Mac and Linux, follows the same choice, from `sessions/changed`.
 
 ```json
-{"notifications": {"needsYou": true, "finished": true}, "push": {"keyId": "ABC123DEFG", "registered": true}}
+{"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": "ABC123DEFG", "registered": true}}
 ```
 
-- **`notifications/get`** answers with the choices of the device on this connection, and what the runner has for pushing to it. `needsYou` is for a permission request or a form, and `finished` for a turn that ended or failed. Both are `true` until changed. `push.keyId` is the ID of the runner's key for Apple's push service, or `null` without one, and `push.registered` is whether this device has registered a push token. On the Unix socket, the choices are those of the apps on the runner's own computer, which share one set.
-- **`notifications/update`** with any of `needsYou` and `finished` changes them for this device, and answers as `notifications/get` does.
+- **`notifications/get`** answers with the choices of the device on this connection, and what the runner has for pushing to it. `needsYou` is for a permission request or a form, `finished` for a turn that ended or failed, and `buildExpiry` for a build of the app that's about to expire (below). Each is `true` until changed. `push.keyId` is the ID of the runner's key for Apple's push service, or `null` without one, and `push.registered` is whether this device has registered a push token. On the Unix socket, the choices are those of the apps on the runner's own computer, which share one set.
+- **`notifications/update`** with any of `needsYou`, `finished`, and `buildExpiry` changes them for this device, and answers as `notifications/get` does.
 - **`notifications/register`** with `token`, the device's push token in hexadecimal, `environment`, `production` or `sandbox`, and `topic`, the app's bundle ID, has the runner push to this device. The app sends it each time it connects, since Apple can change the token. A token belongs to one device at a time, so one registered again under a new pairing leaves the old one. Only a device signed in over TLS registers, and the Unix socket is refused with `-32600`. The runner forgets the token when the device is revoked or Apple says it no longer works.
 - **`notifications/setKey`** with `keyId`, `teamId`, and `key`, the text of the `.p8` file Apple gives for an APNs key, gives the runner its key, replacing any it had, and answers as `notifications/get` does. The runner keeps it where §8 of the plan keeps keys, and never sends it back. A key that isn't a P-256 private key, or an ID that isn't 10 capital letters and digits, is refused with `-32602`. **`notifications/removeKey`** forgets it. A runner acting as a device is refused both (§5).
 - **`notifications/test`** pushes a test notification to this device, whatever its choices, and answers `{}` once Apple has accepted it. It fails with `pushFailed` (1060) and `data.reason`: `noKey`, `notRegistered`, `unreachable`, or `rejected`, with Apple's own reason in `data.apple`, such as `InvalidProviderToken` for a key that doesn't match its IDs.
 
 **When the runner pushes.** A session that a person is reading (§8) doesn't push when it finishes. When it needs a person, the runner waits 30 seconds and pushes if the request is still unanswered, since a window left open doesn't mean anyone is at it. A turn someone cancelled isn't pushed, nor one with a prompt waiting behind it.
 
-**What a push holds.** The session's title, the runner's name, a word or two such as "Needs you" or "Finished", and in `trestle` the `deviceId` this runner gave the device, the `sessionId`, and `kind`, `needsYou`, `finished`, or `test`. Nothing else from the session goes to Apple. A session's newest push replaces the one before it.
+**What a push holds.** The session's title, the runner's name, a word or two such as "Needs you" or "Finished", and in `trestle` the `deviceId` this runner gave the device, the `sessionId`, and `kind`, `needsYou`, `finished`, `buildExpiry`, or `test`. Nothing else from the session goes to Apple. A session's newest push replaces the one before it.
+
+**Warning before a build expires.** While `buildExpiryWarnings` is on (§6), the runner looks each hour, and whenever a device reports its build, for builds that paired devices last signed in with and that expire. It warns 14 days before a build expires and 3 days before, once each per build, however many devices run it, by pushing to every device that wants `buildExpiry`. A build first reported with under 3 days left gets only the last warning, and an expired one gets none. Once no device signs in with a build, its warnings are forgotten, so a device that signs in with it again is warned again. Without a push key, or with no device that wants one, a warning waits until there is. The push says how many days are left and names the build, and the devices running it when they aren't the one it's sent to. Its `kind` is `buildExpiry`, and `build` is the build's `build` when the device it's sent to runs that build. A build's newer warning replaces the older one.
 
 ### Runners driving each other
 

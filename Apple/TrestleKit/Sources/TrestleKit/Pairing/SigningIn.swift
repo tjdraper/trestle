@@ -62,7 +62,7 @@ extension RunnerConnection {
                 presenceKey: presenceKey?.publicKey.base64EncodedString()
             ), as: Answer.self)
             let paired = PairedRunner(name: answer.runner.name, addresses: code.addresses, pin: pin, deviceId: answer.deviceId)
-            try await connection.signIn(paired, key: key)
+            try await connection.signIn(paired, key: key, app: hello.app)
             return (paired, connection)
         } catch {
             await connection.close()
@@ -74,7 +74,7 @@ extension RunnerConnection {
     public static func connect(to runner: PairedRunner, key: any DeviceSigner, hello: ClientHello) async throws -> RunnerConnection {
         let connection = try await open(try await NetworkTransport.network(addresses: runner.addresses, pin: runner.pin), hello: hello)
         do {
-            try await connection.signIn(runner, key: key)
+            try await connection.signIn(runner, key: key, app: hello.app)
             return connection
         } catch {
             await connection.close()
@@ -82,10 +82,10 @@ extension RunnerConnection {
         }
     }
 
-    /// Signs in with a challenge, then keeps the connection alive and signed in for as long as it's
-    /// open.
-    func signIn(_ runner: PairedRunner, key: any DeviceSigner) async throws {
-        let expires = try await signInOnce(runner, key: key)
+    /// Signs in with a challenge, reporting `app` as the build this device runs, then keeps the
+    /// connection alive and signed in for as long as it's open.
+    func signIn(_ runner: PairedRunner, key: any DeviceSigner, app: AppBuild? = nil) async throws {
+        let expires = try await signInOnce(runner, key: key, app: app)
         let keepAlive = Task { [weak self] in
             var renewAt = ContinuousClock.now + .seconds(expires.timeIntervalSinceNow) - Self.renewBefore
             while !Task.isCancelled {
@@ -94,7 +94,7 @@ extension RunnerConnection {
                 if ContinuousClock.now >= renewAt {
                     // When this fails, the runner closes the connection once the token expires, with
                     // connection/closing saying so.
-                    if let next = try? await self.signInOnce(runner, key: key) {
+                    if let next = try? await self.signInOnce(runner, key: key, app: app) {
                         renewAt = ContinuousClock.now + .seconds(next.timeIntervalSinceNow) - Self.renewBefore
                     }
                 } else {
@@ -105,13 +105,19 @@ extension RunnerConnection {
         signedIn(keepAlive: keepAlive)
     }
 
-    private func signInOnce(_ runner: PairedRunner, key: any DeviceSigner) async throws -> Date {
+    private func signInOnce(_ runner: PairedRunner, key: any DeviceSigner, app: AppBuild?) async throws -> Date {
         let challenge = try await challenge(deviceId: runner.deviceId, purpose: "signIn")
         let signature = try await key.sign(SignedStatement.signIn(keyHash: runner.pin, deviceId: runner.deviceId, nonce: challenge.nonce))
+        struct Params: Encodable {
+            let deviceId: String
+            let challengeId: String
+            let signature: String
+            let app: AppBuild?
+        }
         struct Answer: Decodable { let expiresAt: Date; let runner: RunnerIdentity }
-        let answer = try await call("auth/signIn", [
-            "deviceId": runner.deviceId, "challengeId": challenge.challengeId, "signature": signature.base64EncodedString(),
-        ], as: Answer.self)
+        let answer = try await call("auth/signIn", Params(
+            deviceId: runner.deviceId, challengeId: challenge.challengeId, signature: signature.base64EncodedString(), app: app
+        ), as: Answer.self)
         signedIn(as: answer.runner)
         return answer.expiresAt
     }

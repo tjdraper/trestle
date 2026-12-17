@@ -1,5 +1,5 @@
 {
-  "description": "A newer app that speaks version 2 connects and the runner answers with version 1, which the app also speaks. An app too old for a runner that speaks only versions 2 and 3 is refused with the versions it does speak. A phone signs in, signs in again on the same connection before its token expires, and opens a pairing window with its presence key after Face ID. Another phone that didn't sign in again in time is told its token expired.",
+  "description": "A newer app that speaks version 2 connects and the runner answers with version 1, which the app also speaks. An app too old for a runner that speaks only versions 2 and 3 is refused with the versions it does speak. A phone signs in, reporting the TestFlight build it runs and when it expires, signs in again on the same connection before its token expires, lists the devices with its build, and opens a pairing window with its presence key after Face ID. Another phone that didn't sign in again in time is told its token expired.",
   "connections": {
     "newer": {"transport": "local", "interactive": true},
     "older": {"transport": "local", "interactive": true},
@@ -17,18 +17,20 @@
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "auth/challenge", "params": {"deviceId": "d_2kq7", "purpose": "signIn"}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"challengeId": "c_a1", "nonce": "Zmlyc3Qgbm9uY2UgZXhhbXBsZQ==", "expiresAt": "2026-12-11T17:01:00Z"}}},
-    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "auth/signIn", "params": {"deviceId": "d_2kq7", "challengeId": "c_a1", "signature": "MEUCIQDfirstfirstfirstfirstfirstfirstfirstfirstAiBfirstfirstfirstfirstfirstfirst="}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "auth/signIn", "params": {"deviceId": "d_2kq7", "challengeId": "c_a1", "signature": "MEUCIQDfirstfirstfirstfirstfirstfirstfirstfirstAiBfirstfirstfirstfirstfirstfirst=", "app": {"version": "2026.3", "build": "11", "expiresAt": "2027-03-11T17:00:00Z"}}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"token": "t_exampleToken0003", "expiresAt": "2026-12-11T18:00:00Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
 
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "auth/challenge", "params": {"deviceId": "d_2kq7", "purpose": "signIn"}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"challengeId": "c_a2", "nonce": "c2Vjb25kIG5vbmNlIGV4YW1wbGU=", "expiresAt": "2026-12-11T17:56:00Z"}}},
-    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "auth/signIn", "params": {"deviceId": "d_2kq7", "challengeId": "c_a2", "signature": "MEUCIQDagainagainagainagainagainagainagainagainAiBagainagainagainagainagainagain="}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "auth/signIn", "params": {"deviceId": "d_2kq7", "challengeId": "c_a2", "signature": "MEUCIQDagainagainagainagainagainagainagainagainAiBagainagainagainagainagainagain=", "app": {"version": "2026.3", "build": "11", "expiresAt": "2027-03-11T17:00:00Z"}}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"token": "t_exampleToken0004", "expiresAt": "2026-12-11T18:55:00Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
 
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "auth/challenge", "params": {"deviceId": "d_2kq7", "purpose": "presence"}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "result": {"challengeId": "c_a3", "nonce": "cHJlc2VuY2Ugbm9uY2UgZXhhbXBsZQ==", "expiresAt": "2026-12-11T17:57:00Z"}}},
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "pairing/open", "params": {"byPerson": true, "presence": {"kind": "deviceKey", "challengeId": "c_a3", "signature": "MEUCIQDpresencepresencepresencepresencepresenceAiBpresencepresencepresencepresence="}}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "result": {"pairingId": "pw_3", "code": "trestle-pair-1.eyJuYW1lIjoiSXZ5In0", "expiresAt": "2026-12-11T18:01:00Z"}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 8, "method": "devices/list", "params": {}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 8, "result": {"devices": [{"deviceId": "d_2kq7", "name": "iPhone", "kind": "app", "platform": "iOS", "pairedAt": "2026-12-01T09:00:00Z", "lastSeenAt": "2026-12-11T17:00:00Z", "current": true, "app": {"version": "2026.3", "build": "11", "expiresAt": "2027-03-11T17:00:00Z"}}]}}},
 
     {"connection": "stale", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "iPadOS"}, "interactive": true}}},
     {"connection": "stale", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": false}}},

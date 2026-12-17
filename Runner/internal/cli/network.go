@@ -131,6 +131,27 @@ type device struct {
 	PairedAt   time.Time `json:"pairedAt"`
 	LastSeenAt time.Time `json:"lastSeenAt"`
 	Current    bool      `json:"current"`
+	App        *struct {
+		Version   string     `json:"version"`
+		Build     string     `json:"build"`
+		ExpiresAt *time.Time `json:"expiresAt"`
+	} `json:"app,omitempty"`
+}
+
+// build names the build of the app the device last signed in with, and when it expires.
+func (d device) build(now time.Time) string {
+	if d.App == nil {
+		return ""
+	}
+	text := "\t" + d.App.Version + " (" + d.App.Build + ")"
+	switch {
+	case d.App.ExpiresAt == nil:
+	case d.App.ExpiresAt.Before(now):
+		text += ", expired"
+	default:
+		text += ", expires " + d.App.ExpiresAt.Local().Format("2006-01-02")
+	}
+	return text
 }
 
 // runDevices lists the devices paired with the runner, or revokes one.
@@ -172,8 +193,8 @@ func runDevices(inv *invocation, args []string) error {
 			if d.Current {
 				current = "\t(this device)"
 			}
-			inv.printf("%s\t%s\t%s, %s\tlast seen %s\t%s%s\n", d.DeviceID, d.Name, d.Kind, d.Platform,
-				d.LastSeenAt.Local().Format("2006-01-02 15:04"), "paired "+d.PairedAt.Local().Format("2006-01-02"), current)
+			inv.printf("%s\t%s\t%s, %s\tlast seen %s\t%s%s%s\n", d.DeviceID, d.Name, d.Kind, d.Platform,
+				d.LastSeenAt.Local().Format("2006-01-02 15:04"), "paired "+d.PairedAt.Local().Format("2006-01-02"), d.build(time.Now()), current)
 		}
 		return nil
 	}

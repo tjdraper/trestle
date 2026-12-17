@@ -21,6 +21,9 @@ const maxListenAddresses = 16
 type Settings struct {
 	// AllowRunners is whether other runners can pair with this one and drive its sessions.
 	AllowRunners bool `json:"allowRunners"`
+	// BuildExpiryWarnings is whether the runner warns devices before an app build they run stops
+	// opening. With several runners, one is enough.
+	BuildExpiryWarnings bool `json:"buildExpiryWarnings"`
 	// CloseIdleSessionsAfter is how many seconds a session stays open in its line while it's
 	// idle and nobody follows it.
 	CloseIdleSessionsAfter int `json:"closeIdleSessionsAfter"`
@@ -32,7 +35,7 @@ type Settings struct {
 
 // Defaults are the settings of a runner nobody has changed. It listens on no network address
 // until a person chooses one.
-var Defaults = Settings{CloseIdleSessionsAfter: 600, ListenAddresses: []string{}, ListenPort: 4485}
+var Defaults = Settings{BuildExpiryWarnings: true, CloseIdleSessionsAfter: 600, ListenAddresses: []string{}, ListenPort: 4485}
 
 // InvalidError is returned for a setting the runner doesn't know, or a value out of range.
 type InvalidError struct {
@@ -59,7 +62,7 @@ type Keeper struct {
 // default, so a hand-edited database never keeps the runner from starting.
 func Load(ctx context.Context, store Store) (*Keeper, error) {
 	k := &Keeper{store: store, current: Defaults}
-	for _, key := range []string{"allowRunners", "closeIdleSessionsAfter", "listenAddresses", "listenPort"} {
+	for _, key := range []string{"allowRunners", "buildExpiryWarnings", "closeIdleSessionsAfter", "listenAddresses", "listenPort"} {
 		value, ok, err := store.Setting(ctx, key)
 		if err != nil {
 			return nil, err
@@ -81,6 +84,13 @@ func (s *Settings) set(key string, raw json.RawMessage) (string, error) {
 		}
 		s.AllowRunners = allow
 		return strconv.FormatBool(allow), nil
+	case "buildExpiryWarnings":
+		var warn bool
+		if json.Unmarshal(raw, &warn) != nil {
+			return "", &InvalidError{"buildExpiryWarnings must be true or false."}
+		}
+		s.BuildExpiryWarnings = warn
+		return strconv.FormatBool(warn), nil
 	case "closeIdleSessionsAfter":
 		var n int
 		if json.Unmarshal(raw, &n) != nil || n < 60 || n > 86400 {

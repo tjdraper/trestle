@@ -13,12 +13,12 @@
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"expiresAt": "2026-12-11T16:20:00Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "settings/get", "params": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"settings": {"allowRunners": false, "closeIdleSessionsAfter": 600, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"settings": {"allowRunners": false, "buildExpiryWarnings": true, "closeIdleSessionsAfter": 600, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "settings/update", "params": {"settings": {"closeIdleSessionsAfter": 5}}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32602, "message": "closeIdleSessionsAfter must be from 60 to 86400 seconds."}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "settings/update", "params": {"settings": {"closeIdleSessionsAfter": 1800}}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"settings": {"allowRunners": false, "closeIdleSessionsAfter": 1800, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "settings/changed", "params": {"settings": {"allowRunners": false, "closeIdleSessionsAfter": 1800, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}},
-    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "settings/changed", "params": {"settings": {"allowRunners": false, "closeIdleSessionsAfter": 1800, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}}
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"settings": {"allowRunners": false, "buildExpiryWarnings": true, "closeIdleSessionsAfter": 1800, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "settings/changed", "params": {"settings": {"allowRunners": false, "buildExpiryWarnings": true, "closeIdleSessionsAfter": 1800, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "settings/changed", "params": {"settings": {"allowRunners": false, "buildExpiryWarnings": true, "closeIdleSessionsAfter": 1800, "listenAddresses": ["100.64.0.2"], "listenPort": 4485}}}}
   ]
 }

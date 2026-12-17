@@ -6,10 +6,21 @@ public struct NotificationChoices: Codable, Sendable, Equatable {
     public var needsYou: Bool
     /// A turn that ended or failed.
     public var finished: Bool
+    /// A build of the app about to expire. A runner older than the warnings doesn't say, and
+    /// sends none.
+    public var buildExpiry: Bool
 
-    public init(needsYou: Bool = true, finished: Bool = true) {
+    public init(needsYou: Bool = true, finished: Bool = true, buildExpiry: Bool = true) {
         self.needsYou = needsYou
         self.finished = finished
+        self.buildExpiry = buildExpiry
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        needsYou = try container.decode(Bool.self, forKey: .needsYou)
+        finished = try container.decode(Bool.self, forKey: .finished)
+        buildExpiry = try container.decodeIfPresent(Bool.self, forKey: .buildExpiry) ?? true
     }
 }
 
@@ -45,6 +56,18 @@ public struct PushRegistration: Codable, Sendable, Equatable {
     }
 }
 
+/// A warning that a build of the app is about to expire, from a push's `trestle` fields (spec §12).
+public struct BuildExpiryWarning: Sendable, Equatable {
+    /// The build it warns about, when it's the one this device ran as the warning was sent.
+    public let build: String?
+
+    /// Nil for a push that isn't such a warning.
+    public init?(userInfo: [AnyHashable: Any]) {
+        guard let about = userInfo["trestle"] as? [String: Any], about["kind"] as? String == "buildExpiry" else { return nil }
+        build = about["build"] as? String
+    }
+}
+
 /// A session's push, from its `trestle` fields (spec §12).
 public struct PushedNotification: Sendable, Equatable {
     /// The ID the runner that sent it gave this device, which tells the runners apart.
@@ -72,6 +95,7 @@ extension RunnerConnection {
         var changed: [String: Bool] = [:]
         if choices.needsYou != current.needsYou { changed["needsYou"] = choices.needsYou }
         if choices.finished != current.finished { changed["finished"] = choices.finished }
+        if choices.buildExpiry != current.buildExpiry { changed["buildExpiry"] = choices.buildExpiry }
         guard !changed.isEmpty else { return try await notifications() }
         return try await call("notifications/update", changed, as: DeviceNotifications.self)
     }

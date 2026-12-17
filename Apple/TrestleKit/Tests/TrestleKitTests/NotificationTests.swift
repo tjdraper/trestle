@@ -20,6 +20,7 @@ struct NotificationTests {
         try await connection.testNotification()
         var choices = before.notifications
         choices.finished = false
+        choices.buildExpiry = false
         let after = try await connection.chooseNotifications(choices, from: before.notifications)
 
         // Assert
@@ -30,8 +31,8 @@ struct NotificationTests {
         #expect(before.push.keyId == nil)
         #expect(before.push.registered)
         #expect(withoutKey?.code == ProtocolError.pushFailed)
-        #expect(transport.sent.last?["params"] == .object(["finished": .bool(false)]))
-        #expect(after.notifications == NotificationChoices(needsYou: true, finished: false))
+        #expect(transport.sent.last?["params"] == .object(["finished": .bool(false), "buildExpiry": .bool(false)]))
+        #expect(after.notifications == NotificationChoices(needsYou: true, finished: false, buildExpiry: false))
         #expect(after.push.keyId == "ABC123DEFG")
     }
 
@@ -53,6 +54,45 @@ struct NotificationTests {
         #expect(refusal?.code == ProtocolError.invalidParams)
         #expect(given.push.keyId == "ABC123DEFG")
         #expect(removed.push.keyId == nil)
+    }
+
+    @Test func signingInReportsTheBuildAndWhenItExpires() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("12-versions-tokens-and-presence.json"), connection: "phone")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        let runner = PairedRunner(name: "Ivy", addresses: [], pin: Data(repeating: 7, count: 32), deviceId: "d_2kq7")
+        let app = AppBuild(version: "2026.3", build: "11", expiresAt: try Date("2027-03-11T17:00:00Z", strategy: .iso8601))
+
+        // Act
+        try await connection.signIn(runner, key: SoftwareSigner(), app: app)
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        let signIn = try #require(transport.sent.first { $0["method"] == .string("auth/signIn") })
+        #expect(signIn["params"]?["app"] == .object([
+            "version": .string("2026.3"), "build": .string("11"), "expiresAt": .string("2027-03-11T17:00:00Z"),
+        ]))
+        await connection.close()
+    }
+
+    @Test func aRunnerOlderThanBuildWarningsLeavesThemOn() throws {
+        // Act
+        let choices = try JSONDecoder().decode(NotificationChoices.self, from: Data(#"{"needsYou": false, "finished": true}"#.utf8))
+
+        // Assert
+        #expect(choices == NotificationChoices(needsYou: false, finished: true, buildExpiry: true))
+    }
+
+    @Test func aBuildWarningNamesTheBuildOnlyWhenItWasThisDevices() {
+        // Act
+        let own = BuildExpiryWarning(userInfo: ["trestle": ["deviceId": "d_2kq7", "kind": "buildExpiry", "build": "11"]])
+        let another = BuildExpiryWarning(userInfo: ["trestle": ["deviceId": "d_2kq7", "kind": "buildExpiry"]])
+        let session = BuildExpiryWarning(userInfo: ["trestle": ["deviceId": "d_2kq7", "kind": "finished", "sessionId": "claude:1"]])
+
+        // Assert
+        #expect(own?.build == "11")
+        #expect(another != nil && another?.build == nil)
+        #expect(session == nil)
     }
 
     @Test func aPushNamesItsSessionAndATestNamesNone() {

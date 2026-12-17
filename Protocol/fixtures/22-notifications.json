@@ -1,5 +1,5 @@
 {
-  "description": "A phone registers for push notifications and chooses which it gets. A test fails until the Mac app gives the runner its key for Apple's push service, and one with a malformed team ID is refused. The phone's choice leaves the Mac's alone, and no answer ever holds the key.",
+  "description": "A phone registers for push notifications and chooses which it gets, turning off finished sessions and builds about to expire. A test fails until the Mac app gives the runner its key for Apple's push service, and one with a malformed team ID is refused. The phone's choice leaves the Mac's alone, and no answer ever holds the key.",
   "connections": {
     "mac": {"transport": "local", "interactive": true},
     "phone": {"transport": "tls", "interactive": true}
@@ -16,20 +16,20 @@
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "notifications/register", "params": {"token": "00aa11bb22cc33dd44ee55ff6600771100aa11bb22cc33dd44ee55ff66007711", "environment": "production", "topic": "com.example.Trestle"}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {}}},
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "notifications/get", "params": {}}},
-    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"notifications": {"needsYou": true, "finished": true}, "push": {"keyId": null, "registered": true}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": null, "registered": true}}}},
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "notifications/test", "params": {}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 6, "error": {"code": 1060, "message": "This runner has no key for Apple's push service.", "data": {"reason": "noKey"}}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "notifications/setKey", "params": {"keyId": "ABC123DEFG", "teamId": "nope", "key": "-----BEGIN PRIVATE KEY-----\nexampleKey\n-----END PRIVATE KEY-----\n"}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "error": {"code": -32602, "message": "The team ID is 10 capital letters and digits."}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "notifications/setKey", "params": {"keyId": "ABC123DEFG", "teamId": "TEAM123456", "key": "-----BEGIN PRIVATE KEY-----\nexampleKey\n-----END PRIVATE KEY-----\n"}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"notifications": {"needsYou": true, "finished": true}, "push": {"keyId": "ABC123DEFG", "registered": false}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": "ABC123DEFG", "registered": false}}}},
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 7, "method": "notifications/test", "params": {}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 7, "result": {}}},
-    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 8, "method": "notifications/update", "params": {"finished": false}}},
-    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 8, "result": {"notifications": {"needsYou": true, "finished": false}, "push": {"keyId": "ABC123DEFG", "registered": true}}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 8, "method": "notifications/update", "params": {"finished": false, "buildExpiry": false}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 8, "result": {"notifications": {"needsYou": true, "finished": false, "buildExpiry": false}, "push": {"keyId": "ABC123DEFG", "registered": true}}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "notifications/get", "params": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"notifications": {"needsYou": true, "finished": true}, "push": {"keyId": "ABC123DEFG", "registered": false}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": "ABC123DEFG", "registered": false}}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "notifications/removeKey", "params": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"notifications": {"needsYou": true, "finished": true}, "push": {"keyId": null, "registered": false}}}}
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": null, "registered": false}}}}
   ]
 }

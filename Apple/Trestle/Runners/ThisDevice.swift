@@ -8,7 +8,24 @@ import UIKit
 @MainActor
 enum ThisDevice {
     static var hello: ClientHello {
-        ClientHello(name: "Trestle", version: version, platform: platform)
+        ClientHello(name: "Trestle", version: version, platform: platform, app: app)
+    }
+
+    static var app: AppBuild {
+        AppBuild(version: version, build: build, expiresAt: expiresAt)
+    }
+
+    static var build: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+    }
+
+    /// When TestFlight stops opening this build, 90 days after it was uploaded, from the date the
+    /// release script stamps, which every other build leaves empty.
+    static var expiresAt: Date? {
+        guard let stamped = Bundle.main.object(forInfoDictionaryKey: "TrestleBuildDate") as? String,
+              let built = try? Date(stamped, strategy: .iso8601)
+        else { return nil }
+        return built.addingTimeInterval(90 * 24 * 60 * 60)
     }
 
     static var newDevice: NewDevice {

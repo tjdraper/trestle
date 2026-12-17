@@ -21,6 +21,9 @@ struct DevicesSection: View {
                 } label: {
                     Text(device.current == true ? "\(device.name) (this device)" : device.name)
                     Text(device.summary).foregroundStyle(.secondary)
+                    if let expiry = device.expiry {
+                        Text(expiry.text).foregroundStyle(expiry.style)
+                    }
                 }
             }
             if let failure {
@@ -66,5 +69,15 @@ extension Device {
         }
         let seen = lastSeenAt.map { "last seen \($0.formatted(.relative(presentation: .named)))" }
         return [platform.map { "\(kind) on \($0)" } ?? kind, seen].compactMap(\.self).joined(separator: ", ")
+    }
+
+    /// The build it last signed in with and when that stops opening, for one that does: in orange
+    /// within the two weeks warnings are sent in, and in red once it has.
+    var expiry: (text: String, style: Color)? {
+        guard let app, let expiresAt = app.expiresAt else { return nil }
+        let build = "Trestle \(app.version) (\(app.build))"
+        if expiresAt <= .now { return ("\(build) has expired", .red) }
+        let isSoon = expiresAt.timeIntervalSinceNow <= 14 * 24 * 60 * 60
+        return ("\(build) expires \(expiresAt.formatted(date: .abbreviated, time: .omitted))", isSoon ? .orange : .secondary)
     }
 }

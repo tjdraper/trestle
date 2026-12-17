@@ -35,6 +35,16 @@ struct PushKeySection: View {
                     Button("Use Key") { give(unnamedKey, keyID: keyID) }.disabled(keyID.isEmpty)
                 }
             }
+            if let settings = link.settings, let warns = settings.buildExpiryWarnings {
+                Toggle(isOn: Binding(get: { warns }, set: { warn in
+                    var changed = settings
+                    changed.buildExpiryWarnings = warn
+                    attempt { try await link.update(changed) }
+                })) {
+                    Text("Warn before TestFlight builds expire")
+                    Text("With several runners, one sending these is enough.").foregroundStyle(.secondary)
+                }
+            }
             if let failure {
                 Text(failure).foregroundStyle(.red)
             }

@@ -3,13 +3,19 @@ import Foundation
 /// A runner's settings, from `settings/get` and `settings/changed` (spec §6).
 public struct RunnerSettings: Codable, Sendable, Equatable {
     public var allowRunners: Bool
+    /// Whether the runner warns before a build of the app a paired device runs expires, or nil
+    /// from a runner older than the warnings.
+    public var buildExpiryWarnings: Bool?
     public var closeIdleSessionsAfter: Int
     /// IP addresses, or `["all"]` alone for every address the computer has.
     public var listenAddresses: [String]
     public var listenPort: Int
 
-    public init(allowRunners: Bool, closeIdleSessionsAfter: Int, listenAddresses: [String], listenPort: Int) {
+    public init(
+        allowRunners: Bool, buildExpiryWarnings: Bool? = nil, closeIdleSessionsAfter: Int, listenAddresses: [String], listenPort: Int
+    ) {
         self.allowRunners = allowRunners
+        self.buildExpiryWarnings = buildExpiryWarnings
         self.closeIdleSessionsAfter = closeIdleSessionsAfter
         self.listenAddresses = listenAddresses
         self.listenPort = listenPort
@@ -27,6 +33,8 @@ public struct Device: Codable, Sendable, Equatable, Identifiable {
     public let lastSeenAt: Date?
     /// True for the device on this connection.
     public let current: Bool?
+    /// The build it last signed in with, or nil when it reported none.
+    public let app: AppBuild?
 
     public var id: String { deviceId }
 }
@@ -57,6 +65,9 @@ extension RunnerConnection {
     public func updateSettings(_ settings: RunnerSettings, from current: RunnerSettings) async throws -> RunnerSettings {
         var changed: [String: JSONValue] = [:]
         if settings.allowRunners != current.allowRunners { changed["allowRunners"] = .bool(settings.allowRunners) }
+        if let warn = settings.buildExpiryWarnings, warn != current.buildExpiryWarnings {
+            changed["buildExpiryWarnings"] = .bool(warn)
+        }
         if settings.closeIdleSessionsAfter != current.closeIdleSessionsAfter {
             changed["closeIdleSessionsAfter"] = .number(Double(settings.closeIdleSessionsAfter))
         }

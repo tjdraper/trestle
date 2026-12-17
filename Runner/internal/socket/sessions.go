@@ -261,5 +261,8 @@ func (s *Server) answerSettings(c *conn, m request) {
 		c.reply(m.ID, map[string]any{"settings": updated})
 		s.broadcast("settings/changed", map[string]any{"settings": updated})
 		s.listenersChanged()
+		if s.Notifications != nil && updated.BuildExpiryWarnings {
+			s.Notifications.BuildsChanged()
+		}
 	}
 }

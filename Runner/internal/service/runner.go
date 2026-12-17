@@ -129,6 +129,7 @@ func Run(ctx context.Context, cfg Config) error {
 	self := describe(cfg.Version, cfg.Build)
 	notifier := notifications.New(ctx, db, devicekeys.Default("Trestle runner push key", cfg.DataDir, "push"), self.Name, coordinator.Waiting, cfg.Log)
 	coordinator.Tell = notifier.SessionNews
+	notifier.WatchBuilds(func() bool { return keeper.Get().BuildExpiryWarnings })
 	defer notifier.Wait()
 	server := socket.NewServer(self, cfg.Log)
 	server.Notifications = notifier

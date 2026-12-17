@@ -35,6 +35,9 @@ type Notifier struct {
 	// waiting is whether a session still waits on a person.
 	waiting      func(sessionID string) bool
 	watchedDelay time.Duration
+	now          func() time.Time
+	// buildsChanged asks the build watcher to look again.
+	buildsChanged chan struct{}
 
 	wg sync.WaitGroup
 
@@ -49,7 +52,7 @@ type Notifier struct {
 func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner string, waiting func(string) bool, log *slog.Logger) *Notifier {
 	return &Notifier{
 		ctx: ctx, store: db, keys: keys, runner: runner, log: log, apple: newApple(), waiting: waiting,
-		watchedDelay: watchedDelay, held: map[string]context.CancelFunc{},
+		watchedDelay: watchedDelay, now: time.Now, buildsChanged: make(chan struct{}, 1), held: map[string]context.CancelFunc{},
 	}
 }
 
@@ -123,7 +126,7 @@ func (n *Notifier) push(news sessions.News) {
 	for _, d := range wanting {
 		n.wg.Go(func() {
 			started := time.Now()
-			err := n.apple.send(n.ctx, key, d.Push, collapseID(news.SessionID), n.payload(d.DeviceID, kind, title, news.What, news.SessionID), true)
+			err := n.apple.send(n.ctx, key, d.Push, collapseID(news.SessionID), n.payload(d.DeviceID, kind, title, news.What, map[string]string{"sessionId": news.SessionID}), true)
 			n.sent(d, kind, err, time.Since(started))
 		})
 	}
@@ -151,14 +154,17 @@ func (n *Notifier) sent(d store.PushDevice, kind string, err error, took time.Du
 // maxTitle keeps the payload well under Apple's 4 KiB.
 const maxTitle = 200
 
-func (n *Notifier) payload(deviceID, kind, title, what, sessionID string) []byte {
+// payload is a push's body, with about added to its trestle fields.
+func (n *Notifier) payload(deviceID, kind, title, what string, about map[string]string) []byte {
 	if runes := []rune(title); len(runes) > maxTitle {
 		title = string(runes[:maxTitle-1]) + "…"
 	}
-	about := map[string]string{"deviceId": deviceID, "kind": kind}
+	if about == nil {
+		about = map[string]string{}
+	}
+	about["deviceId"], about["kind"] = deviceID, kind
 	aps := map[string]any{"alert": map[string]string{"title": title, "subtitle": n.runner, "body": what}, "sound": "default"}
-	if sessionID != "" {
-		about["sessionId"] = sessionID
+	if sessionID := about["sessionId"]; sessionID != "" {
 		aps["thread-id"] = sessionID
 	}
 	body, _ := json.Marshal(map[string]any{"aps": aps, "trestle": about})
@@ -201,9 +207,9 @@ func (n *Notifier) Status(ctx context.Context, deviceID string) (Status, error) 
 	return status, nil
 }
 
-// Choose changes which notifications a device gets, leaving a nil one as it was.
-func (n *Notifier) Choose(ctx context.Context, deviceID string, needsYou, finished *bool) error {
-	return n.store.ChooseNotifications(ctx, deviceID, needsYou, finished)
+// Choose changes which notifications a device gets.
+func (n *Notifier) Choose(ctx context.Context, deviceID string, changes store.ChoiceChanges) error {
+	return n.store.ChooseNotifications(ctx, deviceID, changes)
 }
 
 var (
@@ -295,7 +301,7 @@ func (n *Notifier) Test(ctx context.Context, deviceID string) error {
 		return &TestError{Message: "This runner has no key for Apple's push service.", Reason: "noKey"}
 	}
 	started := time.Now()
-	err = n.apple.send(ctx, key, device.Push, "test", n.payload(deviceID, "test", "Notifications work", "This is a test.", ""), false)
+	err = n.apple.send(ctx, key, device.Push, "test", n.payload(deviceID, "test", "Notifications work", "This is a test.", nil), false)
 	n.sent(*device, "test", err, time.Since(started))
 	var rejected *rejectedError
 	switch {
