@@ -218,10 +218,8 @@ final class TranscriptBridge: NSObject {
                   let mimeType = message["mimeType"] as? String else { return }
             files.previewImage(data, mimeType: mimeType, name: message["name"] as? String ?? "Image")
         case "fileMenu":
-            #if os(macOS)
             guard let path = message["path"] as? String, let x = message["x"] as? Double, let y = message["y"] as? Double else { return }
-            FileMenu.show(for: path, files: files, in: webView, at: NSPoint(x: x, y: y))
-            #endif
+            FileMenu.show(for: path, files: files, in: webView, at: CGPoint(x: x, y: y))
         default:
             break
         }

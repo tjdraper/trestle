@@ -25,4 +25,11 @@ Session 1 built the window and the connection:
 - **Reconnecting.** Back from the background, each runner's connection is checked at once, and replaced when it doesn't answer within 5 seconds. Followed sessions pick up from their last position.
 - **Settings and pairing.** The runners and their settings open as a sheet from the sidebar's gear, a runner's context menu, or a notice. Add a Runner and Pair a Device put their buttons in a navigation bar on iPad.
 
-Left for session 2: the composer (the Markdown editor on UIKit, attachments from Photos and Files, dictation), files from sessions (Quick Look, Save to Files, Share), and the TestFlight checks. Ivy has no Simulator app, so the simulator can only be launched and screenshotted, not driven, and it can't pair. Everything with a runner is checked in TestFlight.
+Session 2 built the composer and files:
+
+- **The composer** uses the Mac's Markdown editor, rebuilt on `UITextView` (`Composer/UIKitMarkdownEditor.swift`), with the highlighter shared between them. A hardware keyboard's Return sends, as on the Mac; the software keyboard's Return adds a line. It takes the keyboard when a tab opens only when there's a hardware keyboard, since the software one would cover the transcript. Dictation is the keyboard's own.
+- **Attachments** come from the Photo Library, as JPEG at most 2,048 pixels on a side, since photos are often HEIC and larger than the runner takes into a prompt, and from Files, copied while the app may read them. A pasted image attaches.
+- **Files from sessions:** tapping a path shows an edit menu with Quick Look, Save to Files, Share, and Copy Path.
+- **Text size** starts at 17 points on iPad and iPhone, the system's body size there, rather than the Mac's 13.
+
+The simulator can't pair, and the composer shows only with a connected runner, so none of session 2 was seen running before TestFlight.

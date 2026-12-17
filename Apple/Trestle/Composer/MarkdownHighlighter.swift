@@ -1,9 +1,16 @@
 #if os(macOS)
 import AppKit
 
+typealias PlatformFont = NSFont
+#else
+import UIKit
+
+typealias PlatformFont = UIFont
+#endif
+
 extension NSAttributedString.Key {
     /// Marks the text of a complete fenced code block, which the editor draws as one block.
-    static let codeBlock = NSAttributedString.Key("trestle.codeBlock")
+    nonisolated static let codeBlock = NSAttributedString.Key("trestle.codeBlock")
 }
 
 /// Colors a prompt's Markdown as it's typed: headings, emphasis, code, lists, quotes, and links,
@@ -16,10 +23,10 @@ struct MarkdownHighlighter {
     /// these send as links to the files.
     var mentions: Set<String> = []
 
-    var baseFont: NSFont { .systemFont(ofSize: fontSize) }
+    var baseFont: PlatformFont { .systemFont(ofSize: fontSize) }
 
     var baseAttributes: [NSAttributedString.Key: Any] {
-        [.font: baseFont, .foregroundColor: NSColor.labelColor]
+        [.font: baseFont, .foregroundColor: MarkdownColors.text]
     }
 
     /// Whether `location` is inside a fenced code block, where Return adds a line.
@@ -90,7 +97,7 @@ struct MarkdownHighlighter {
             guard !inCode else { continue }
             let text = (storage.string as NSString).substring(with: match.range)
             if text.hasPrefix("@"), MentionedPrompt.chosenPath(text.dropFirst(), in: mentions) == nil { continue }
-            storage.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: match.range)
+            storage.addAttribute(.foregroundColor, value: MarkdownColors.accent, range: match.range)
         }
     }
 
@@ -99,7 +106,7 @@ struct MarkdownHighlighter {
     private func styleBlock(_ storage: NSTextStorage, from opener: NSRange, to closer: NSRange) {
         let block = NSRange(location: opener.location, length: NSMaxRange(closer) - opener.location)
         storage.addAttributes([
-            .font: NSFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
+            .font: PlatformFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
             .codeBlock: true,
         ], range: block)
         markup(storage, opener)
@@ -118,20 +125,20 @@ struct MarkdownHighlighter {
     }
 
     /// The room between a code block's edge and its text.
-    static let codeBlockPadding: CGFloat = 5
+    nonisolated static let codeBlockPadding: CGFloat = 5
 
     private func highlightLine(_ storage: NSTextStorage, _ line: NSRange) {
         let string = storage.string
         var inline = line
         if let match = Self.heading.firstMatch(in: string, range: line) {
-            addTrait(.boldFontMask, storage, line)
+            addTrait(.bold, storage, line)
             markup(storage, match.range(at: 1))
             inline = NSRange(location: NSMaxRange(match.range), length: NSMaxRange(line) - NSMaxRange(match.range))
         } else if let match = Self.quote.firstMatch(in: string, range: line) {
-            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: line)
+            storage.addAttribute(.foregroundColor, value: MarkdownColors.secondary, range: line)
             markup(storage, match.range(at: 1))
         } else if let match = Self.listItem.firstMatch(in: string, range: line) {
-            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: match.range(at: 1))
+            storage.addAttribute(.foregroundColor, value: MarkdownColors.secondary, range: match.range(at: 1))
         }
         highlightInline(storage, inline)
     }
@@ -150,13 +157,13 @@ struct MarkdownHighlighter {
             !code.contains { NSIntersectionRange($0, range).length > 0 }
         }
         for match in Self.link.matches(in: string, range: line) where outsideCode(match.range) {
-            storage.addAttribute(.foregroundColor, value: NSColor.linkColor, range: match.range(at: 1))
+            storage.addAttribute(.foregroundColor, value: MarkdownColors.link, range: match.range(at: 1))
             let textEnd = NSMaxRange(match.range(at: 1))
             markup(storage, NSRange(location: match.range.location, length: 1))
             markup(storage, NSRange(location: textEnd, length: NSMaxRange(match.range) - textEnd))
         }
-        let emphasis: [(NSRegularExpression, NSFontTraitMask)] = [
-            (Self.strong, .boldFontMask), (Self.emphasis, .italicFontMask), (Self.underscoreEmphasis, .italicFontMask),
+        let emphasis: [(NSRegularExpression, FontTrait)] = [
+            (Self.strong, .bold), (Self.emphasis, .italic), (Self.underscoreEmphasis, .italic),
         ]
         for (pattern, trait) in emphasis {
             for match in pattern.matches(in: string, range: line) where outsideCode(match.range) {
@@ -175,21 +182,31 @@ struct MarkdownHighlighter {
     private func styleCode(_ storage: NSTextStorage, _ range: NSRange) {
         guard range.length > 0 else { return }
         storage.addAttributes([
-            .font: NSFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
-            .backgroundColor: NSColor.quaternarySystemFill,
+            .font: PlatformFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
+            .backgroundColor: MarkdownColors.codeFill,
         ], range: range)
     }
 
     private func markup(_ storage: NSTextStorage, _ range: NSRange) {
         guard range.location != NSNotFound, range.length > 0 else { return }
-        storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: range)
+        storage.addAttribute(.foregroundColor, value: MarkdownColors.markup, range: range)
+    }
+
+    private enum FontTrait {
+        case bold, italic
     }
 
     /// Adds bold or italic to whatever fonts the range already has, so the two combine.
-    private func addTrait(_ trait: NSFontTraitMask, _ storage: NSTextStorage, _ range: NSRange) {
+    private func addTrait(_ trait: FontTrait, _ storage: NSTextStorage, _ range: NSRange) {
         storage.enumerateAttribute(.font, in: range) { value, part, _ in
-            guard let font = value as? NSFont else { return }
-            storage.addAttribute(.font, value: NSFontManager.shared.convert(font, toHaveTrait: trait), range: part)
+            guard let font = value as? PlatformFont else { return }
+            #if os(macOS)
+            let converted = NSFontManager.shared.convert(font, toHaveTrait: trait == .bold ? .boldFontMask : .italicFontMask)
+            #else
+            let traits = font.fontDescriptor.symbolicTraits.union(trait == .bold ? .traitBold : .traitItalic)
+            let converted = font.fontDescriptor.withSymbolicTraits(traits).map { UIFont(descriptor: $0, size: 0) } ?? font
+            #endif
+            storage.addAttribute(.font, value: converted, range: part)
         }
     }
 
@@ -223,4 +240,24 @@ struct MarkdownHighlighter {
     private static let strikethrough = try! NSRegularExpression(pattern: "(~~)(?=\\S)(.+?)(?<=\\S)(~~)")
     // swiftlint:enable force_try
 }
-#endif
+
+/// The highlighter's colors, all semantic ones, under each platform's names.
+nonisolated enum MarkdownColors {
+    #if os(macOS)
+    static var text: NSColor { .labelColor }
+    static var secondary: NSColor { .secondaryLabelColor }
+    static var markup: NSColor { .tertiaryLabelColor }
+    static var accent: NSColor { .controlAccentColor }
+    static var link: NSColor { .linkColor }
+    static var codeFill: NSColor { .quaternarySystemFill }
+    static var codeStroke: NSColor { .separatorColor }
+    #else
+    static var text: UIColor { .label }
+    static var secondary: UIColor { .secondaryLabel }
+    static var markup: UIColor { .tertiaryLabel }
+    static var accent: UIColor { .tintColor }
+    static var link: UIColor { .link }
+    static var codeFill: UIColor { .quaternarySystemFill }
+    static var codeStroke: UIColor { .separator }
+    #endif
+}

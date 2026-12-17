@@ -17,6 +17,8 @@ final class SessionFiles {
         case open
         case saveAs(URL)
         case showInFinder
+        /// Hands the file over once it's here, such as to the share sheet on iPad.
+        case handOver((URL) -> Void)
     }
 
     /// The file Quick Look shows, for the window's `quickLookPreview`.
@@ -80,6 +82,8 @@ final class SessionFiles {
             #if os(macOS)
             NSWorkspace.shared.activateFileViewerSelecting([url])
             #endif
+        case .handOver(let take):
+            take(url)
         case .saveAs(let destination):
             do {
                 let fileManager = FileManager.default

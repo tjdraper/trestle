@@ -15,3 +15,10 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F2:** A session read in the iPad's front tab clears its unread mark on the Mac. One left in a tab behind another, or open while the iPad is locked or in another app, stays unread.
 - [ ] **F2:** After a few minutes in the background, the app reconnects to Ivy and Clu within a few seconds of coming back, and an open session shows what happened meanwhile without starting over.
 - [ ] **F2:** Settings, from the gear in the sidebar, lists the runners with their lines, devices, and settings. Pair a Device and Add a Runner have their buttons at the top, and pairing works from them.
+- [ ] **F2:** On the iPad, the composer highlights Markdown as it's typed, code blocks included, and the software keyboard's Return adds a line. With a hardware keyboard, Return sends, Shift-Return adds a line, and Return inside a code block adds a line. A smart quote typed inside backticks stays straight.
+- [ ] **F2:** The composer's + attaches a photo from the Photo Library and a file from Files. Each shows a chip with a thumbnail or icon, and the prompt sends with them. A photo arrives as a JPEG Claude can see. Pasting a copied image attaches it.
+- [ ] **F2:** Typing / lists the session's commands and @ lists project files. Tapping one completes it, and with a hardware keyboard the arrows, Return, Tab, and Escape work the list.
+- [ ] **F2:** Dictation from the keyboard's microphone types into the composer.
+- [ ] **F2:** A permission request in a session shows in the bar above the composer, and answering it there works.
+- [ ] **F2:** Tapping a file path in the transcript shows Quick Look, Save to Files, Share, and Copy Path. Quick Look shows the file, Save to Files saves a copy, and Share shows the share sheet beside the path.
+- [ ] **F2:** The transcript and composer text start at the iPad's body size, 17 points.

@@ -3,8 +3,7 @@ import TrestleKit
 
 /// The prompt box under a session's transcript, as wide as the conversation: the text, then a row
 /// with the session's mode, context, model, effort, and send, and where the session runs below it.
-/// On the Mac the text is a Markdown editor. iPad and iPhone keep a plain field until F2. A prompt
-/// that fails stays in the box to send again.
+/// A prompt that fails stays in the box to send again.
 struct Composer: View {
     /// What the composer sends to.
     enum Target {
@@ -32,12 +31,10 @@ struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 8) {
-                #if os(macOS)
                 if !attachments.isEmpty {
                     AttachmentChips(attachments: attachments) { removed in attachments.removeAll { $0 === removed } }
                         .padding(.bottom, 4)
                 }
-                #endif
                 editor
                 controls
             }
@@ -75,8 +72,7 @@ struct Composer: View {
         }
     }
 
-    @ViewBuilder private var editor: some View {
-        #if os(macOS)
+    private var editor: some View {
         MarkdownEditor(
             text: $text, fontSize: CGFloat(textSize), mentions: completer.mentions, isEditable: !isHeld, minLines: 2,
             proxy: completer.proxy,
@@ -88,12 +84,8 @@ struct Composer: View {
             )
         }
         .padding(.trailing, 6)
-        #else
-        PlainPromptField(text: $text, placeholder: placeholder, textSize: textSize, isHeld: isHeld) { send() }
-        #endif
     }
 
-    #if os(macOS)
     private func handle(_ key: MarkdownEditor.Key) -> Bool {
         if let completions { return completer.handle(key, in: completions, text: text) }
         if let suggestion, handle(key, suggestion: suggestion) { return true }
@@ -120,13 +112,10 @@ struct Composer: View {
         completer.proxy.replace(NSRange(location: 0, length: 0), with: suggestion)
         return true
     }
-    #endif
 
     private var controls: some View {
         HStack(spacing: 2) {
-            #if os(macOS)
             AttachButton { attachments += $0 }.disabled(isHeld)
-            #endif
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
             if let usage = info.usage {
                 ContextRing(usage: usage, commands: Set(commands.map(\.name)), isHeld: isHeld, run: run(command:))
@@ -346,26 +335,3 @@ private struct ComposerFooter: View {
         .padding(.horizontal, 4)
     }
 }
-
-#if !os(macOS)
-/// E4's field, until F2 brings the Markdown editor to iPad and iPhone.
-private struct PlainPromptField: View {
-    @Binding var text: String
-    let placeholder: String
-    let textSize: Int
-    let isHeld: Bool
-    let send: () -> Void
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        TextField(placeholder, text: $text, axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(.system(size: CGFloat(textSize)))
-            .lineLimit(2 ... 8)
-            .focused($isFocused)
-            .onSubmit(send)
-            .disabled(isHeld)
-            .onAppear { isFocused = true }
-    }
-}
-#endif

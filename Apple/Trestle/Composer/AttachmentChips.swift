@@ -1,9 +1,12 @@
-#if os(macOS)
-import AppKit
+import PhotosUI
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 
+#if os(macOS)
 /// The + at the start of the box's row, which attaches files chosen in an open panel.
 struct AttachButton: View {
     let attach: ([PromptAttachment]) -> Void
@@ -21,6 +24,38 @@ struct AttachButton: View {
             }
     }
 }
+#else
+/// The + at the start of the box's row, which attaches photos from the library or files from Files.
+struct AttachButton: View {
+    let attach: ([PromptAttachment]) -> Void
+    @State private var isChoosingPhotos = false
+    @State private var isChoosingFiles = false
+    @State private var photos: [PhotosPickerItem] = []
+
+    var body: some View {
+        Menu {
+            Button("Photo Library", systemImage: "photo.on.rectangle") { isChoosingPhotos = true }
+            Button("Choose Files", systemImage: "folder") { isChoosingFiles = true }
+        } label: {
+            Label("Attach", systemImage: "plus")
+                .labelStyle(.iconOnly)
+                .foregroundStyle(.secondary)
+                .padding(.trailing, 4)
+                .contentShape(.rect)
+        }
+        .menuIndicator(.hidden)
+        .photosPicker(isPresented: $isChoosingPhotos, selection: $photos, matching: .images, preferredItemEncoding: .compatible)
+        .onChange(of: photos) { _, chosen in
+            guard !chosen.isEmpty else { return }
+            photos = []
+            Task { attach(await PromptAttachment.photos(chosen)) }
+        }
+        .fileImporter(isPresented: $isChoosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            attach(((try? result.get()) ?? []).compactMap(PromptAttachment.init(copying:)))
+        }
+    }
+}
+#endif
 
 /// The attachments waiting in the box, one chip each, above the text. Choosing a chip shows it in
 /// Quick Look.
@@ -51,17 +86,23 @@ private struct AttachmentChip: View {
     let attachment: PromptAttachment
     let preview: () -> Void
     let remove: () -> Void
-    @State private var thumbnail: NSImage?
+    @State private var thumbnail: PlatformImage?
 
     var body: some View {
         HStack(spacing: 8) {
             Button(action: preview) {
                 HStack(spacing: 8) {
-                    Image(nsImage: thumbnail ?? NSImage())
-                        .resizable()
-                        .aspectRatio(contentMode: attachment.isImage ? .fill : .fit)
-                        .frame(width: 32, height: 32)
-                        .clipShape(.rect(cornerRadius: 5))
+                    Group {
+                        if let thumbnail {
+                            Image(platformImage: thumbnail)
+                                .resizable()
+                                .aspectRatio(contentMode: attachment.isImage ? .fill : .fit)
+                        } else {
+                            Image(systemName: "doc").font(.title3).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(width: 32, height: 32)
+                    .clipShape(.rect(cornerRadius: 5))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(attachment.name).lineLimit(1).truncationMode(.middle)
                         detail.font(.caption)
@@ -104,14 +145,17 @@ private struct AttachmentChip: View {
         }
     }
 
-    private func makeThumbnail() -> NSImage {
+    private func makeThumbnail() -> PlatformImage? {
         switch attachment.source {
         case .image(let data):
-            return NSImage(data: data) ?? NSImage()
+            return PlatformImage(data: data)
         case .file(let url):
-            if attachment.isImage, let image = NSImage(contentsOf: url) { return image }
+            if attachment.isImage, let image = PlatformImage(contentsOfFile: url.path) { return image }
+            #if os(macOS)
             return NSWorkspace.shared.icon(forFile: url.path)
+            #else
+            return nil
+            #endif
         }
     }
 }
-#endif

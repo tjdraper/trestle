@@ -5,7 +5,11 @@ import SwiftUI
 enum TranscriptTextSize {
     static let key = "transcriptTextSize"
     /// The system's own text size.
+    #if os(macOS)
     static let standard = 13
+    #else
+    static let standard = 17
+    #endif
     static let range = 9 ... 32
 }
 

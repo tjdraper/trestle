@@ -104,6 +104,60 @@ extension PromptAttachment {
 }
 #endif
 
+#if os(iOS)
+import PhotosUI
+import UIKit
+
+extension PromptAttachment {
+    /// A file chosen in Files, copied while the app may read it, since it's read again only once
+    /// the prompt is sent.
+    convenience init?(copying url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let copy = FileManager.default.temporaryDirectory
+            .appending(path: "Attachments/\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+        } catch {
+            return nil
+        }
+        self.init(file: copy)
+    }
+
+    /// Photos from the library, as JPEG. A photo is often HEIC, which the agent can't read, and
+    /// larger than the 5 MiB the runner takes into a prompt. Claude scales an image down to about
+    /// 1,600 pixels on its longest side anyway, so nothing it would see is lost.
+    static func photos(_ items: [PhotosPickerItem]) async -> [PromptAttachment] {
+        var found: [PromptAttachment] = []
+        for (index, item) in items.enumerated() {
+            guard let data = try? await item.loadTransferable(type: Data.self), let jpeg = await jpeg(from: data) else { continue }
+            let name = items.count == 1 ? "Photo.jpg" : "Photo \(index + 1).jpg"
+            found.append(PromptAttachment(source: .image(jpeg), name: name, mimeType: "image/jpeg", size: Int64(jpeg.count)))
+        }
+        return found
+    }
+
+    @concurrent
+    private nonisolated static func jpeg(from data: Data) async -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let longest: CGFloat = 2048
+        let scale = min(1, longest / max(image.size.width, image.size.height))
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: 0.85)
+    }
+}
+#endif
+
 /// Attaches files dropped anywhere on a tab to the prompt, outlining the tab while they're over it.
 private struct AttachmentDrop: ViewModifier {
     @Binding var attachments: [PromptAttachment]
