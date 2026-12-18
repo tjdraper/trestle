@@ -60,11 +60,14 @@ final class TranscriptSchemeHandler: NSObject, WKURLSchemeHandler {
 
 /// A transcript page loaded before the tab that needs it. Loading one takes about 200 ms of the
 /// 300 ms a session has to open in (§10 of the plan), so one waits, hidden, for the next tab.
-final class PreloadedTranscriptPage {
+final class PreloadedTranscriptPage: NSObject, WKNavigationDelegate {
     private static var waiting: PreloadedTranscriptPage?
 
     let webView: WKWebView
     let messages = TranscriptMessages()
+    /// The system can end a waiting page's web process, as iOS does to an app in the background, and
+    /// a tab given that page would stay blank, since its bridge never hears the page end.
+    private var hasEnded = false
 
     /// Loads a page to wait for the next tab, unless one is waiting already.
     static func preload() {
@@ -74,7 +77,9 @@ final class PreloadedTranscriptPage {
     /// The waiting page, or a new one when none is, and loads the next a moment later, so it
     /// doesn't compete with the tab drawing its session.
     static func take() -> PreloadedTranscriptPage {
-        let page = waiting ?? PreloadedTranscriptPage()
+        let waitingPage = waiting.flatMap { $0.hasEnded ? nil : $0 }
+        if waiting != nil, waitingPage == nil { TranscriptPage.logger.notice("A waiting transcript page had ended, so a new one loads") }
+        let page = waitingPage ?? PreloadedTranscriptPage()
         waiting = nil
         Task {
             try? await Task.sleep(for: .seconds(1))
@@ -83,7 +88,11 @@ final class PreloadedTranscriptPage {
         return page
     }
 
-    private init() {
+    func webViewWebContentProcessDidTerminate(_: WKWebView) {
+        hasEnded = true
+    }
+
+    private override init() {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(TranscriptSchemeHandler(), forURLScheme: TranscriptPage.scheme)
         configuration.websiteDataStore = .nonPersistent()
@@ -113,6 +122,9 @@ final class PreloadedTranscriptPage {
             configuration.userContentController.add(rules)
             if let url = TranscriptPage.url { webView.load(URLRequest(url: url)) }
         }
+        super.init()
+        // The tab that takes the page becomes its delegate instead.
+        webView.navigationDelegate = self
     }
 }
 

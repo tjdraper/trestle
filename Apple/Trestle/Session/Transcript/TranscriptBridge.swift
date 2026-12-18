@@ -53,6 +53,36 @@ final class TranscriptBridge: NSObject {
         follower.onTranscriptChange = { [weak self] in self?.scheduleFlush() }
         linkedSessions = LinkedSessionCards(runners: runners) { [weak self] message in self?.send(message) }
         if page.messages.wasReady { receive(["type": "ready"]) }
+        watchForPageNeverReady()
+    }
+
+    /// Loads the page again when it hasn't said it's ready after a few seconds, such as when its web
+    /// process ended before this tab could hear of it, which left the tab blank.
+    private func watchForPageNeverReady() {
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: Self.readyWait)
+                guard let self, !self.isReady else { return }
+                Self.logger.error("The transcript's page never said it was ready, so it loads again")
+                if let url = TranscriptPage.url { self.webView.load(URLRequest(url: url)) }
+            }
+        }
+    }
+
+    /// How long a page has to load before it's loaded again, and to say it painted before the tab
+    /// stops waiting for it. Loading takes about 200 ms.
+    private static let readyWait = Duration.seconds(4)
+    private static let paintWait = Duration.seconds(2)
+
+    /// Finishes opening when the page hasn't said it painted, so what arrives after isn't held back
+    /// for good. The page says so from its next frame, which a hidden window may not draw.
+    private func stopWaitingForPaint() {
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.paintWait)
+            guard let self, self.opening != nil, self.askedForPaint else { return }
+            Self.logger.notice("The transcript's page didn't say it painted, so the tab stops waiting")
+            self.receive(["type": "painted"])
+        }
     }
 
     /// Scrolls to a message, as a search result opening a session kept from before does.
@@ -108,6 +138,7 @@ final class TranscriptBridge: NSObject {
         if opening != nil, !askedForPaint, follower.isCaughtUp {
             askedForPaint = true
             send(.object(["type": .string("caughtUp")]))
+            stopWaitingForPaint()
         }
     }
 
@@ -122,6 +153,7 @@ final class TranscriptBridge: NSObject {
         sentCount = transcript.count
         swapIn = start > 0 ? transcript.count : nil
         send(.object(["type": .string("caughtUp")]))
+        stopWaitingForPaint()
     }
 
     /// Once the end is on screen: the whole session in its place, in the same frame, then whatever
@@ -297,5 +329,6 @@ extension TranscriptBridge: WKNavigationDelegate {
         opening = nil
         swapIn = nil
         if let url = TranscriptPage.url { webView.load(URLRequest(url: url)) }
+        watchForPageNeverReady()
     }
 }
