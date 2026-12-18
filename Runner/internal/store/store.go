@@ -137,6 +137,17 @@ var migrations = []string{
 		days INTEGER NOT NULL,
 		PRIMARY KEY (version, build, days)
 	);`,
+	// A session's mode and options, such as its model and effort, as the runner last had them when
+	// it closed the session, so opening it again shows them and loading it sets them back. Claude
+	// Code keeps no effort with a session, so closing an idle one would otherwise lose it.
+	// options is a JSON array of {"id", "value"}, in the order the line lists them. kept_at is
+	// Unix milliseconds.
+	`CREATE TABLE session_options (
+		session_id TEXT PRIMARY KEY,
+		mode_id TEXT,
+		options TEXT NOT NULL,
+		kept_at INTEGER NOT NULL
+	);`,
 }
 
 // Store is the open database.

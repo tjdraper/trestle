@@ -105,6 +105,10 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 		}
 	}
 
+	if e == nil {
+		m.showKeptOptions(ctx, s)
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e != nil {
@@ -142,9 +146,18 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 	s.startPollingLocked()
 }
 
-// load opens the session in its line, which sends it from the start into a new stream. The
-// caller holds s.op, and publishes the stream once it's loaded.
+// load opens the session in its line, which sends it from the start into a new stream, and sets
+// back the options it had when the runner last closed it. The caller holds s.op, and publishes
+// the stream once it's loaded.
 func (m *Coordinator) load(ctx context.Context, s *Session) *Error {
+	if e := m.loadInLine(ctx, s); e != nil {
+		return e
+	}
+	m.restoreKeptOptions(ctx, s)
+	return nil
+}
+
+func (m *Coordinator) loadInLine(ctx context.Context, s *Session) *Error {
 	if e := m.ready(ctx, s.line); e != nil {
 		return e
 	}

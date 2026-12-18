@@ -204,6 +204,7 @@ func (s *Session) learnLocked(kind string, update json.RawMessage) {
 		}
 		if json.Unmarshal(update, &u) == nil {
 			s.learnOptionsLocked(u.ConfigOptions)
+			s.keepOptionsLocked()
 		}
 	}
 }
@@ -215,6 +216,7 @@ func (s *Session) modeChangedLocked(modeID string) {
 		return
 	}
 	s.modeID = modeID
+	s.keepOptionsLocked()
 	s.emitLocked("session/event", map[string]any{"update": map[string]any{
 		"sessionUpdate": "current_mode_update", "currentModeId": modeID,
 	}})
@@ -236,6 +238,7 @@ func (s *Session) optionChangedLocked(configID, value string, answered json.RawM
 	} else if s.options != nil && value != "" {
 		s.options[configID] = value
 	}
+	s.keepOptionsLocked()
 	if options, ok := s.acpLocked()["configOptions"]; ok {
 		s.emitLocked("session/event", map[string]any{"update": map[string]any{
 			"sessionUpdate": "config_option_update", "configOptions": options,
@@ -458,6 +461,7 @@ func (m *Coordinator) closeIdle(s *Session) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.keepOptionsLocked()
 	s.inLine = false
 	if len(s.followers) == 0 {
 		s.dropLocked()
@@ -475,6 +479,7 @@ func (s *Session) lineStopped() {
 	if !s.inLine {
 		return
 	}
+	s.keepOptionsLocked()
 	s.inLine = false
 	s.clearBackgroundLocked()
 	s.resolveAllLocked()

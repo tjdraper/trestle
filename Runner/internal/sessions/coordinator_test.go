@@ -1177,3 +1177,43 @@ func TestASubagentAnnouncedInAirsFormSendsItsOwnMessagesUnderItsParent(t *testin
 			msg.Params["subagent"] == "a47fbee3d3560dbea" && u["sessionUpdate"] == "agent_message_chunk"
 	})
 }
+
+func TestASessionClosedWhileIdleComesBackWithTheOptionsItHad(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "kept-options.json")
+	m.idleUnit = time.Millisecond
+	ctx := context.Background()
+	first := newFollower("mac", true)
+	if _, err := call(func(a Answer) { m.New(ctx, first, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	low, _ := json.Marshal("low")
+	if _, err := call(func(a Answer) {
+		m.SetOption(ctx, first, SetModeParams{SessionID: sessionA, ConfigID: "effort", Value: low}, a)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.Disconnected(first)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		_, open := m.sessions[sessionA]
+		m.mu.Unlock()
+		if !open {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Act
+	opened, err := call(func(a Answer) { m.Open(ctx, newFollower("phone", true), OpenParams{SessionID: sessionA}, a) })
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	acp, _ := opened.(map[string]any)["acp"].(map[string]json.RawMessage)
+	if !strings.Contains(string(acp["configOptions"]), `"id":"effort"`) || !strings.Contains(string(acp["configOptions"]), `"currentValue":"low"`) {
+		t.Errorf("the session came back with options %s, want its effort set back to low", acp["configOptions"])
+	}
+}
