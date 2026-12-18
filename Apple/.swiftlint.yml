@@ -1,5 +1,6 @@
 included:
   - Trestle
+  - TrestleTests
   - TrestleKit/Sources
   - TrestleKit/Tests
 

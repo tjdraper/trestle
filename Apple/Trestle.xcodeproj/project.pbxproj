@@ -23,12 +23,18 @@
 		7E0000000000000000000010 /* ClaudeAdapter.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClaudeAdapter.entitlements; sourceTree = "<group>"; };
 		7E000000000000000000000C /* Trestle.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Trestle.icon; sourceTree = "<group>"; };
 		7E0100000000000000000002 /* Trestle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Trestle.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E0200000000000000000002 /* TrestleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TrestleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		7E0100000000000000000003 /* Trestle */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Trestle;
+			sourceTree = "<group>";
+		};
+		7E0200000000000000000003 /* TrestleTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TrestleTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -43,6 +49,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7E0200000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -50,6 +63,7 @@
 			isa = PBXGroup;
 			children = (
 				7E0100000000000000000003 /* Trestle */,
+				7E0200000000000000000003 /* TrestleTests */,
 				7E000000000000000000000B /* TrestleKit */,
 				7E000000000000000000000C /* Trestle.icon */,
 				7E0000000000000000000008 /* Configuration */,
@@ -62,6 +76,7 @@
 			isa = PBXGroup;
 			children = (
 				7E0100000000000000000002 /* Trestle.app */,
+				7E0200000000000000000002 /* TrestleTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -109,6 +124,30 @@
 			productReference = 7E0100000000000000000002 /* Trestle.app */;
 			productType = "com.apple.product-type.application";
 		};
+		7E0200000000000000000001 /* TrestleTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7E0200000000000000000007 /* Build configuration list for PBXNativeTarget "TrestleTests" */;
+			buildPhases = (
+				7E0200000000000000000004 /* Sources */,
+				7E0200000000000000000005 /* Frameworks */,
+				7E0200000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E020000000000000000000B /* PBXTargetDependency */,
+				7E020000000000000000000D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7E0200000000000000000003 /* TrestleTests */,
+			);
+			name = TrestleTests;
+			packageProductDependencies = (
+			);
+			productName = TrestleTests;
+			productReference = 7E0200000000000000000002 /* TrestleTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -121,6 +160,10 @@
 				TargetAttributes = {
 					7E0100000000000000000001 = {
 						CreatedOnToolsVersion = 27.2;
+					};
+					7E0200000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 7E0100000000000000000001;
 					};
 				};
 			};
@@ -144,6 +187,7 @@
 			projectRoot = "";
 			targets = (
 				7E0100000000000000000001 /* Trestle */,
+				7E0200000000000000000001 /* TrestleTests */,
 			);
 		};
 /* End PBXProject section */
@@ -154,6 +198,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				7E010000000000000000000E /* Trestle.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7E0200000000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -208,6 +259,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7E0200000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -215,7 +273,26 @@
 			isa = PBXTargetDependency;
 			productRef = 7E010000000000000000000A /* SwiftLintBuildToolPlugin */;
 		};
+		7E020000000000000000000B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7E0100000000000000000001 /* Trestle */;
+			targetProxy = 7E020000000000000000000A /* PBXContainerItemProxy */;
+		};
+		7E020000000000000000000D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = 7E020000000000000000000C /* SwiftLintBuildToolPlugin */;
+		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		7E020000000000000000000A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7E0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7E0100000000000000000001;
+			remoteInfo = Trestle;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin XCBuildConfiguration section */
 		7E0000000000000000000005 /* Debug */ = {
@@ -451,6 +528,46 @@
 			};
 			name = Release;
 		};
+		7E0200000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).TrestleTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				"TEST_HOST[sdk=iphoneos*]" = "$(BUILT_PRODUCTS_DIR)/Trestle.app/Trestle";
+				"TEST_HOST[sdk=iphonesimulator*]" = "$(BUILT_PRODUCTS_DIR)/Trestle.app/Trestle";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/Trestle (Debug).app/Contents/MacOS/Trestle (Debug)";
+			};
+			name = Debug;
+		};
+		7E0200000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).TrestleTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				"TEST_HOST[sdk=iphoneos*]" = "$(BUILT_PRODUCTS_DIR)/Trestle.app/Trestle";
+				"TEST_HOST[sdk=iphonesimulator*]" = "$(BUILT_PRODUCTS_DIR)/Trestle.app/Trestle";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/Trestle.app/Contents/MacOS/Trestle";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -468,6 +585,15 @@
 			buildConfigurations = (
 				7E0100000000000000000008 /* Debug */,
 				7E0100000000000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7E0200000000000000000007 /* Build configuration list for PBXNativeTarget "TrestleTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7E0200000000000000000008 /* Debug */,
+				7E0200000000000000000009 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -515,6 +641,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7E0000000000000000000012 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		7E020000000000000000000C /* SwiftLintBuildToolPlugin */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E000000000000000000000D /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */;
+			productName = "plugin:SwiftLintBuildToolPlugin";
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -16,7 +16,9 @@ struct MarkdownEditor: NSViewRepresentable {
         case upArrow, downArrow, rightArrow, tab
     }
 
-    @Binding var text: String
+    /// The prompt being typed, read and set here rather than through a binding, since SwiftUI
+    /// compares a view's inputs on every keystroke, and a long prompt is slow to compare.
+    let prompt: PromptDraft
     let fontSize: CGFloat
     var mentions: Set<String> = []
     var isEditable = true
@@ -26,7 +28,8 @@ struct MarkdownEditor: NSViewRepresentable {
     var proxy: EditorProxy?
     /// The insertion point's location, in UTF-16 units, after each edit or move.
     var onCaret: ((Int) -> Void)?
-    /// Takes files and images pasted or dropped into the text, which would otherwise go in as paths.
+    /// Takes files and images pasted or dropped into the text, which would otherwise go in as paths,
+    /// and a long paste of text.
     var onAttach: (([PromptAttachment]) -> Void)?
     /// Answers whether the composer handled the key, so the editor leaves it alone.
     var onKey: (Key) -> Bool = { _ in false }
@@ -39,6 +42,8 @@ struct MarkdownEditor: NSViewRepresentable {
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
+        // A long paste would otherwise be laid out in full before it shows.
+        textView.layoutManager?.allowsNonContiguousLayout = true
         textView.drawsBackground = false
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
@@ -48,7 +53,8 @@ struct MarkdownEditor: NSViewRepresentable {
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
-        textView.string = text
+        textView.string = prompt.text
+        context.coordinator.typed = prompt.text
         context.coordinator.attach(textView)
         proxy?.textView = textView
         context.coordinator.apply(fontSize: fontSize)
@@ -71,8 +77,11 @@ struct MarkdownEditor: NSViewRepresentable {
         coordinator.apply(mentions: mentions)
         textView.onAttach = onAttach
         // Typing already set the binding. Only a change from outside, such as clearing it after a
-        // send, replaces the text, and never in the middle of composing a character.
-        if textView.string != text, !textView.hasMarkedText() {
+        // send, replaces the text, and never in the middle of composing a character. Comparing with
+        // what typing set is quick, being the same string, where comparing with the text view's
+        // copy would go character by character.
+        let text = prompt.text
+        if text != coordinator.typed, !textView.hasMarkedText() {
             coordinator.replaceText(text)
         }
     }
@@ -86,11 +95,14 @@ struct MarkdownEditor: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         var parent: MarkdownEditor
         weak var textView: ComposerTextView?
         private(set) var fontSize: CGFloat = 0
         private var highlighter = MarkdownHighlighter(fontSize: 13)
+        private var edits = TextEdits()
+        /// The text as typing last set it.
+        var typed = ""
         /// Lays the text out at the widths SwiftUI asks about, without resizing the text view.
         private let measuringLayout = NSLayoutManager()
         private let measuringContainer = NSTextContainer()
@@ -104,12 +116,15 @@ struct MarkdownEditor: NSViewRepresentable {
             measuringContainer.lineFragmentPadding = 0
             measuringLayout.addTextContainer(measuringContainer)
             textView.textStorage?.addLayoutManager(measuringLayout)
+            textView.textStorage?.delegate = self
         }
 
         func measure(width: CGFloat, lines: ClosedRange<Int>) -> CGFloat {
             measuringContainer.size = NSSize(width: width, height: .greatestFiniteMagnitude)
-            measuringLayout.ensureLayout(for: measuringContainer)
             let lineHeight = measuringLayout.defaultLineHeight(for: highlighter.baseFont)
+            // Only as far as the tallest the editor grows, since a long text scrolls past that.
+            let tallest = NSRect(x: 0, y: 0, width: width, height: lineHeight * CGFloat(lines.upperBound + 1))
+            measuringLayout.ensureLayout(forBoundingRect: tallest, in: measuringContainer)
             let least = lineHeight * CGFloat(lines.lowerBound)
             let used = max(measuringLayout.usedRect(for: measuringContainer).height, least)
             return ceil(min(used, lineHeight * CGFloat(lines.upperBound)))
@@ -141,10 +156,18 @@ struct MarkdownEditor: NSViewRepresentable {
         // the insertion point as they were.
         func textDidChange(_: Notification) {
             guard let textView, let storage = textView.textStorage else { return }
-            highlighter.highlight(storage)
+            highlighter.highlight(storage, around: edits.take())
             // A code block's background spans more than the edit, so the whole editor redraws.
             textView.needsDisplay = true
-            parent.text = textView.string
+            typed = textView.string
+            parent.prompt.text = typed
+        }
+
+        nonisolated func textStorage(
+            _: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength _: Int
+        ) {
+            guard mask.contains(.editedCharacters) else { return }
+            MainActor.assumeIsolated { edits.add(range) }
         }
 
         func textViewDidChangeSelection(_: Notification) {
@@ -156,7 +179,9 @@ struct MarkdownEditor: NSViewRepresentable {
 
         func replaceText(_ text: String) {
             guard let textView, let storage = textView.textStorage else { return }
+            typed = text
             textView.string = text
+            _ = edits.take()
             highlighter.highlight(storage)
             textView.needsDisplay = true
             textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
@@ -168,7 +193,7 @@ struct MarkdownEditor: NSViewRepresentable {
             parent.onCaret?(textView.selectedRange().location)
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
-                if modifiers.contains(.shift) || MarkdownHighlighter.isInFence(textView.string, at: textView.selectedRange().location) {
+                if modifiers.contains(.shift) || MarkdownFence.isInFence(textView.string, at: textView.selectedRange().location) {
                     return false
                 }
                 if modifiers.contains(.option) { return insertLineUnlessHandled(.optionReturn, in: textView) }
@@ -211,6 +236,19 @@ final class EditorProxy {
         textView.insertText(replacement, replacementRange: range)
     }
 
+    /// Puts `text` in place of the selection, as it is, so Undo takes it back. Not as if typed,
+    /// which would curl the quotes around a dropped path.
+    func insert(_ text: String) {
+        guard let textView else { return }
+        let range = textView.selectedRange()
+        textView.window?.makeFirstResponder(textView)
+        guard textView.shouldChangeText(in: range, replacementString: text) else { return }
+        textView.textStorage?.replaceCharacters(in: range, with: text)
+        textView.didChangeText()
+        textView.setSelectedRange(NSRange(location: range.location + (text as NSString).length, length: 0))
+        textView.scrollRangeToVisible(textView.selectedRange())
+    }
+
     /// A formatting button's edit, made as typing would be, so Undo takes it back.
     func format(_ style: MarkdownStyle) {
         guard let textView else { return }
@@ -226,8 +264,14 @@ final class ComposerTextView: NSTextView {
     var onAttach: (([PromptAttachment]) -> Void)?
 
     override func paste(_ sender: Any?) {
-        guard let onAttach, let found = PromptAttachment.reading(.general) else { return super.paste(sender) }
-        onAttach(found)
+        guard let onAttach else { return super.paste(sender) }
+        if let found = PromptAttachment.reading(.general) {
+            onAttach(found)
+        } else if let text = NSPasteboard.general.string(forType: .string), let long = PromptAttachment.longPaste(text) {
+            onAttach([long])
+        } else {
+            super.paste(sender)
+        }
     }
 
     /// A text view that takes no graphics leaves Paste off for a copied image.
@@ -236,13 +280,13 @@ final class ComposerTextView: NSTextView {
         return super.validateUserInterfaceItem(item)
     }
 
-    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        guard let onAttach, let found = PromptAttachment.reading(sender.draggingPasteboard) else {
-            return super.performDragOperation(sender)
-        }
-        onAttach(found)
-        return true
+    /// Only text drops on the text, so files go to the tab, which offers to attach them or put in
+    /// their paths. A Finder drag also carries the file as a URL, which the text view would insert.
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        super.acceptableDragTypes.filter(Self.textTypes.contains)
     }
+
+    private static let textTypes: Set<NSPasteboard.PasteboardType> = [.string, NSPasteboard.PasteboardType("NSStringPboardType")]
 
     /// Smart quotes and dashes follow the person's settings, except in code, where a curly quote
     /// would change the code the agent receives.
@@ -251,9 +295,10 @@ final class ComposerTextView: NSTextView {
         options: [NSSpellChecker.OptionKey: Any] = [:], orthography: NSOrthography, wordCount: Int
     ) {
         // The results' ranges count from the start of the range checked, not of the text.
+        let fences = MarkdownFence.all(in: string as NSString)
         let kept = results.filter { result in
             guard result.resultType == .quote || result.resultType == .dash else { return true }
-            return !MarkdownHighlighter.isInCode(string, at: range.location + result.range.location)
+            return !MarkdownFence.isInCode(string, at: range.location + result.range.location, fences: fences)
         }
         super.handleTextCheckingResults(
             kept, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount
@@ -266,8 +311,16 @@ final class ComposerTextView: NSTextView {
         super.drawBackground(in: rect)
         guard let layoutManager, let textContainer, let storage = textStorage else { return }
         let padding = MarkdownHighlighter.codeBlockPadding
+        // Only the blocks in view, since finding where a block sits lays it out.
+        let shown = layoutManager.characterRange(
+            forGlyphRange: layoutManager.glyphRange(
+                forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y).insetBy(dx: 0, dy: -padding),
+                in: textContainer
+            ),
+            actualGlyphRange: nil
+        )
         storage.enumerateAttribute(.codeBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard value != nil else { return }
+            guard value != nil, NSIntersectionRange(range, shown).length > 0 else { return }
             let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             var used = NSRect.null
             layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { _, usedRect, _, _, _ in

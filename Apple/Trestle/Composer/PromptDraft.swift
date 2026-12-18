@@ -5,6 +5,20 @@ import Observation
 @MainActor
 @Observable
 final class PromptDraft {
-    var text = ""
+    /// Set on every keystroke without comparing it to what it replaces, as `@Observable` would,
+    /// since comparing a long prompt character by character made typing in it crawl.
+    var text: String {
+        get {
+            access(keyPath: \.text)
+            return storedText
+        }
+        set {
+            withMutation(keyPath: \.text) { storedText = newValue }
+        }
+    }
+
+    @ObservationIgnored private var storedText = ""
     var attachments: [PromptAttachment] = []
+    /// The composer's editor, so a path dropped anywhere on the tab goes in where the person is typing.
+    let editor = EditorProxy()
 }

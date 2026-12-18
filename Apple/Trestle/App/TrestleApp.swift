@@ -1,6 +1,28 @@
 import SwiftUI
 
+/// Starts Trestle, or, when the unit tests host themselves in the app, an app with no windows, so a
+/// test run neither opens the person's windows nor connects to their runners.
 @main
+enum TrestleMain {
+    static func main() {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            TestHostApp.main()
+        } else {
+            TrestleApp.main()
+        }
+    }
+}
+
+private struct TestHostApp: App {
+    var body: some Scene {
+        #if os(macOS)
+        Settings { EmptyView() }
+        #else
+        WindowGroup { Color.clear }
+        #endif
+    }
+}
+
 struct TrestleApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var runners = RunnersStore()

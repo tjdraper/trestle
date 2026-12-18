@@ -12,8 +12,9 @@ import UniformTypeIdentifiers
 final class PromptAttachment: Identifiable {
     enum Source: Equatable {
         case file(URL)
-        /// An image pasted or dropped without a file, such as a screenshot copied to the clipboard.
-        case image(Data)
+        /// Bytes pasted or dropped without a file, such as a screenshot copied to the clipboard or a
+        /// long paste of text.
+        case pasted(Data)
     }
 
     let id = UUID()
@@ -46,7 +47,24 @@ final class PromptAttachment: Identifiable {
     }
 
     convenience init(pastedPNG data: Data) {
-        self.init(source: .image(data), name: "Pasted Image.png", mimeType: "image/png", size: Int64(data.count))
+        self.init(source: .pasted(data), name: "Pasted Image.png", mimeType: "image/png", size: Int64(data.count))
+    }
+
+    /// Text pasted longer than this, in UTF-16 units, attaches as a file rather than going into the
+    /// box, where it would bury the prompt. The runner still gives the agent its text (spec §11).
+    static let longPasteLength = 10_000
+
+    /// The attachment for pasted text long enough to attach, or nil for text that goes in the box.
+    static func longPaste(_ text: String) -> PromptAttachment? {
+        guard (text as NSString).length > longPasteLength else { return nil }
+        let data = Data(text.utf8)
+        return PromptAttachment(source: .pasted(data), name: "Pasted Text.txt", mimeType: "text/plain", size: Int64(data.count))
+    }
+
+    /// The text of a long paste, to put in the box after all.
+    var pastedText: String? {
+        guard case .pasted(let data) = source, mimeType == "text/plain" else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     var isImage: Bool { UTType(mimeType: mimeType)?.conforms(to: .image) ?? false }
@@ -56,7 +74,7 @@ final class PromptAttachment: Identifiable {
         switch source {
         case .file(let url):
             return url
-        case .image(let data):
+        case .pasted(let data):
             let url = FileManager.default.temporaryDirectory
                 .appending(path: "Attachment Previews/\(id.uuidString)", directoryHint: .isDirectory)
                 .appending(path: name)
@@ -73,7 +91,7 @@ final class PromptAttachment: Identifiable {
     func data() throws -> Data {
         switch source {
         case .file(let url): try Data(contentsOf: url, options: .mappedIfSafe)
-        case .image(let data): data
+        case .pasted(let data): data
         }
     }
 }
@@ -134,7 +152,7 @@ extension PromptAttachment {
         for (index, item) in items.enumerated() {
             guard let data = try? await item.loadTransferable(type: Data.self), let jpeg = await jpeg(from: data) else { continue }
             let name = items.count == 1 ? "Photo.jpg" : "Photo \(index + 1).jpg"
-            found.append(PromptAttachment(source: .image(jpeg), name: name, mimeType: "image/jpeg", size: Int64(jpeg.count)))
+            found.append(PromptAttachment(source: .pasted(jpeg), name: name, mimeType: "image/jpeg", size: Int64(jpeg.count)))
         }
         return found
     }
@@ -157,30 +175,3 @@ extension PromptAttachment {
     }
 }
 #endif
-
-/// Attaches files dropped anywhere on a tab to the prompt, outlining the tab while they're over it.
-private struct AttachmentDrop: ViewModifier {
-    @Binding var attachments: [PromptAttachment]
-    @State private var isTargeted = false
-
-    func body(content: Content) -> some View {
-        content
-            .dropDestination(for: URL.self) { urls, _ in
-                let files = urls.filter(\.isFileURL).compactMap(PromptAttachment.init(file:))
-                attachments += files
-                return !files.isEmpty
-            } isTargeted: { isTargeted = $0 }
-            .overlay {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 3).padding(4)
-                        .allowsHitTesting(false)
-                }
-            }
-    }
-}
-
-extension View {
-    func attachesDroppedFiles(to attachments: Binding<[PromptAttachment]>) -> some View {
-        modifier(AttachmentDrop(attachments: attachments))
-    }
-}

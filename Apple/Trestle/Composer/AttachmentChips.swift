@@ -62,6 +62,8 @@ struct AttachButton: View {
 struct AttachmentChips: View {
     let attachments: [PromptAttachment]
     let remove: (PromptAttachment) -> Void
+    /// Puts a long paste's text in the box after all.
+    let pasteAsText: (PromptAttachment) -> Void
     @State private var previewed: URL?
 
     var body: some View {
@@ -71,7 +73,8 @@ struct AttachmentChips: View {
                     AttachmentChip(
                         attachment: attachment,
                         preview: { previewed = attachment.previewURL() },
-                        remove: { remove(attachment) }
+                        remove: { remove(attachment) },
+                        pasteAsText: { pasteAsText(attachment) }
                     )
                 }
             }
@@ -86,6 +89,7 @@ private struct AttachmentChip: View {
     let attachment: PromptAttachment
     let preview: () -> Void
     let remove: () -> Void
+    let pasteAsText: () -> Void
     @State private var thumbnail: PlatformImage?
 
     var body: some View {
@@ -129,7 +133,12 @@ private struct AttachmentChip: View {
                 .strokeBorder(attachment.failure == nil ? AnyShapeStyle(.separator) : AnyShapeStyle(.red))
         }
         .help(attachment.failure ?? attachment.name)
-        .contextMenu { Button("Quick Look", action: preview) }
+        .contextMenu {
+            Button("Quick Look", action: preview)
+            if attachment.pastedText != nil, attachment.sent == nil {
+                Button("Paste as Text", action: pasteAsText)
+            }
+        }
         .task(id: attachment.id) { thumbnail = makeThumbnail() }
     }
 
@@ -147,8 +156,8 @@ private struct AttachmentChip: View {
 
     private func makeThumbnail() -> PlatformImage? {
         switch attachment.source {
-        case .image(let data):
-            return PlatformImage(data: data)
+        case .pasted(let data):
+            return attachment.isImage ? PlatformImage(data: data) : nil
         case .file(let url):
             if attachment.isImage, let image = PlatformImage(contentsOfFile: url.path) { return image }
             #if os(macOS)

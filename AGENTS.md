@@ -190,6 +190,7 @@ On the Mac, the runner is the `trestle` inside `/Applications/Trestle.app`, whic
 - Tests never start a real harness or use a real login. They run against a fake ACP agent that plays back fixtures.
 - Tests never register the runner with launchd or systemd, never use the real Keychain or Secure Enclave, and listen only on a Unix socket in a temporary folder or a loopback port the system chooses. Keep logic testable apart from those.
 - Protocol tests read the shared fixtures in `Protocol/`, so the Swift, C++, and Go clients agree.
+- The Apple app's own logic, such as the composer's highlighting, is tested in `Apple/TrestleTests`, with Swift Testing. The tests run inside the app, which opens no windows and reaches no runner while they run. TrestleKit's tests live in its package.
 - Every security rule above needs a test for its refusal: the unauthenticated request turned away before parsing, the replayed signature rejected, the changed key refused, and the permission answer refused without a terminal.
 - Checking by hand uses a scratch project, never one of the user's real repositories, and never the user's real sessions beyond reading them. Anything that logs in or out uses a separate `CLAUDE_CONFIG_DIR`, never the real login.
 

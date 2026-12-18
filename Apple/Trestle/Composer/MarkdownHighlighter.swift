@@ -29,73 +29,90 @@ struct MarkdownHighlighter {
         [.font: baseFont, .foregroundColor: MarkdownColors.text]
     }
 
-    /// Whether `location` is inside a fenced code block, where Return adds a line.
-    /// The line that opens a fence counts as inside it, and the line that closes one as outside, so
-    /// Return after typing ```` ```swift ```` adds a line, and Return after the closing fence sends.
-    static func isInFence(_ text: String, at location: Int) -> Bool {
-        let string = text as NSString
-        let caretLine = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))
-        var fence: String?
-        var lineStart = 0
-        while lineStart <= caretLine.location, lineStart < string.length {
-            let line = string.lineRange(for: NSRange(location: lineStart, length: 0))
-            let content = string.substring(with: line).trimmingCharacters(in: .newlines)
-            if let marker = fence {
-                if closesFence(content, opened: marker) { fence = nil }
-            } else {
-                fence = fenceMarker(content)
-            }
-            lineStart = NSMaxRange(line)
-        }
-        return fence != nil
-    }
+    /// The fence lines last highlighted, to tell whether an edit can change more than its own lines.
+    private var lastFences: [String]?
 
-    /// Whether `location` is in a fence or after an unclosed backtick on its line, where a curly
-    /// quote or a dash would change the code the agent receives.
-    static func isInCode(_ text: String, at location: Int) -> Bool {
-        if isInFence(text, at: location) { return true }
-        let string = text as NSString
-        let line = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))
-        let before = string.substring(with: NSRange(location: line.location, length: min(location, string.length) - line.location))
-        return before.filter { $0 == "`" }.count % 2 == 1
-    }
-
-    func highlight(_ storage: NSTextStorage) {
-        let full = NSRange(location: 0, length: storage.length)
-        storage.setAttributes(baseAttributes, range: full)
+    /// Highlights the lines around `edited`, the only text changed since the last highlighting,
+    /// and all of it when the edit may reach further, such as by opening or closing a code block.
+    /// Highlighting only the edited lines keeps the rest of a long text from being laid out again.
+    mutating func highlight(_ storage: NSTextStorage, around edited: NSRange?) {
         let string = storage.string as NSString
-        var lines: [(range: NSRange, content: String)] = []
+        let fences = MarkdownFence.all(in: string)
+        let fenceLines = fences.flatMap(\.lines)
+        let signature = fenceLines.map(string.substring(with:))
+        defer { lastFences = signature }
+        guard let edited, signature == lastFences, NSMaxRange(edited) <= string.length else {
+            return highlight(storage, fences: fences)
+        }
+        // One character further, so a line break typed at a line's end takes in the line it starts.
+        let lines = string.lineRange(
+            for: NSRange(location: edited.location, length: min(edited.length + 1, string.length - edited.location))
+        )
+        // An edit to a fence's own line can turn it into another fence with the same text.
+        guard !fenceLines.contains(where: { NSIntersectionRange($0, lines).length > 0 || lines.contains($0.location) }) else {
+            return highlight(storage, fences: fences)
+        }
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        let blocks = fences.compactMap(\.block)
+        if let block = blocks.first(where: { NSIntersectionRange($0, lines).length > 0 }) {
+            storage.setAttributes(baseAttributes, range: block)
+            styleBlock(storage, string, block)
+        } else {
+            storage.setAttributes(baseAttributes, range: lines)
+            highlightLines(storage, string, in: lines)
+            highlightTokens(storage, in: lines)
+        }
+    }
+
+    /// Highlights all of the text, as when it's replaced or the font changes.
+    mutating func highlight(_ storage: NSTextStorage) {
+        let string = storage.string as NSString
+        let fences = MarkdownFence.all(in: string)
+        lastFences = fences.flatMap(\.lines).map(string.substring(with:))
+        highlight(storage, fences: fences)
+    }
+
+    private func highlight(_ storage: NSTextStorage, fences: [MarkdownFence]) {
+        // One edit to the storage rather than one per attribute, each of which would lay out the
+        // text again.
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        let string = storage.string as NSString
+        let full = NSRange(location: 0, length: string.length)
+        storage.setAttributes(baseAttributes, range: full)
         var lineStart = 0
-        while lineStart < string.length {
+        for block in fences.compactMap(\.block) {
+            highlightLines(storage, string, in: NSRange(location: lineStart, length: block.location - lineStart))
+            styleBlock(storage, string, block)
+            lineStart = NSMaxRange(block)
+        }
+        highlightLines(storage, string, in: NSRange(location: lineStart, length: string.length - lineStart))
+        highlightTokens(storage, in: full)
+    }
+
+    /// Lines outside complete code blocks. A fence without its closing line yet stays plain text
+    /// until it's complete.
+    private func highlightLines(_ storage: NSTextStorage, _ string: NSString, in range: NSRange) {
+        var lineStart = range.location
+        while lineStart < NSMaxRange(range) {
             let lineRange = string.lineRange(for: NSRange(location: lineStart, length: 0))
-            let content = string.substring(with: lineRange).trimmingCharacters(in: .newlines)
-            lines.append((NSRange(location: lineRange.location, length: (content as NSString).length), content))
+            highlightLine(storage, string, MarkdownFence.contentRange(string, lineRange))
             lineStart = NSMaxRange(lineRange)
         }
-        var index = 0
-        while index < lines.count {
-            if let marker = Self.fenceMarker(lines[index].content),
-               let close = lines[(index + 1)...].firstIndex(where: { Self.closesFence($0.content, opened: marker) }) {
-                styleBlock(storage, from: lines[index].range, to: lines[close].range)
-                index = close + 1
-            } else {
-                // A fence without its closing line yet stays plain text until it's complete.
-                highlightLine(storage, lines[index].range)
-                index += 1
-            }
-        }
-        highlightTokens(storage)
     }
 
     /// A slash command at the start of the prompt and chosen @-mentions, outside code, in the accent color.
-    private func highlightTokens(_ storage: NSTextStorage) {
-        let full = NSRange(location: 0, length: storage.length)
-        let matches = Self.command.matches(in: storage.string, range: full) + Self.mention.matches(in: storage.string, range: full)
+    private func highlightTokens(_ storage: NSTextStorage, in range: NSRange) {
+        let string = storage.string
+        // Without anchoring bounds, `\A` matches only at the start of the text, not of the range.
+        let matches = Self.command.matches(in: string, options: .withoutAnchoringBounds, range: range)
+            + Self.mention.matches(in: string, range: range)
         for match in matches {
             let inCode = storage.attribute(.codeBlock, at: match.range.location, effectiveRange: nil) != nil
                 || storage.attribute(.backgroundColor, at: match.range.location, effectiveRange: nil) != nil
             guard !inCode else { continue }
-            let text = (storage.string as NSString).substring(with: match.range)
+            let text = (string as NSString).substring(with: match.range)
             if text.hasPrefix("@"), MentionedPrompt.chosenPath(text.dropFirst(), in: mentions) == nil { continue }
             storage.addAttribute(.foregroundColor, value: MarkdownColors.accent, range: match.range)
         }
@@ -103,8 +120,9 @@ struct MarkdownHighlighter {
 
     /// A complete fenced block: monospaced, its fences faint, and marked for the editor to draw it
     /// as one block across its width, with room around the text inside.
-    private func styleBlock(_ storage: NSTextStorage, from opener: NSRange, to closer: NSRange) {
-        let block = NSRange(location: opener.location, length: NSMaxRange(closer) - opener.location)
+    private func styleBlock(_ storage: NSTextStorage, _ string: NSString, _ block: NSRange) {
+        let opener = MarkdownFence.contentRange(string, string.lineRange(for: NSRange(location: block.location, length: 0)))
+        let closer = MarkdownFence.contentRange(string, string.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0)))
         storage.addAttributes([
             .font: PlatformFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
             .codeBlock: true,
@@ -127,8 +145,8 @@ struct MarkdownHighlighter {
     /// The room between a code block's edge and its text.
     nonisolated static let codeBlockPadding: CGFloat = 5
 
-    private func highlightLine(_ storage: NSTextStorage, _ line: NSRange) {
-        let string = storage.string
+    private func highlightLine(_ storage: NSTextStorage, _ nsString: NSString, _ line: NSRange) {
+        let string = nsString as String
         var inline = line
         if let match = Self.heading.firstMatch(in: string, range: line) {
             addTrait(.bold, storage, line)
@@ -140,11 +158,10 @@ struct MarkdownHighlighter {
         } else if let match = Self.listItem.firstMatch(in: string, range: line) {
             storage.addAttribute(.foregroundColor, value: MarkdownColors.secondary, range: match.range(at: 1))
         }
-        highlightInline(storage, inline)
+        highlightInline(storage, string, inline)
     }
 
-    private func highlightInline(_ storage: NSTextStorage, _ line: NSRange) {
-        let string = storage.string
+    private func highlightInline(_ storage: NSTextStorage, _ string: String, _ line: NSRange) {
         // Code spans first, since nothing inside one is Markdown.
         var code: [NSRange] = []
         for match in Self.codeSpan.matches(in: string, range: line) {
@@ -210,23 +227,7 @@ struct MarkdownHighlighter {
         }
     }
 
-    /// The fence's backticks or tildes when the line opens a fenced code block.
-    private static func fenceMarker(_ line: String) -> String? {
-        guard let match = fence.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else {
-            return nil
-        }
-        return (line as NSString).substring(with: match.range(at: 1))
-    }
-
-    /// CommonMark closes a fence with at least as many of the same character and nothing after.
-    private static func closesFence(_ line: String, opened: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard let first = opened.first, trimmed.count >= opened.count else { return false }
-        return trimmed.allSatisfy { $0 == first }
-    }
-
     // swiftlint:disable force_try
-    private static let fence = try! NSRegularExpression(pattern: "^ {0,3}(`{3,}|~{3,})")
     private static let heading = try! NSRegularExpression(pattern: "^ {0,3}(#{1,6})(?:[ \\t]|$)")
     private static let quote = try! NSRegularExpression(pattern: "^ {0,3}(>(?: ?>)*)")
     private static let listItem = try! NSRegularExpression(pattern: "^\\s*([-*+]|\\d{1,9}[.)])[ \\t]")

@@ -9,8 +9,7 @@ import TrestleKit
 struct PhoneComposer: View {
     let link: RunnerLink
     let target: Composer.Target
-    @Binding var text: String
-    @Binding var attachments: [PromptAttachment]
+    let prompt: PromptDraft
     var onSend: (() -> Void)?
 
     @State private var isOpen = false
@@ -33,16 +32,16 @@ struct PhoneComposer: View {
 
     private var pill: some View {
         HStack(spacing: 10) {
-            AttachButton { attachments += $0 }
+            AttachButton { prompt.attachments += $0 }
             Button { isOpen = true } label: {
                 Text(pillText)
                     .lineLimit(1)
-                    .foregroundStyle(text.isEmpty ? .secondary : .primary)
+                    .foregroundStyle(prompt.text.isEmpty ? .secondary : .primary)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(text.isEmpty ? "Message the agent" : "Continue the message")
+            .accessibilityLabel(prompt.text.isEmpty ? "Message the agent" : "Continue the message")
             if let usage = target.follower?.info.usage {
                 ContextRing(usage: usage, commands: [], isHeld: false) { _ in
                     // With no commands, the pill's ring offers none to run; the open panel's does.
@@ -57,9 +56,9 @@ struct PhoneComposer: View {
 
     /// The prompt's first line when one is waiting, so it isn't forgotten behind the pill.
     private var pillText: String {
-        let first = text.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init)
-        if let first { return attachments.isEmpty ? first : "\(first) · \(attachments.count) attached" }
-        return attachments.isEmpty ? "Message the agent" : "\(attachments.count) attached"
+        let first = prompt.text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init)
+        if let first { return prompt.attachments.isEmpty ? first : "\(first) · \(prompt.attachments.count) attached" }
+        return prompt.attachments.isEmpty ? "Message the agent" : "\(prompt.attachments.count) attached"
     }
 
     private var panel: some View {
@@ -71,7 +70,7 @@ struct PhoneComposer: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
             Composer(
-                link: link, target: target, width: .full, text: $text, attachments: $attachments, panel: hooks, onSend: onSend
+                link: link, target: target, width: .full, prompt: prompt, panel: hooks, onSend: onSend
             )
             .environment(\.composerFillsHeight, isExpanded)
             .layoutPriority(isExpanded ? -1 : 0)

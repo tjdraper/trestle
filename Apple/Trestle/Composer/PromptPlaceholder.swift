@@ -6,7 +6,10 @@ import GameController
 /// The gray text in the box: the harness's suggested next prompt or the placeholder while it's
 /// empty, and a completed command's input hint after its name.
 struct PromptPlaceholder: View {
-    let text: String
+    let isEmpty: Bool
+    /// What's typed, while a command's hint follows it. Only then, since SwiftUI compares a view's
+    /// inputs on every keystroke, and a long prompt is slow to compare.
+    let command: String?
     let placeholder: String
     let suggestion: String?
     let commandHint: String?
@@ -23,11 +26,11 @@ struct PromptPlaceholder: View {
                     // Tells a suggestion from the placeholder, and that it can be taken.
                     suggestionKey
                 }
-            } else if text.isEmpty {
+            } else if isEmpty {
                 Text(placeholder).foregroundStyle(.tertiary)
                     .allowsHitTesting(false)
-            } else if let commandHint {
-                Text("\(Text(text).foregroundStyle(.clear))\(Text(commandHint).foregroundStyle(.tertiary))")
+            } else if let command, let commandHint {
+                Text("\(Text(command).foregroundStyle(.clear))\(Text(commandHint).foregroundStyle(.tertiary))")
                     .allowsHitTesting(false)
             }
         }

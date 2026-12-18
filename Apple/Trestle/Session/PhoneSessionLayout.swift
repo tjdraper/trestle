@@ -23,8 +23,7 @@ struct PhoneSessionLayout: View {
                     // Over the transcript's text, which would show through it.
                     .background(TranscriptBackground.color.opacity(0.92))
                 PhoneComposer(
-                    link: link, target: .session(follower), text: $prompt.text, attachments: $prompt.attachments,
-                    onSend: { bridge.scroll("end") }
+                    link: link, target: .session(follower), prompt: prompt, onSend: { bridge.scroll("end") }
                 )
             }
         }

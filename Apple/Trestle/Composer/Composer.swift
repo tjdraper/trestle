@@ -15,10 +15,10 @@ struct Composer: View {
     let link: RunnerLink
     let target: Target
     let width: TranscriptWidth
-    /// Held by the tab, so an unsent prompt outlasts the composer.
-    @Binding var text: String
-    /// Held by the tab, since a file dropped anywhere on it attaches.
-    @Binding var attachments: [PromptAttachment]
+    /// Held by the tab, so an unsent prompt outlasts the composer, a file dropped anywhere on the tab
+    /// attaches, and a dropped path goes in the text. A reference rather than bindings, since
+    /// SwiftUI compares a view's inputs on every keystroke, and a long prompt is slow to compare.
+    let prompt: PromptDraft
     /// Set when the composer sits in the iPhone's panel, which draws its own surface around it.
     var panel: ComposerPanel?
     /// Called as a prompt is sent, for the transcript to follow the reply.
@@ -38,13 +38,17 @@ struct Composer: View {
         VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 8) {
                 if !attachments.isEmpty {
-                    AttachmentChips(attachments: attachments) { removed in attachments.removeAll { $0 === removed } }
-                        .padding(.bottom, 4)
+                    AttachmentChips(
+                        attachments: attachments,
+                        remove: { removed in attachments.removeAll { $0 === removed } },
+                        pasteAsText: pasteAsText
+                    )
+                    .padding(.bottom, 4)
                 }
-                editor
+                textEditor
                     .fillsComposer(panel?.isExpanded == true, atLeast: 48)
                 if showsFormatting {
-                    FormattingBar(proxy: completer.proxy, isEnabled: !isHeld)
+                    FormattingBar(proxy: editor, isEnabled: !isHeld)
                 }
                 controls
                     .swipesDown(panel)
@@ -64,7 +68,9 @@ struct Composer: View {
                 // A line of no height at the box's top, so the list grows upward over the transcript.
                 Color.clear.frame(height: 0).overlay(alignment: .bottom) {
                     if let completions {
-                        CompletionList(items: completions, selected: completer.selected) { completer.complete($0, in: text) }
+                        CompletionList(items: completions, selected: completer.selected) {
+                            completer.complete($0, in: text, editor: editor)
+                        }
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.bottom, 6)
                     }
@@ -83,7 +89,7 @@ struct Composer: View {
             .padding(.horizontal, panel == nil ? 0 : 12)
         }
         .composerColumn(width, isInPanel: panel != nil)
-        .background(FormattingShortcuts(proxy: completer.proxy))
+        .background(FormattingShortcuts(proxy: editor))
         .focusedSceneValueInFront(\.stopTurn, isTurnRunning ? TurnStop(stop: stopTurn) : nil)
         .onChange(of: trigger) { _, trigger in completer.triggerChanged(trigger) }
         .task(id: trigger?.kind == .mention ? trigger?.query : nil) {
@@ -91,31 +97,31 @@ struct Composer: View {
         }
     }
 
-    private var editor: some View {
+    private var textEditor: some View {
         MarkdownEditor(
-            text: $text, fontSize: CGFloat(textSize), mentions: completer.mentions, isEditable: !isHeld, minLines: 2,
-            proxy: completer.proxy,
+            prompt: prompt, fontSize: CGFloat(textSize), mentions: completer.mentions, isEditable: !isHeld, minLines: 2,
+            proxy: editor,
             onCaret: { completer.caret = $0 }, onAttach: { attachments += $0 }, onKey: handle
         )
         .overlay(alignment: .topLeading) {
             PromptPlaceholder(
-                text: text, placeholder: placeholder, suggestion: suggestion, commandHint: commandHint, textSize: textSize,
-                takeSuggestion: takeSuggestion
+                isEmpty: text.isEmpty, command: commandHint == nil ? nil : text, placeholder: placeholder, suggestion: suggestion,
+                commandHint: commandHint, textSize: textSize, takeSuggestion: takeSuggestion
             )
         }
         .padding(.trailing, 6)
         #if os(iOS)
-        .onKeyboardPutAway(from: completer.proxy) { panel?.close() }
+        .onKeyboardPutAway(from: editor) { panel?.close() }
         .onAppear {
             // The panel opens for typing, so the keyboard comes up with it.
             guard panel != nil else { return }
-            Task { completer.proxy.textView?.becomeFirstResponder() }
+            Task { editor.textView?.becomeFirstResponder() }
         }
         #endif
     }
 
     private func handle(_ key: MarkdownEditor.Key) -> Bool {
-        if let completions { return completer.handle(key, in: completions, text: text) }
+        if let completions { return completer.handle(key, in: completions, text: text, editor: editor) }
         if suggestion != nil, takesSuggestion(key) { return true }
         switch key {
         case .send:
@@ -141,9 +147,15 @@ struct Composer: View {
         return true
     }
 
+    private func pasteAsText(_ attachment: PromptAttachment) {
+        guard let text = attachment.pastedText else { return }
+        attachments.removeAll { $0 === attachment }
+        editor.insert(text)
+    }
+
     private func takeSuggestion() {
         guard let suggestion else { return }
-        completer.proxy.replace(NSRange(location: 0, length: 0), with: suggestion)
+        editor.replace(NSRange(location: 0, length: 0), with: suggestion)
     }
 
     private var controls: some View {
@@ -165,7 +177,7 @@ struct Composer: View {
 
     private var sendButton: some View {
         SendButton(
-            stops: isTurnRunning && text.isEmpty && attachments.isEmpty, canSend: canSend,
+            stops: isTurnRunning && text.isEmpty && attachments.isEmpty, isSending: isSending, canSend: canSend,
             setsAside: setAsideNote != nil, help: setAsideNote ?? SendButton.help(isTurnRunning: isTurnRunning, line: line),
             send: { send() }, stop: stopTurn
         )
@@ -264,6 +276,18 @@ struct Composer: View {
 
 /// What the composer shows, worked out from the session, the draft, and the text.
 private extension Composer {
+    private var text: String {
+        get { prompt.text }
+        nonmutating set { prompt.text = newValue }
+    }
+
+    private var attachments: [PromptAttachment] {
+        get { prompt.attachments }
+        nonmutating set { prompt.attachments = newValue }
+    }
+
+    private var editor: EditorProxy { prompt.editor }
+
     private var trigger: CompletionTrigger? { completer.trigger(in: text) }
 
     /// The session's commands once it has sent them, and until then the ones its line last offered.
@@ -305,7 +329,8 @@ private extension Composer {
     }
 
     private var canSend: Bool {
-        let hasPrompt = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+        // Stops at the first character that isn't a space, where trimming would copy a long prompt.
+        let hasPrompt = text.contains { !$0.isWhitespace } || !attachments.isEmpty
         return !isHeld && !isSending && draft?.canStart != false && hasPrompt
     }
 }

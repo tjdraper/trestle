@@ -128,6 +128,7 @@ if [[ $platform == mac ]]; then
 
     run_xcode_step trestle-macos -scheme Trestle -destination "platform=macOS" -configuration Debug build
     run_xcode_step trestle-ios -scheme Trestle -destination "generic/platform=iOS Simulator" -configuration Debug build
+    run_xcode_step trestle-tests -scheme Trestle -destination "platform=macOS" test
     run_xcode_step trestlekit-ios -scheme TrestleKit -destination "generic/platform=iOS Simulator" -configuration Debug build
     run_xcode_step trestlekit-tests -scheme TrestleKit -destination "platform=macOS" test
 else

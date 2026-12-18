@@ -34,7 +34,7 @@ struct DraftWindow: View {
             }
         }
         .background(TranscriptBackground.color)
-        .attachesDroppedFiles(to: Bindable(prompt).attachments)
+        .takesDroppedFiles(attachingTo: Bindable(prompt).attachments, editor: prompt.editor)
         .navigationTitle("New Session")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -67,10 +67,7 @@ struct DraftWindow: View {
             DraftPlacePickers(draft: draft)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let link = connectedLink(draft) {
-                Composer(
-                    link: link, target: .draft(draft), width: width, text: Bindable(prompt).text,
-                    attachments: Bindable(prompt).attachments
-                )
+                Composer(link: link, target: .draft(draft), width: width, prompt: prompt)
             }
         }
     }
@@ -85,7 +82,7 @@ struct DraftWindow: View {
         } foot: {
             if let link = connectedLink(draft) {
                 PhoneComposer(
-                    link: link, target: .draft(draft), text: Bindable(prompt).text, attachments: Bindable(prompt).attachments
+                    link: link, target: .draft(draft), prompt: prompt
                 )
             }
         }

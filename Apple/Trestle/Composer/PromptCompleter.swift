@@ -7,7 +7,6 @@ import TrestleKit
 @MainActor
 @Observable
 final class PromptCompleter {
-    let proxy = EditorProxy()
     var caret = 0
     var selected = 0
     private(set) var files: [ProjectFile] = []
@@ -37,14 +36,14 @@ final class PromptCompleter {
     }
 
     /// Handles a key while the list shows, answering whether it did.
-    func handle(_ key: MarkdownEditor.Key, in items: [CompletionItem], text: String) -> Bool {
+    func handle(_ key: MarkdownEditor.Key, in items: [CompletionItem], text: String, editor: EditorProxy) -> Bool {
         switch key {
         case .upArrow:
             selected = (selected - 1 + items.count) % items.count
         case .downArrow:
             selected = (selected + 1) % items.count
         case .send, .tab:
-            complete(items[min(selected, items.count - 1)], in: text)
+            complete(items[min(selected, items.count - 1)], in: text, editor: editor)
         case .escape:
             dismissedAt = trigger(in: text)?.range.location
         case .optionReturn, .rightArrow:
@@ -53,10 +52,10 @@ final class PromptCompleter {
         return true
     }
 
-    func complete(_ item: CompletionItem, in text: String) {
+    func complete(_ item: CompletionItem, in text: String, editor: EditorProxy) {
         guard let trigger = trigger(in: text) else { return }
         if case .file(let file) = item { mentions.insert(file.path) }
-        proxy.replace(trigger.range, with: item.replacement)
+        editor.replace(trigger.range, with: item.replacement)
     }
 
     /// Searches the folder for what follows the `@`, waiting a moment first, since each keystroke
