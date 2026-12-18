@@ -55,22 +55,27 @@ Check off a slice here when its "done when" is true.
 - [x] [F4. Push notifications](28-F4-PushNotifications.md): Mixed, 1–2 sessions, TestFlight, needs you
 - [x] [F5. Build expiry warnings](29-F5-BuildExpiryWarnings.md): Engine, 1 session, TestFlight
 
+### Interlude: Fixes from use
+
+- [ ] [F6. Fixes from use](30-F6-FixesFromUse.md): UI, 2 sessions, TestFlight
+- [ ] [F7. A Trestle skill for agents](31-F7-ATrestleSkillForAgents.md): Mixed, 1–2 sessions
+
 ### Phase G: The Linux app
 
-- [ ] [G1. The Linux app and its runners](30-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
-- [ ] [G2. The Linux dashboard, tabs, and windows](31-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
-- [ ] [G3. The Linux session view and composer](32-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
-- [ ] [G4. Linux notifications](33-G4-LinuxNotifications.md): Mixed, 1 session
-- [ ] [G5. Linux packages and updates](34-G5-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
+- [ ] [G1. The Linux app and its runners](32-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
+- [ ] [G2. The Linux dashboard, tabs, and windows](33-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
+- [ ] [G3. The Linux session view and composer](34-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
+- [ ] [G4. Linux notifications](35-G4-LinuxNotifications.md): Mixed, 1 session
+- [ ] [G5. Linux packages and updates](36-G5-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](35-H1-TheTUI.md): UI, 2 sessions
+- [ ] [H1. The TUI](37-H1-TheTUI.md): UI, 2 sessions
 
 ### Phase I: Imports and open source
 
-- [ ] [I1. Importing Amp and OpenClaw sessions](36-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](37-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [ ] [I1. Importing Amp and OpenClaw sessions](38-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
+- [ ] [I2. README, writing a line, and public release](39-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 
@@ -82,6 +87,7 @@ Check off a slice here when its "done when" is true.
 | M2. From anywhere on your network | Pair a computer with a runner and drive its sessions with `trestle`, from Clu, Ivy, or your laptop, over the LAN or Tailscale | C1–C2 |
 | M3. The Mac app | Use Trestle on the Mac against Ivy and Clu, with the dashboard, tabs, windows, and the chat view, from a signed build that updates itself | D1, E1–E9 |
 | M4. iPad and iPhone | Use Trestle from TestFlight on iPad and iPhone, with a notification when a session needs you | F1–F5 |
+| Interlude | The Mac, iPad, and iPhone apps with what daily use turned up, and agents that know how to use Trestle | F6–F7 |
 | M5. The Linux app | Use the Linux app on Clu | G1–G5 |
 | M6. The TUI | Use Trestle from a terminal | H1 |
 | M7. Open source | Your Amp and OpenClaw history in Trestle, a README, a guide to writing a line, and published builds | I1–I2 |
@@ -277,7 +283,6 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - **Finding runners on the LAN** with Bonjour, if typing or scanning their addresses gets tedious.
 - **Links between commits and sessions,** as Amp's thread ID in a commit message: a session link, and a trailer naming the session that made a commit, so a session reading `git log` can open the session behind a change.
 - **Folders for grouping sessions in the apps.** The runner keeps them (`sessionFolders/*` in the spec) and TrestleKit calls them, but E2 dropped them from the app: the word collided with a project's folder, and projects, pins, and search may cover how sessions are found. Bring them back under another name if they turn out to be missed.
-- **A skill that tells agents about Trestle,** which you install in Claude yourself, saying how to search and read past sessions with `trestle search` and `trestle show`, and how to start a session on another runner and have it report back (C2).
 - **Scanning a pairing code with the camera** on iPad and iPhone, and reading one from a picture in Photos. Add a Runner reads a QR code only from a picture in Files today (F2).
 - **Moving an iPad tab into a window of its own,** as Locus Git Gui's tab menu does (F2).
 - **Dropping files from Files onto an iPad session** to attach them. The tab takes dropped file URLs, as on the Mac, but a drop from Files on iPad was never tried (F2).
