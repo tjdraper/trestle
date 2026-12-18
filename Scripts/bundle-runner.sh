@@ -54,6 +54,8 @@ done
 lipo -create -output "$binary" "${slices[@]}"
 lipo -create -output "$line/claude-agent-acp" "${adapters[@]}"
 cp "$repo/Lines/claude/manifest.json" "$line/manifest.json"
+rm -rf "$line/plugin"
+cp -R "$repo/Lines/claude/plugin" "$line/plugin"
 
 sign=(codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --options runtime)
 if [[ "$CONFIGURATION" == Release ]]; then

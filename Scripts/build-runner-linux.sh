@@ -5,7 +5,7 @@
 # adapter, as the runner finds them:
 #
 #   build/runner-linux/<x86_64|aarch64>/trestle
-#   build/runner-linux/<x86_64|aarch64>/lines/claude/{claude-agent-acp,manifest.json}
+#   build/runner-linux/<x86_64|aarch64>/lines/claude/{claude-agent-acp,manifest.json,plugin/}
 #
 # G5 packages these. The version defaults to the working tree's git description.
 #

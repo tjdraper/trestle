@@ -336,12 +336,20 @@ func runNew(inv *invocation, args []string) error {
 	if err != nil {
 		return err
 	}
+	link := sessionLink(c.Runner().KeyHash, s.SessionID)
 	if inv.json {
-		if err := inv.printJSON(map[string]any{"session": fields}); err != nil {
+		answer := map[string]any{"session": fields}
+		if link != "" {
+			answer["link"] = link
+		}
+		if err := inv.printJSON(answer); err != nil {
 			return err
 		}
 	} else {
 		inv.printf("Started %s in %s.\n", s.SessionID, s.Cwd)
+		if link != "" {
+			inv.printf("Open it in Trestle: %s\n", link)
+		}
 		if cmd := resumeCommand(s); cmd != "" {
 			inv.printf("Once it's idle and Trestle has closed it, continue it in a terminal with:\n    %s\n", cmd)
 		}

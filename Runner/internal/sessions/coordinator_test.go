@@ -34,6 +34,12 @@ const (
 // startCoordinator runs a coordinator whose one line, claude, plays the recording in testdata.
 func startCoordinator(t *testing.T, recording string) *Coordinator {
 	t.Helper()
+	return startCoordinatorWithMeta(t, recording, nil)
+}
+
+// startCoordinatorWithMeta is startCoordinator for a line whose manifest has sessionMeta.
+func startCoordinatorWithMeta(t *testing.T, recording string, sessionMeta map[string]any) *Coordinator {
+	t.Helper()
 	agent := acptest.New(t, filepath.Join("testdata", recording))
 	lineDir := t.TempDir()
 	manifest, _ := json.Marshal(map[string]any{
@@ -41,6 +47,7 @@ func startCoordinator(t *testing.T, recording string) *Coordinator {
 		"agent":            map[string]any{"command": agent.Command, "env": agent.Env},
 		"oversight":        map[string]any{"modes": []string{"plan", "default", "bypassPermissions"}},
 		"settingsCommands": []string{"plugin"},
+		"sessionMeta":      sessionMeta,
 	})
 	if err := os.WriteFile(filepath.Join(lineDir, "manifest.json"), manifest, 0o600); err != nil {
 		t.Fatal(err)
@@ -847,6 +854,21 @@ func TestLoweringOversightOrChangingSettingsNeedsAPerson(t *testing.T) {
 	}
 	if plan != nil {
 		t.Errorf("switching to plan, which raises oversight, got %v", plan)
+	}
+}
+
+func TestANewSessionCarriesWhatItsLinesManifestAddsToItsMeta(t *testing.T) {
+	// Arrange
+	m := startCoordinatorWithMeta(t, "session-meta.json", map[string]any{"claudeCode": map[string]any{"options": map[string]any{
+		"plugins": []any{map[string]any{"type": "local", "path": "/lines/claude/plugin"}},
+	}}})
+
+	// Act
+	_, err := call(func(a Answer) { m.New(context.Background(), newFollower("mac", true), "claude", t.TempDir(), a) })
+
+	// Assert
+	if err != nil {
+		t.Errorf("starting a session failed, so the line didn't get the _meta it expects: %v", err)
 	}
 }
 

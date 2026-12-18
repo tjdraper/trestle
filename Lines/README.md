@@ -24,7 +24,8 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
     "configOptions": {"mode": ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]}
   },
   "settingsCommands": ["plugin", "mcp", "permissions"],
-  "sessionEnv": "CLAUDE_CODE_SESSION_ID"
+  "sessionEnv": "CLAUDE_CODE_SESSION_ID",
+  "sessionMeta": {"claudeCode": {"options": {"plugins": [{"type": "local", "path": "${lineDir}/plugin"}]}}}
 }
 ```
 
@@ -39,6 +40,9 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
 - **`oversight`** lists the line's modes, and the values of each config option that changes how much the harness asks before acting, from most oversight to least. Lowering oversight needs a person, and a mode or value it doesn't list counts as the least (`Protocol/spec.md` §5). Name every option that changes permissions.
 - **`settingsCommands`** are slash commands, without the `/`, that change settings, plugins, MCP servers, or permissions. A prompt starting with one needs a person.
 - **`sessionEnv`** names the environment variable the harness sets, in every command its agent runs, to the session's own ID. The runner starts the agent with `TRESTLE_LINE` set to the line's ID and `TRESTLE_SESSION_ENV` set to this name, so `trestle self` can name the session it runs in, and a session can tell one it starts on another runner where to send its result. Leave it out for a harness that doesn't set one.
+- **`sessionMeta`** is added to the `_meta` of every `session/new` and `session/load` the runner sends, in the form the line's agent reads, with `${lineDir}` filled in. A line uses it to give its sessions Trestle's skill.
+
+Every line's agent runs with the folder holding the runner's `trestle` binary at the end of its PATH, so its sessions can run `trestle` without it being installed on the PATH.
 
 ## The Claude line
 
@@ -47,6 +51,8 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
 `BROWSER=/usr/bin/false` stops `claude auth login` opening a browser on the runner's computer, which may be on the other side of the room from you. The link goes to the client that started the login instead.
 
 Claude Code sets `CLAUDE_CODE_SESSION_ID` in its Bash tool's environment, so the Claude line names it in `sessionEnv`. The adapter runs every session in one process and chooses a new session's ID itself, so the runner can't set a per-session variable of its own.
+
+`claude/plugin/` is a Claude Code plugin holding Trestle's skill, which tells a session how to find past sessions, start sessions on other runners, and have them report back. `sessionMeta` passes it to the adapter in `plugins`, which the Agent SDK hands Claude Code as `--plugin-dir`, so every session Trestle starts has it and the user's own Claude setup is untouched. Claude Code names it `trestle@inline`, and `"enabledPlugins": {"trestle@inline": false}` in any of Claude Code's settings files turns it off. Keep the skill to when to reach for each command, since `trestle --help` already says how.
 
 Claude Code's installer puts `claude` in `~/.local/bin` and adds that folder to the PATH only in the shell config it chooses, so the Claude line names it in `fallbackDirs`. Without it, a Mac whose login shell is zsh and whose terminal runs fish, with only fish's config adding the folder, would report Claude Code missing.
 

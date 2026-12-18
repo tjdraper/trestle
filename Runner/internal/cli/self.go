@@ -31,10 +31,19 @@ func runSelf(inv *invocation, args []string) error {
 	}
 	defer func() { _ = c.Close() }()
 	runner, session := c.Runner().Name, line+":"+harnessID
+	link := sessionLink(c.Runner().KeyHash, session)
 	if inv.json {
-		return inv.printJSON(map[string]string{"runner": runner, "sessionId": session})
+		answer := map[string]string{"runner": runner, "sessionId": session}
+		if link != "" {
+			answer["link"] = link
+		}
+		return inv.printJSON(answer)
 	}
-	inv.printf("Runner: %s\nSession: %s\nA session on another runner sends this one a message with:\n  trestle --runner %s send %s <message>\n",
-		runner, session, strings.ToLower(runner), session)
+	inv.printf("Runner: %s\nSession: %s\n", runner, session)
+	if link != "" {
+		inv.printf("Link: %s\n", link)
+	}
+	inv.printf("A session on another runner sends this one a message with:\n  trestle --runner %s send %s <message>\n",
+		strings.ToLower(runner), session)
 	return nil
 }

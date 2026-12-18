@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"testing"
 )
@@ -28,7 +29,7 @@ type Recording struct {
 }
 
 // Step is one message of a run, or the agent exiting. A step from the client is checked against
-// the request the runner sends, by its method. A response from the agent carries the ID of the
+// the request the runner sends, by its method, and by its params' _meta when the step has one. A response from the agent carries the ID of the
 // recorded request it answers, which the fake agent replaces with the runner's own.
 type Step struct {
 	From    string          `json:"from"`
@@ -98,6 +99,9 @@ func play(path, countPath string) error {
 			var want, got struct {
 				ID     json.RawMessage `json:"id"`
 				Method string          `json:"method"`
+				Params struct {
+					Meta any `json:"_meta"`
+				} `json:"params"`
 			}
 			if err := json.Unmarshal(step.Message, &want); err != nil {
 				return fmt.Errorf("step %d: %w", i, err)
@@ -110,6 +114,9 @@ func play(path, countPath string) error {
 			}
 			if got.Method != want.Method {
 				return fmt.Errorf("step %d: the client sent %s, want %s", i, got.Method, want.Method)
+			}
+			if want.Params.Meta != nil && !reflect.DeepEqual(got.Params.Meta, want.Params.Meta) {
+				return fmt.Errorf("step %d: the client sent %s with _meta %v, want %v", i, got.Method, got.Params.Meta, want.Params.Meta)
 			}
 			ids[string(want.ID)] = got.ID
 		default:

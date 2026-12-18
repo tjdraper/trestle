@@ -17,11 +17,11 @@ final class KeptSessions {
         let files: SessionFiles
         let bridge: TranscriptBridge
 
-        init(reference: SessionReference, link: RunnerLink, downloads: FileDownloads) {
+        init(reference: SessionReference, link: RunnerLink, runners: RunnersStore, downloads: FileDownloads) {
             self.link = link
             follower = link.follow(reference.sessionId, for: viewer)
             files = SessionFiles(link: link, follower: follower, downloads: downloads)
-            bridge = TranscriptBridge(follower: follower, files: files, scrollTo: reference.messageId)
+            bridge = TranscriptBridge(follower: follower, files: files, runners: runners, scrollTo: reference.messageId)
         }
 
         func release() {
@@ -36,7 +36,7 @@ final class KeptSessions {
     /// An iPad keeps every tab's screen alive behind the one in front, so it keeps them all.
     private let screensKept = UIDevice.current.userInterfaceIdiom == .phone ? 4 : Int.max
 
-    func screen(for reference: SessionReference, on link: RunnerLink, downloads: FileDownloads) -> Screen {
+    func screen(for reference: SessionReference, on link: RunnerLink, runners: RunnersStore, downloads: FileDownloads) -> Screen {
         let key = reference.tabKey
         recent.removeAll { $0 == key }
         recent.insert(key, at: 0)
@@ -45,7 +45,7 @@ final class KeptSessions {
             return screen
         }
         screens[key]?.release()
-        let screen = Screen(reference: reference, link: link, downloads: downloads)
+        let screen = Screen(reference: reference, link: link, runners: runners, downloads: downloads)
         screens[key] = screen
         for old in recent.dropFirst(screensKept) {
             screens.removeValue(forKey: old)?.release()

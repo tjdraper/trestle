@@ -402,6 +402,10 @@ func (l *Line) run(ctx context.Context) error {
 		}
 	}
 
+	if l.registry.commandDir != "" {
+		env = appendPath(env, l.registry.commandDir)
+	}
+
 	path, args, extra := l.manifest.expand(l.manifest.Agent, harness.path)
 	// Every command a session runs inherits these, so `trestle self` can name the session.
 	extra = append(extra, "TRESTLE_LINE="+l.manifest.ID)

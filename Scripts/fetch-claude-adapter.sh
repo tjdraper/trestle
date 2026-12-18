@@ -55,3 +55,5 @@ case "$archive" in
 esac
 chmod 755 "$dest/claude-agent-acp"
 cp Lines/claude/manifest.json "$dest/manifest.json"
+rm -rf "$dest/plugin"
+cp -R Lines/claude/plugin "$dest/plugin"

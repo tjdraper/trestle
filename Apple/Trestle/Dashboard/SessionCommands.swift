@@ -61,6 +61,14 @@ struct SessionCommands {
         return commands.isEmpty ? nil : commands.joined(separator: "\n")
     }
 
+    /// Each session's link (spec §17), one to a line.
+    var sessionLinks: String? {
+        let links = items.compactMap { item in
+            item.link.pin.flatMap { SessionLink(pin: $0, sessionId: item.summary.sessionId) }?.text
+        }
+        return links.isEmpty ? nil : links.joined(separator: "\n")
+    }
+
     /// Asks a person to confirm first, since deleting a session deletes it in its harness.
     func delete() {
         model.deleting = items
@@ -105,6 +113,11 @@ struct SessionMenuButtons: View {
         }
         .keyboardShortcut("c", modifiers: [.command, .shift])
         .disabled(items.isEmpty || commands?.resumeCommands == nil)
+        Button(items.count > 1 ? "Copy Links" : "Copy Link") {
+            if let links = commands?.sessionLinks { Clipboard.copy(links) }
+        }
+        .keyboardShortcut("c", modifiers: [.command, .option])
+        .disabled(items.isEmpty || commands?.sessionLinks == nil)
         Divider()
         Button(items.count > 1 ? "Delete \(items.count) Sessions…" : "Delete…") { commands?.delete() }
             .keyboardShortcut(.delete)

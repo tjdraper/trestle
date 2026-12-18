@@ -10,6 +10,7 @@ export type Outbound =
     | { type: "ready" }
     | { type: "copy"; text: string }
     | { type: "openLink"; url: string }
+    | { type: "watchSessionLink"; url: string }
     | { type: "loadImage"; requestId: string; url: string }
     | { type: "trustImageHost"; host: string }
     | { type: "loadRunnerImage"; requestId: string; path: string }

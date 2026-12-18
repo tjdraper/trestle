@@ -5,6 +5,7 @@ import { asArray, asNumber, asRecord, asString } from "./json.ts";
 import { VirtualList } from "./list.ts";
 import { setWrapsCode } from "./markdown.ts";
 import { Session } from "./session.ts";
+import { sessionLinkChanged } from "./sessionLinks.ts";
 
 // What the app sends in, one message per `trestle.receive` call:
 //
@@ -130,6 +131,14 @@ function receive(raw: unknown): void {
             break;
         case "imageLoaded":
             imageLoaded(asString(message?.requestId) ?? "", asString(message?.data) ?? "", asString(message?.mimeType) ?? "");
+            break;
+        case "sessionLink":
+            sessionLinkChanged(
+                asString(message?.url) ?? "",
+                asString(message?.title) ?? "",
+                asString(message?.status) ?? "",
+                asString(message?.tone) ?? "",
+            );
             break;
         case "imageFailed":
             imageFailed(asString(message?.requestId) ?? "", asString(message?.message) ?? "The image couldn't be loaded.");

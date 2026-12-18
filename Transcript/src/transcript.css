@@ -22,6 +22,8 @@
     --removed-text: light-dark(#a2241e, #ff8f87);
     --warning: light-dark(#9a5b00, #ffc35a);
     --error: light-dark(#b3261e, #ff8f87);
+    --status-working: light-dark(#0a64d6, #4ca2ff);
+    --status-needs-you: light-dark(#c75c00, #ff9f0a);
     --hl-keyword: light-dark(#ad3da4, #fc5fa3);
     --hl-string: light-dark(#c41a16, #fc6a5d);
     --hl-number: light-dark(#1c00cf, #d0bf69);
@@ -759,4 +761,75 @@ pre.code {
     margin: 6px 0 0 16px;
     color: var(--text-secondary);
     font-size: 0.88em;
+}
+
+.session-link {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: min(100%, 420px);
+    margin: 2px 0;
+    padding: 6px 10px;
+    vertical-align: middle;
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    line-height: 1.3;
+}
+
+.session-link:hover {
+    border-color: var(--accent);
+}
+
+.session-link-title {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.session-link-footer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--text-secondary);
+    font-size: 0.85em;
+}
+
+.session-link-status {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.session-link-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+}
+
+.session-link[data-tone="working"] .session-link-dot {
+    background: var(--status-working);
+}
+
+.session-link[data-tone="needsYou"] .session-link-dot {
+    background: var(--status-needs-you);
+}
+
+.session-link[data-tone="problem"] .session-link-dot {
+    background: var(--error);
+}
+
+.session-link[data-tone="unread"] .session-link-dot {
+    background: var(--accent);
+}
+
+.session-link[data-tone="missing"] .session-link-dot {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--text-secondary);
 }

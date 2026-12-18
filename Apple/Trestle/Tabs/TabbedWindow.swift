@@ -37,6 +37,7 @@ struct TabbedWindow: View {
         }
         .environment(tabs)
         .modifier(OpensTappedNotifications(tabs: tabs))
+        .modifier(OpensSessionLinks(tabs: tabs))
         .focusedSceneValue(\.windowTabs, tabs)
         .sheet(isPresented: $tabs.isShowingSettings) {
             RunnersWindow()

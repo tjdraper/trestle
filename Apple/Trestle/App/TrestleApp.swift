@@ -33,6 +33,7 @@ struct TrestleApp: App {
     @State private var palette = CommandPalettePresenter()
     @State private var updater = AppUpdater()
     @State private var alerts = SessionAlerts()
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     #else
     @UIApplicationDelegateAdaptor private var push: PushNotifications
     #endif
@@ -84,6 +85,7 @@ struct TrestleApp: App {
                 }
             }
             .modifier(StartsSessionAlerts(alerts: alerts))
+            .modifier(StartsSessionLinks(links: delegate.links))
             .environment(runners)
             .environment(tabs)
             .environment(downloads)
@@ -120,6 +122,7 @@ struct TrestleApp: App {
             .modifier(OpensFirstRunAtLaunch())
             .modifier(AsksAboutRunnerLeftBehind())
             .modifier(StartsSessionAlerts(alerts: alerts))
+            .modifier(StartsSessionLinks(links: delegate.links))
             .environment(runners)
             .environment(tabs)
             .environment(notices)

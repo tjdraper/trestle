@@ -29,6 +29,10 @@ type Manifest struct {
 	// SessionEnv names the environment variable the harness sets, in the commands its agent runs,
 	// to the session's own ID, so a session can tell another where to report back.
 	SessionEnv string `json:"sessionEnv,omitempty"`
+	// RawSessionMeta is what the runner adds to the _meta of every session it starts or loads, in
+	// the form the line's agent reads, such as the Claude adapter's options naming the plugin
+	// that carries Trestle's skill.
+	RawSessionMeta map[string]any `json:"sessionMeta,omitempty"`
 
 	icon *Icon
 	dir  string
@@ -174,6 +178,14 @@ func (m Manifest) check() error {
 			}
 		}
 	}
+	if err := walkStrings(m.RawSessionMeta, func(s string) error {
+		if strings.Contains(strings.ReplaceAll(s, "${lineDir}", ""), "${") {
+			return errors.New("its sessionMeta names a variable other than ${lineDir}")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
 	commands := []Command{m.Agent}
 	if m.Login != nil {
 		commands = append(commands, *m.Login)
@@ -226,6 +238,59 @@ func readIcon(path string) (*Icon, error) {
 		return nil, fmt.Errorf("reading its icon: %w", err)
 	}
 	return &Icon{MimeType: mimeType, Data: base64.StdEncoding.EncodeToString(data)}, nil
+}
+
+// SessionMeta is what the runner adds to the _meta of every session it starts or loads, with
+// ${lineDir} filled in, or nil when the manifest has none.
+func (m Manifest) SessionMeta() map[string]any {
+	if m.RawSessionMeta == nil {
+		return nil
+	}
+	meta, _ := replaceStrings(m.RawSessionMeta, strings.NewReplacer("${lineDir}", m.dir)).(map[string]any)
+	return meta
+}
+
+// replaceStrings copies a value decoded from JSON, replacing within each string, so a folder's
+// name is never read as JSON.
+func replaceStrings(v any, r *strings.Replacer) any {
+	switch v := v.(type) {
+	case string:
+		return r.Replace(v)
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, e := range v {
+			out[k] = replaceStrings(e, r)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, e := range v {
+			out[i] = replaceStrings(e, r)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func walkStrings(v any, f func(string) error) error {
+	switch v := v.(type) {
+	case string:
+		return f(v)
+	case map[string]any:
+		for _, e := range v {
+			if err := walkStrings(e, f); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, e := range v {
+			if err := walkStrings(e, f); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // expand fills in the variables of c, with harness the path of the line's harness.

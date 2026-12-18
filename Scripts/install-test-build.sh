@@ -181,6 +181,10 @@ install_runner_linux() {
         cp "$built/$file" "$dest/$file.new"
         mv -f "$dest/$file.new" "$dest/$file"
     done
+    rm -rf "$dest/lines/claude/plugin.new"
+    cp -R "$built/lines/claude/plugin" "$dest/lines/claude/plugin.new"
+    rm -rf "$dest/lines/claude/plugin"
+    mv "$dest/lines/claude/plugin.new" "$dest/lines/claude/plugin"
     "$dest/trestle" runner install
 
     echo

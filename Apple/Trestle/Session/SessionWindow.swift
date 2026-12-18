@@ -146,12 +146,12 @@ struct SessionWindow: View {
             #if os(macOS)
             let follower = link.follow(reference.sessionId, for: viewer)
             let files = SessionFiles(link: link, follower: follower, downloads: downloads)
-            bridge = TranscriptBridge(follower: follower, files: files, scrollTo: reference.messageId)
+            bridge = TranscriptBridge(follower: follower, files: files, runners: runners, scrollTo: reference.messageId)
             self.files = files
             self.follower = follower
             #else
             // The window keeps the session followed while its tab is open, so it comes back as it was.
-            let screen = tabs.kept.screen(for: reference, on: link, downloads: downloads)
+            let screen = tabs.kept.screen(for: reference, on: link, runners: runners, downloads: downloads)
             viewer = screen.viewer
             bridge = screen.bridge
             files = screen.files

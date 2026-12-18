@@ -28,6 +28,7 @@ final class TranscriptBridge: NSObject {
     @ObservationIgnored private var flushScheduled = false
     @ObservationIgnored private var appearance: JSONValue?
     @ObservationIgnored private let images = TranscriptImages()
+    @ObservationIgnored private var linkedSessions: LinkedSessionCards?
     private static let logger = Logger(subsystem: AppLog.subsystem, category: "Transcript")
     private static let signposter = OSSignposter(subsystem: AppLog.subsystem, category: "Transcript")
     /// From the tab appearing to the page drawing the whole replay, measured once (§10's 300 ms).
@@ -39,7 +40,7 @@ final class TranscriptBridge: NSObject {
     /// Events per call into the page, so a long replay never builds one enormous script.
     private static let batch = 1000
 
-    init(follower: SessionFollower, files: SessionFiles, scrollTo: String?) {
+    init(follower: SessionFollower, files: SessionFiles, runners: RunnersStore, scrollTo: String?) {
         self.follower = follower
         self.files = files
         self.scrollTo = scrollTo
@@ -50,6 +51,7 @@ final class TranscriptBridge: NSObject {
         webView.navigationDelegate = self
         page.messages.bridge = self
         follower.onTranscriptChange = { [weak self] in self?.scheduleFlush() }
+        linkedSessions = LinkedSessionCards(runners: runners) { [weak self] message in self?.send(message) }
         if page.messages.wasReady { receive(["type": "ready"]) }
     }
 
@@ -198,10 +200,8 @@ final class TranscriptBridge: NSObject {
     /// What reaches outside the page: links, and images from the network.
     private func receiveOutsideRequest(_ type: String, _ message: [String: Any]) {
         switch type {
-        case "openLink":
-            guard let text = message["url"] as? String, let url = URL(string: text),
-                  ["http", "https", "mailto"].contains(url.scheme?.lowercased()) else { return }
-            Self.open(url)
+        case "openLink", "watchSessionLink":
+            receiveLinkRequest(type, message)
         case "trustImageHost":
             if let host = message["host"] as? String { TrustedImageHosts.add(host) }
         case "loadImage":
@@ -209,6 +209,23 @@ final class TranscriptBridge: NSObject {
             Task { send(await images.load(requestId: requestId, from: url)) }
         default:
             receiveFileRequest(type, message)
+        }
+    }
+
+    /// Links in the transcript: opened through the app, and session links drawn as cards.
+    private func receiveLinkRequest(_ type: String, _ message: [String: Any]) {
+        switch type {
+        case "openLink":
+            guard let text = message["url"] as? String, let url = URL(string: text) else { return }
+            if SessionLink(url) != nil {
+                Self.openInThisApp(url)
+            } else if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) {
+                Self.open(url)
+            }
+        case "watchSessionLink":
+            if let url = message["url"] as? String { linkedSessions?.watch(url) }
+        default:
+            break
         }
     }
 
@@ -244,6 +261,16 @@ final class TranscriptBridge: NSObject {
         NSPasteboard.general.setString(text, forType: .string)
         #else
         UIPasteboard.general.string = text
+        #endif
+    }
+
+    /// A session link goes to this copy of the app, which opens its tab, rather than to whichever
+    /// copy the system would choose.
+    private static func openInThisApp(_ url: URL) {
+        #if os(macOS)
+        NSWorkspace.shared.open([url], withApplicationAt: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
+        #else
+        UIApplication.shared.open(url)
         #endif
     }
 

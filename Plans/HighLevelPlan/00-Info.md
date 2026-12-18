@@ -282,6 +282,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - **Git worktrees per session,** if the harness's own support isn't enough.
 - **Finding runners on the LAN** with Bonjour, if typing or scanning their addresses gets tedious.
 - **Links between commits and sessions,** as Amp's thread ID in a commit message: a session link, and a trailer naming the session that made a commit, so a session reading `git log` can open the session behind a change.
+- **The Trestle skill for sessions started in a terminal,** as a Claude Code plugin Trestle publishes and offers to install through Claude's own plugin commands. Trestle's own sessions get it from the runner (F7).
 - **Folders for grouping sessions in the apps.** The runner keeps them (`sessionFolders/*` in the spec) and TrestleKit calls them, but E2 dropped them from the app: the word collided with a project's folder, and projects, pins, and search may cover how sessions are found. Bring them back under another name if they turn out to be missed.
 - **Scanning a pairing code with the camera** on iPad and iPhone, and reading one from a picture in Photos. Add a Runner reads a QR code only from a picture in Files today (F2).
 - **Moving an iPad tab into a window of its own,** as Locus Git Gui's tab menu does (F2).

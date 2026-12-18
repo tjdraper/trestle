@@ -42,6 +42,8 @@ struct TranscriptAppearance: Equatable {
             "--accent": .controlAccentColor,
             "--selection": .selectedTextBackgroundColor,
             "--error": .systemRed,
+            "--status-working": .systemBlue,
+            "--status-needs-you": .systemOrange,
         ]
         appearance?.performAsCurrentDrawingAppearance {
             for (name, color) in colors {
@@ -63,6 +65,8 @@ struct TranscriptAppearance: Equatable {
             "--accent": .tintColor,
             "--selection": .tintColor.withAlphaComponent(0.3),
             "--error": .systemRed,
+            "--status-working": .systemBlue,
+            "--status-needs-you": .systemOrange,
         ]
         for (name, color) in colors {
             if let css = Self.css(color.resolvedColor(with: traits)) { properties[name] = .string(css) }

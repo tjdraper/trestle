@@ -5,7 +5,7 @@
   },
   "exchange": [
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"}, "interactive": true}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "0.1.0", "keyHash": "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc="}}}},
 
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "health", "params": {}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {}}},

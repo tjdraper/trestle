@@ -235,6 +235,39 @@ describe("links", () => {
         assert.equal(page.click(link), false, "the web view would follow the link");
         assert.deepEqual(page.sent("openLink"), [{ type: "openLink", url: "https://example.com/docs?a=1" }]);
     });
+
+    test("a session link, bare or in Markdown, opens through the app", () => {
+        const session = "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e";
+        const page = openTranscript();
+        page.events([agentText("m", `Open it in Trestle: ${session}.\n\nOr [the session](${session}).`)]);
+        const links = [...page.root.querySelectorAll("a")];
+        assert.equal(links.length, 2);
+        for (const link of links) {
+            assert.equal(page.click(link), false, "the web view would follow the link");
+        }
+        assert.deepEqual(page.sent("openLink"), [
+            { type: "openLink", url: session },
+            { type: "openLink", url: session },
+        ]);
+    });
+
+    test("a session link is a card the app fills in with the session's title and status", () => {
+        const session = "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e";
+        const page = openTranscript();
+        page.events([agentText("m", `${session}\n\n[the build](${session})`)]);
+        const titles = () => [...page.root.querySelectorAll(".session-link-title")].map((title) => title.textContent);
+        const before = titles();
+
+        page.receive({ type: "sessionLink", url: session, title: "Fix the <b>build</b>", status: "Ivy · Working", tone: "working" });
+
+        assert.deepEqual(page.sent("watchSessionLink"), [{ type: "watchSessionLink", url: session }]);
+        assert.deepEqual(before, ["Session", "the build"]);
+        assert.deepEqual(titles(), ["Fix the <b>build</b>", "Fix the <b>build</b>"]);
+        assert.equal(page.root.querySelector("b"), null);
+        const card = page.root.querySelector(".session-link");
+        assert.equal(card?.getAttribute("data-tone"), "working");
+        assert.equal(card?.querySelector(".session-link-status")?.textContent, "Ivy · Working");
+    });
 });
 
 describe("images", () => {

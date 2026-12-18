@@ -43,8 +43,13 @@ const (
 	codePairingRefused = 1005
 )
 
+// describe names the runner, with the key hash session links name it by (spec §17).
 func (s *Server) describe() map[string]string {
-	return map[string]string{"name": s.runner.Name, "version": s.runner.Version}
+	about := map[string]string{"name": s.runner.Name, "version": s.runner.Version}
+	if s.Network != nil {
+		about["keyHash"] = tlsidentity.EncodeKeyHash(s.Network.Identity.KeyHash)
+	}
+	return about
 }
 
 // answerNetwork answers a request about signing in, pairing, or devices, and reports whether it

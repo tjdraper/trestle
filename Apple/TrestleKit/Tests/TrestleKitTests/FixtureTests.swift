@@ -50,7 +50,7 @@ struct FixtureTests {
         // Assert
         #expect(transport.mismatch == nil)
         #expect(await connection.isSignedIn)
-        #expect(await connection.runner == RunnerIdentity(name: "Ivy", version: "0.1.0"))
+        #expect(await connection.runner == RunnerIdentity(name: "Ivy", version: "0.1.0", keyHash: nil))
         #expect(window.pairingId == "pw_1")
         guard case .pairingCompleted(let pairingId, let device) = completed else {
             Issue.record("expected pairing/completed, got \(String(describing: completed))")
@@ -89,6 +89,7 @@ struct FixtureTests {
 
         // Assert
         #expect(transport.mismatch == nil)
+        #expect(await connection.runner?.pin == Data(base64Encoded: "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc="))
         #expect(projects.map(\.name) == ["notes-app"])
         #expect(added.projectId == "p_4")
         #expect(sessions.map(\.title) == ["Add a README"])

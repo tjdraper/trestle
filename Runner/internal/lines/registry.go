@@ -37,6 +37,9 @@ type Options struct {
 	// FetchLatest reads a harness's latest release from its manifest's update.latest URL. Nil
 	// leaves harness updates unchecked.
 	FetchLatest func(ctx context.Context, url string) (string, error)
+	// CommandDir is the folder holding the trestle binary, added to the end of every line's PATH
+	// so its sessions can run trestle even when it isn't on the login shell's PATH.
+	CommandDir string
 }
 
 // Registry holds the runner's lines.
@@ -50,6 +53,7 @@ type Registry struct {
 	restartDelay time.Duration
 	lines        []*Line
 	fetchLatest  func(ctx context.Context, url string) (string, error)
+	commandDir   string
 
 	envMu sync.Mutex
 	env   []string
@@ -85,6 +89,7 @@ func NewRegistry(ctx context.Context, manifests []Manifest, opts Options) *Regis
 		log:          opts.Log,
 		restartDelay: opts.RestartDelay,
 		fetchLatest:  opts.FetchLatest,
+		commandDir:   opts.CommandDir,
 		environFunc:  opts.Environment,
 		shell:        opts.LoginShell,
 		logins:       map[string]*Login{},

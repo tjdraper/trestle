@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/client"
 	"github.com/tjdraper/trestle/Runner/internal/search"
 	"github.com/tjdraper/trestle/Runner/internal/socket"
 	"github.com/tjdraper/trestle/Runner/internal/store"
@@ -122,8 +123,13 @@ func TestAgentOnOneRunnerDrivesAnotherThroughItsRunner(t *testing.T) {
 	if len(found.Hits) == 0 || found.Hits[0].Runner != "Ivy" || found.Hits[0].Session.SessionID != sessionA || len(found.Unreachable) != 0 {
 		t.Errorf("search --all found %+v, want Ivy's session, with every runner reached", found)
 	}
-	if !strings.Contains(self.stdout, `"runner":"Clu"`) || !strings.Contains(self.stdout, `"sessionId":"claude:c1u0"`) {
+	if !strings.Contains(self.stdout, `"runner":"Clu"`) || !strings.Contains(self.stdout, `"sessionId":"claude:c1u0"`) ||
+		!strings.Contains(self.stdout, `"link":"trestle://session/`) || !strings.Contains(self.stdout, `/claude:c1u0"`) {
 		t.Errorf("self printed %q %q", self.stdout, self.stderr)
+	}
+	// Through the relay, the link names Ivy by the key Clu's runner pinned, which is the one Ivy reports.
+	if link := `"link":"` + sessionLink(reportedKeyHash(t, ivyPath), sessionA) + `"`; !strings.Contains(followed.stdout, link) {
+		t.Errorf("new through Clu's runner printed %q, want %s", followed.stdout, link)
 	}
 	if disallowed.code != 0 || afterDisallowing.code != exitNoRunner || !strings.Contains(afterDisallowing.stderr, "refused this runner") {
 		t.Errorf("after disallowing runners, reaching Ivy exited %d: %q", afterDisallowing.code, afterDisallowing.stderr)
@@ -131,6 +137,17 @@ func TestAgentOnOneRunnerDrivesAnotherThroughItsRunner(t *testing.T) {
 	if forgot.code != 0 || afterForgetting.code != exitFailed {
 		t.Errorf("forgetting exited %d, then reaching Ivy exited %d: %q", forgot.code, afterForgetting.code, afterForgetting.stderr)
 	}
+}
+
+// reportedKeyHash is the key hash the runner at a socket reports in its answer to hello.
+func reportedKeyHash(t *testing.T, socketPath string) string {
+	t.Helper()
+	c, err := client.Dial(t.Context(), socketPath, client.Hello{Name: "test", Version: "test", Platform: "macOS"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	return c.Runner().KeyHash
 }
 
 // waitForOutput runs a command until its output holds want.

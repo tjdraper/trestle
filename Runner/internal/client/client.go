@@ -35,6 +35,9 @@ type Hello struct {
 type Runner struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	// KeyHash is the runner's key hash in base64: over TLS the one the connection is pinned to,
+	// and on the Unix socket the one the runner reports.
+	KeyHash string `json:"keyHash,omitempty"`
 }
 
 // Error is a protocol error a runner answered with (spec §14), or one the client refuses with
@@ -225,6 +228,7 @@ func (c *Client) signIn(ctx context.Context, deviceID string, key *ecdsa.Private
 	if err != nil {
 		return time.Time{}, err
 	}
+	answer.Runner.KeyHash = tlsidentity.EncodeKeyHash(c.pin)
 	c.mu.Lock()
 	c.runner = answer.Runner
 	c.mu.Unlock()

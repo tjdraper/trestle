@@ -47,6 +47,14 @@ public struct AppBuild: Codable, Sendable, Equatable {
 public struct RunnerIdentity: Codable, Sendable, Equatable {
     public let name: String
     public let version: String?
+    /// SHA-256 of the runner's public key, in base64, as the runner reports it on the Unix socket.
+    /// Over TLS, the key the connection is pinned to is the one to trust.
+    public let keyHash: String?
+
+    /// The key hash's bytes, or nil from a runner that doesn't report one.
+    public var pin: Data? {
+        keyHash.flatMap { Data(base64Encoded: $0) }.flatMap { $0.count == 32 ? $0 : nil }
+    }
 }
 
 /// One connection to a runner, from `hello` until it closes. Requests go out with `call`, and

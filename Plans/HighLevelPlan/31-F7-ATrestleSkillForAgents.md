@@ -16,9 +16,21 @@ The plan had you installing the skill in Claude yourself. Since the skill belong
 
 Settle which sessions should have it (only Trestle's, or every Claude session on the computer), how it stays in step with the installed `trestle` version, and how a user turns it off. Write the decision here before building.
 
+### Decisions
+
+- **The line brings the skill, and the runner hands it to the sessions it starts.** A manifest's `sessionMeta` is added to the `_meta` of every `session/new` and `session/load`, with `${lineDir}` filled in, so each line passes it in its harness's own form. The Claude line's names `Lines/claude/plugin/`, a Claude Code plugin holding the skill, in `_meta.claudeCode.options.plugins`. The Claude adapter spreads those options into the Agent SDK's, which starts Claude with `--plugin-dir`, so Claude loads it as `trestle@inline` and the skill is `trestle:trestle`. Nothing is written to the user's Claude setup.
+- **Only Trestle's sessions have it.** A session started in a terminal doesn't, since giving it one means installing into the user's Claude setup. A plugin Trestle publishes for those is later work (§16).
+- **It ships beside the manifest,** in `Trestle.app`'s resources and next to the Linux binary, so it's always the installed `trestle`'s.
+- **A user turns it off with Claude's own setting,** `"enabledPlugins": {"trestle@inline": false}` in any of Claude's settings files, checked with `claude --plugin-dir` against the plugin. There's no Trestle setting for it.
+- **Every line's sessions can run `trestle`.** The runner adds the folder its own binary is in to the end of each line's `PATH`, since putting `trestle` on the PATH is an optional step in the Mac app, and the skill has to work without it.
+
 ## Then
 
 - **Write the skill,** short, saying when to reach for each command and never repeating what `trestle --help` already says.
 - **Deliver it** the way the decision above settles, on the Mac and on Linux.
 
 **Done when:** a new Trestle session, with nothing installed by hand, can find a past session with `trestle search`, start a session on another runner, and receive that session's report back.
+
+## Progress
+
+- **Session 1 (2026-12-17):** the skill, in `Lines/claude/plugin/`, and the manifest's `sessionMeta`, built with F6's session links. Checked with `claude --plugin-dir` that Claude loads it as `trestle:trestle` and that `enabledPlugins` turns it off. Next: in the installed build, a new session finds a past one, starts a session on Clu, and gets its report back, which needs Clu's runner updated too, so its sessions can run `trestle`.

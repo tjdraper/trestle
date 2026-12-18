@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/tjdraper/trestle/Runner/internal/lines"
 	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
@@ -42,7 +43,7 @@ func (m *Coordinator) New(ctx context.Context, f Follower, lineID, cwd string, a
 		return
 	}
 	var res map[string]json.RawMessage
-	if err := l.Call(ctx, "session/new", map[string]any{"cwd": cwd, "mcpServers": []any{}}, &res); err != nil {
+	if err := l.Call(ctx, "session/new", withSessionMeta(l, map[string]any{"cwd": cwd, "mcpServers": []any{}}), &res); err != nil {
 		answer(nil, fromLine(lineID, err))
 		return
 	}
@@ -169,7 +170,7 @@ func (m *Coordinator) load(ctx context.Context, s *Session) *Error {
 	s.loading, s.stream = true, newStream()
 	s.mu.Unlock()
 	var res map[string]json.RawMessage
-	err := s.line.Call(ctx, "session/load", map[string]any{"sessionId": s.harnessID, "cwd": cwd, "mcpServers": []any{}}, &res)
+	err := s.line.Call(ctx, "session/load", withSessionMeta(s.line, map[string]any{"sessionId": s.harnessID, "cwd": cwd, "mcpServers": []any{}}), &res)
 	if err == nil {
 		m.offerACP(s.line, res, false)
 	}
@@ -432,4 +433,13 @@ func (m *Coordinator) Disconnected(f Follower) {
 	for _, s := range all {
 		s.unfollow(f)
 	}
+}
+
+// withSessionMeta adds what the line's manifest gives every session it starts or loads, such as
+// the plugin carrying Trestle's skill.
+func withSessionMeta(l *lines.Line, params map[string]any) map[string]any {
+	if meta := l.Manifest().SessionMeta(); meta != nil {
+		params["_meta"] = meta
+	}
+	return params
 }

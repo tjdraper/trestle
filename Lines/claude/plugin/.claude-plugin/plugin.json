@@ -1,0 +1,4 @@
+{
+  "name": "trestle",
+  "description": "Find and read past sessions, start sessions on this computer or another, and have them report back, with the trestle command of the runner this session runs under."
+}

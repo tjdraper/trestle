@@ -87,6 +87,7 @@ func Run(ctx context.Context, cfg Config) error {
 		LoginShell:   os.Getenv("SHELL"),
 		RestartDelay: time.Second,
 		FetchLatest:  lines.FetchLatest,
+		CommandDir:   commandDir(),
 	})
 	defer registry.Close()
 	registry.CheckLatestEvery(24 * time.Hour)
@@ -204,4 +205,13 @@ func describe(version, build string) socket.Runner {
 		app = carryingApp(exe)
 	}
 	return socket.Runner{Name: name, Version: version, Build: build, OS: osName, Arch: arch, App: app}
+}
+
+// commandDir is the folder holding this trestle binary, or empty when it can't be found.
+func commandDir() string {
+	exe, err := executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Dir(exe)
 }

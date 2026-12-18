@@ -7,6 +7,7 @@ import { highlightedCode } from "./highlight.ts";
 import { markdownImage, runnerImage, runnerImagePath } from "./images.ts";
 import { isImagePath, pathElement, pathFromFileURL, pathInCode, pathsInText } from "./paths.ts";
 import { longPress } from "./press.ts";
+import { isSessionLink, labelSessionLink, sessionLinkElement } from "./sessionLinks.ts";
 
 // Raw HTML stays text: with `html: false` markdown-it emits it as text tokens, and the tokens below are
 // built into elements one by one, never through its HTML renderer.
@@ -14,6 +15,12 @@ const parser = new MarkdownIt({ html: false, linkify: true, typographer: false }
 // markdown-it drops `file:` links, but here they become paths for the app's menu, never an href.
 const validateLink = parser.validateLink;
 parser.validateLink = (url) => /^\s*file:/i.test(url) || validateLink(url);
+// A session link (spec §17) printed bare, as `trestle new` and `trestle self` print it, is a link too,
+// without the punctuation of the sentence it ends.
+const bareSessionLink = /^\/\/session\/[\w-]+\/[^\s<>"'`)\]]*[^\s<>"'`)\].,;:!?]/;
+parser.linkify.add("trestle:", {
+    validate: (text, pos) => bareSessionLink.exec(text.slice(pos))?.[0].length ?? 0,
+});
 
 const blockTags = new Set([
     "p",
@@ -35,7 +42,8 @@ const blockTags = new Set([
     "td",
 ]);
 const inlineTags = new Set(["em", "strong", "s"]);
-const linkProtocols = new Set(["http:", "https:", "mailto:"]);
+// The app opens a `trestle:` link only as a session's tab, never doing anything else it might ask.
+const linkProtocols = new Set(["http:", "https:", "mailto:", "trestle:"]);
 
 function safeLink(href: string): string | undefined {
     try {
@@ -143,6 +151,7 @@ function appendInline(parent: Node, tokens: Token[]): Set<string> {
     const top = () => stack[stack.length - 1] ?? parent;
     const imagePaths = new Set<string>();
     let linkDepth = 0;
+    let sessionLink: { card: HTMLAnchorElement; label: HTMLElement; isBare: boolean } | undefined;
     for (const token of tokens) {
         switch (token.type) {
             case "text":
@@ -179,6 +188,14 @@ function appendInline(parent: Node, tokens: Token[]): Set<string> {
             case "link_open": {
                 const raw = String(token.attrGet("href") ?? "");
                 const href = safeLink(raw);
+                if (href && isSessionLink(href)) {
+                    const { card, label } = sessionLinkElement(href, () => post({ type: "openLink", url: href }));
+                    sessionLink = { card, label, isBare: token.markup === "linkify" || token.markup === "autolink" };
+                    top().appendChild(card);
+                    stack.push(label);
+                    linkDepth++;
+                    break;
+                }
                 const path = href ? undefined : linkedPath(raw);
                 const element = href ? linkElement(href) : path ? pathElement(path, "") : h("span", "unsafe-link");
                 if (path && isImagePath(path)) {
@@ -192,6 +209,10 @@ function appendInline(parent: Node, tokens: Token[]): Set<string> {
             case "link_close":
                 if (stack.length > 1) {
                     stack.pop();
+                }
+                if (sessionLink) {
+                    labelSessionLink(sessionLink.card, sessionLink.label, sessionLink.isBare);
+                    sessionLink = undefined;
                 }
                 linkDepth = Math.max(0, linkDepth - 1);
                 break;

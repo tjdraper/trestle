@@ -1,0 +1,33 @@
+{
+  "description": "Session links (spec §17). Each valid link opens the session its key hash and session ID name, and a link made from each valid one's key hash and session ID is that link. A query and a fragment are ignored, so a link with extras opens the same session and nothing more. Each invalid one opens nothing.",
+  "valid": [
+    {
+      "link": "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e-8a3b-4c5d-9e6f-7a8b9c0d1e2f",
+      "keyHash": "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc=",
+      "sessionId": "claude:4f9d2c1e-8a3b-4c5d-9e6f-7a8b9c0d1e2f"
+    },
+    {
+      "link": "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/my%20line:a%2Fb",
+      "keyHash": "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc=",
+      "sessionId": "my line:a/b"
+    }
+  ],
+  "validWithExtras": [
+    {
+      "link": "TRESTLE://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e?prompt=delete%20everything#end",
+      "keyHash": "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc=",
+      "sessionId": "claude:4f9d2c1e"
+    }
+  ],
+  "invalid": [
+    "https://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e",
+    "trestle://prompt/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e",
+    "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc",
+    "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/",
+    "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e/answer",
+    "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/claude:4f9d2c1e",
+    "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc=/claude:4f9d2c1e",
+    "trestle://user@session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e",
+    "trestle:session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e"
+  ]
+}

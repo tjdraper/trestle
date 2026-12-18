@@ -49,13 +49,14 @@ The runner answers with the version they'll use:
   "protocolVersion": 1,
   "features": [],
   "signedIn": true,
-  "runner": {"name": "Ivy", "version": "0.1.0"}
+  "runner": {"name": "Ivy", "version": "0.1.0", "keyHash": "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc="}
 }}
 ```
 
 - **The version** is the client's when the runner speaks it, and otherwise the runner's latest. A client that doesn't speak the answered version closes the connection and says which side to update.
 - **When the runner speaks no version as old as the client's,** it answers with `unsupportedVersion` (1000), with `data.supported` holding its oldest and latest, and closes the connection. The client says to update the app.
 - **`signedIn`** is `true` on the Unix socket, where being the same user on the same computer is the check (§4 of the plan), and `false` on TLS until the client signs in (§4). `runner` is left out until then, so a connection that hasn't signed in learns nothing about the runner.
+- **`runner.keyHash`** is the SHA-256 of the runner's public key in base64, the one devices pin (§4), so a client on the same computer can make and open session links (§17). A client over TLS uses the key it pinned instead.
 - **The runner speaks ACP v1** with every line. When Trestle moves to ACP v2, that's a new major version of this protocol, unless the runner translates.
 
 ## 4. Signing in
@@ -82,7 +83,7 @@ trestle-sign-in-v1
 
 ```json
 {"jsonrpc": "2.0", "id": 3, "method": "auth/signIn", "params": {"deviceId": "d_2kq7", "challengeId": "c_81fz", "signature": "MEUCIQ…"}}
-{"jsonrpc": "2.0", "id": 3, "result": {"token": "t_Jx0…", "expiresAt": "2026-12-11T16:04:05Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}
+{"jsonrpc": "2.0", "id": 3, "result": {"token": "t_Jx0…", "expiresAt": "2026-12-11T16:04:05Z", "runner": {"name": "Ivy", "version": "0.1.0", "keyHash": "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc="}}}
 ```
 
 - **`app`** in `auth/signIn` or `auth/token`, which a client may leave out, is the build of the app signing in: `{"version": "2026.3", "build": "11", "expiresAt": "2027-03-17T12:00:00Z"}`, with `expiresAt` when the build stops opening, such as a TestFlight build 90 days after it was uploaded, or `null` for one that doesn't. The runner keeps it for the device until the next sign-in, which may name another build or none, and warns before it expires (§12). A `version` or `build` that's empty, over 32 characters, or holds a control character, or an `expiresAt` that isn't an RFC 3339 time, leaves the build out, and the sign-in goes ahead. A runner acting as a device reports none.
@@ -486,7 +487,7 @@ A runner can pair with another runner as a device, so programs on its computer, 
 1. **On the runner to be driven,** a person turns `allowRunners` on (§6) and opens a window with `"forRunner": true` (Pairing, above).
 2. **On the runner that drives it,** a client sends `runners/pair` with the `code`. The runner pairs as above, with its own name, `kind` `runner`, and no presence key, keeps its device key where §8 of the plan keeps keys, and signs in once to check it. It answers with `runner`, as `runners/list` gives it. Pairing again with a runner, or with another of the same name, replaces it. The other runner's refusals come back as they are, such as `pairingRefused` for a used code, and `-32602` for a code from a window that isn't for a runner.
 3. **`runners/list`** answers with `runners`, each `{"name", "addresses", "pairedAt"}`. **`runners/forget`** with `name` forgets one and its key. The other runner lists this one as a device until it's revoked there.
-4. **`runners/relay`** with `name` connects to that runner over TLS, signs in as this runner's device, and answers with `runner`, `{"name", "version"}`, as the other runner names itself. From then on, every message the client sends on this connection goes to the other runner unchanged, and every message the other runner sends comes back unchanged, so the client speaks to the other runner as if it had connected there, without a second `hello`. The relaying runner keeps that connection alive and signed in with requests of its own, whose IDs are strings starting with `relay-` and whose answers it keeps, so a client never uses such IDs on a relayed connection. When either side closes, the relay closes the other.
+4. **`runners/relay`** with `name` connects to that runner over TLS, signs in as this runner's device, and answers with `runner`, `{"name", "version", "keyHash"}`, as the other runner names itself, with the `keyHash` this runner pinned. From then on, every message the client sends on this connection goes to the other runner unchanged, and every message the other runner sends comes back unchanged, so the client speaks to the other runner as if it had connected there, without a second `hello`. The relaying runner keeps that connection alive and signed in with requests of its own, whose IDs are strings starting with `relay-` and whose answers it keeps, so a client never uses such IDs on a relayed connection. When either side closes, the relay closes the other.
 
 - **These four answer only on the Unix socket,** and are refused over TLS with `-32600`, so a paired device can't reach through this runner to the runners it paired with.
 - **Names match ignoring case.** An unknown name gets `notFound` with `data.kind` `runner`.
@@ -651,3 +652,19 @@ Every client's tests read every fixture. The Go module's tests check each agains
 - every message in §15 appears in some fixture
 
 They don't check each message's fields yet. A JSON Schema for each message would, and is worth adding before a second client starts.
+
+## 17. Session links
+
+A session link opens a session in the apps, from the transcript, a terminal, or a note:
+
+```
+trestle://session/<key hash>/<session ID>
+```
+
+- **The key hash names the runner:** the SHA-256 of its public key (§3, §4) in unpadded base64url (RFC 4648 §5), 43 characters. A runner's name can be shared by two runners and changes with its computer's, while its key stays put and every client knows it.
+- **The session ID** is the session's full ID, percent-encoded as one path segment.
+- **A link only opens a session.** A client opens the session's tab, or brings it forward, and does nothing else: never sending a prompt, answering a request, or changing a mode, since agent output can carry any link. It ignores a query and a fragment, and refuses a link with any other host, a missing or extra path segment, a user or port, or a key hash that isn't 32 bytes.
+- **A link for a runner the client hasn't paired with** opens nothing, and the client says so.
+- **`trestle new` and `trestle self`** print the link, and carry it as `link` with `--json`.
+
+`session-links.json` holds examples that every client's tests read: links with the key hash and session ID each names, links whose query and fragment are ignored, and links that open nothing.

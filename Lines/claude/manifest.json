@@ -27,5 +27,8 @@
     }
   },
   "settingsCommands": ["plugin", "plugins", "marketplace", "mcp", "permissions", "hooks", "config", "add-dir"],
-  "sessionEnv": "CLAUDE_CODE_SESSION_ID"
+  "sessionEnv": "CLAUDE_CODE_SESSION_ID",
+  "sessionMeta": {
+    "claudeCode": {"options": {"plugins": [{"type": "local", "path": "${lineDir}/plugin"}]}}
+  }
 }

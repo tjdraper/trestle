@@ -42,6 +42,14 @@ Things noticed while using the Mac, iPad, and iPhone apps after Phase F, each to
 - **A link only opens a session.** It never sends a prompt, answers a request, or changes a mode, since agent output can carry any link.
 - **Settle how a link names its runner,** since the apps know runners by their pairing while the CLI knows them by name. §16's links between commits and sessions use the same link.
 
+### Decisions
+
+- **A link names its runner by its key hash,** the SHA-256 of the runner's public key that every device pins (§8), in base64url: `trestle://session/<key hash>/<session ID>`. A name can be shared by two runners, and changes when a computer is renamed, while every client already knows each runner's key: from its pairing, and for the runner on the same computer from `hello`, which now carries `keyHash` on the Unix socket. Over TLS and through a relay, the CLI takes the key it pinned, never the one a runner reports. The format and its examples are in `Protocol/spec.md` §17, which the Go and Swift tests share.
+- **A link for a runner this device hasn't paired with opens nothing** and says so, naming no runner, since the link alone can't say which one it was.
+- **`trestle new` and `trestle self` print the link,** and their `--json` carries it as `link`. The dashboard's Session menu and context menu have Copy Link.
+- **The transcript draws a session link as a card,** with the session's title and, under it, its runner and status, with the dashboard's status colors. The transcript asks the app once per link, and the app answers from the session list it already keeps and sends again whenever the title or status changes. A link for an unpaired runner or a session that's gone says so on the card.
+- **On the Mac, an app delegate takes the links macOS hands the app,** since SwiftUI would open a window for each. A link clicked in the transcript goes to this copy of the app, never one the system picks, such as an installed build behind a Debug one.
+
 ## The transcript
 
 - **Code blocks can wrap.** Each code block has a wrap toggle beside its copy button, and a setting chooses whether code blocks start wrapped.
@@ -59,3 +67,4 @@ Things noticed while using the Mac, iPad, and iPhone apps after Phase F, each to
 
 - **Session 1 (2026-12-17):** the composer items, except restoring a New Session tab, checked in the Debug app on the Mac. The iPad and iPhone checks wait in `TestFlightChecks.md`. Next: restoring a New Session tab, then the session view and the transcript.
 - **Session 2 (2026-12-17):** restoring a New Session tab, checked in the Debug app on the Mac: the restored tab showed Auto, Opus 5.5, and Medium, and send turned orange with a folder and a prompt. The cost hides on a subscription, from the live runner's `kind: "account"`. Code block wrapping and per-block copy, checked in WebKit in light and dark. The iPad and iPhone checks wait in `TestFlightChecks.md`. The waiting indicator, through the adapter's `asyncTasks`, checked against the adapter itself and in the runner's tests. Checked in the installed app with a background `sleep 90` in a scratch session: it showed what the session waited on once the turn ended, and the agent's own reply came 90 seconds later and cleared it. The "Working on its own" line was too brief to catch with a one-word reply, and is covered by the runner's tests. Next: session links.
+- **Session 3 (2026-12-17):** session links, built and covered by the Go, TrestleKit, app, and transcript tests, which share `Protocol/session-links.json`. The iPad and iPhone check waits in `TestFlightChecks.md`. Next: check on the Mac in the installed app, since a link needs the installed runner's `keyHash` and macOS registering the `trestle` scheme.

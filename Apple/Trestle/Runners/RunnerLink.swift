@@ -28,6 +28,9 @@ final class RunnerLink: Identifiable {
 
     let kind: Kind
     private(set) var name: String
+    /// SHA-256 of the runner's public key, which session links name it by: the pairing's, or for
+    /// the runner on this Mac, what it reported the last time it connected.
+    private(set) var pin: Data?
     private(set) var status = Status.connecting
     private(set) var version: String?
     /// What the runner last said about itself in `runner/status` or `runner/changed`.
@@ -60,6 +63,7 @@ final class RunnerLink: Identifiable {
     init(paired credential: DeviceCredential) {
         kind = .paired(credential)
         name = credential.runner.name
+        pin = credential.runner.pin
         id = credential.id.base64EncodedString()
     }
 
@@ -138,6 +142,7 @@ final class RunnerLink: Identifiable {
         if let runner = await connection.runner {
             name = runner.name
             version = runner.version
+            if isLocal, let reported = runner.pin { pin = reported }
         }
         lines = try await connection.lines()
         settings = try await connection.settings()
