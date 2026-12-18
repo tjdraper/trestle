@@ -3,6 +3,42 @@
     <channel>
         <title>Trestle</title>
         <item>
+            <title>2026.4</title>
+            <pubDate>Fri, 18 Dec 2026 13:44:09 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle</link>
+            <sparkle:version>2026.4</sparkle:version>
+            <sparkle:shortVersionString>2026.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## [2026.4] - 2026-12-18
+
+### Added
+
+- Session links. Every session has a `trestle://session/…` link that opens it in a tab, or brings its tab forward, from the transcript, a terminal, or a note. Copy Link (⌥⌘C) in the Session menu copies one, and `trestle new` and `trestle self` print one. A link only ever opens a session.
+- A session link in a reply shows as a card with the session’s title, its runner, and its status, which stays current.
+- Any Sessions that Trestle starts know how to use Trestle: they can find past sessions, start a session on this computer or another, and have it report back. `"enabledPlugins": {"trestle@inline": false}` in Claude Code’s settings turns this off.
+- `trestle new` takes `--model`, `--effort`, and `--mode`, and `trestle self` shows a session’s own, with the command that starts one like it. Each command’s `--help` now describes its flags.
+- When a turn ends while something the agent started is still running, such as a command in the background, the line above the prompt box says what it’s waiting on, and “Working on its own” once the agent picks it back up.
+- Line numbers in code blocks, and a Wrap button on each that wraps long lines, marking where each one continues. Settings › Sessions › Wrap lines in code blocks starts them wrapped. Copying never takes the numbers along.
+- Copy Chunk on each paragraph, list, quote, and table in a reply, beside Copy Response for the whole reply and Copy Code for a code block.
+- Dropping files on a session offers Attach, or Insert Path, which puts their paths in the prompt.
+- A place in each runner’s settings for its push key, for notifications on iPhone and iPad, and a setting to warn before an iPhone or iPad build expires.
+
+### Changed
+
+- Text pasted over 10,000 characters attaches to the prompt as Pasted Text.txt rather than filling the prompt box.
+- Send is grey when there’s nothing to send or the window isn’t in front, and shows a spinner while a message goes out.
+- The context popover leaves out the cost when Claude is logged in with a subscription, which isn’t billed per token.
+
+### Fixed
+
+- The prompt box stays quick with very long text, such as a pasted log.
+- Subagents Claude starts show as one line that follows their progress, rather than as unknown content.
+
+Session links, the skill sessions use, and what a session waits on come from the runner, so every computer running sessions needs this update.
+]]></description>
+            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.4/Trestle-2026.4.zip" length="113501720" type="application/octet-stream" sparkle:edSignature="lxmLs1VOsQuHIh0bipdFokNH66Nl4QuDNlk9SZe4nYon9RYQTjCXYNCkZZ5nI2TBr+2gCcGNPAgU3DSyCCIbCQ=="/>
+        </item>
+        <item>
             <title>2026.3</title>
             <pubDate>Thu, 17 Dec 2026 14:08:14 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle</link>
@@ -60,33 +96,6 @@ The working time and the fixes for mode, model, and effort come from the runner,
 - When updating Claude Code from the app doesn’t take, such as for a copy installed by mise, Trestle says why.
 ]]></description>
             <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.2/Trestle-2026.2.zip" length="112961186" type="application/octet-stream" sparkle:edSignature="R5bbt7vb4WTTDyF2QIhjQ8BROVQAS3EUmbCJjuZUO/aqfdjQ94+cxpffdxeMhq7XNz7ySl129uv9YrCRGjKACg=="/>
-        </item>
-        <item>
-            <title>2026.1</title>
-            <pubDate>Wed, 16 Dec 2026 12:33:52 -0600</pubDate>
-            <link>https://github.com/tjdraper/trestle</link>
-            <sparkle:version>2026.1</sparkle:version>
-            <sparkle:shortVersionString>2026.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## [2026.1] - 2026-12-16
-
-The first release of Trestle for the Mac, which runs many Claude Code sessions at once across several computers, and starts, follows, and organizes them from one app.
-
-### Added
-
-- A runner that keeps sessions going in the background, even while Trestle is closed. It runs at login and uses the installed Claude Code, with its login, settings, skills, hooks, and MCP servers.
-- A dashboard of every session across every runner, by project, by day, and by what needs attention, with search across all of them.
-- Sessions in tabs, with a fast transcript, highlighted code, diffs, and a copy button on everything.
-- A Markdown composer with slash commands, @-mentions of files, attachments, and model and mode pickers.
-- Permission requests and forms answered in the app, and steering a turn while it runs.
-- Pairing with runners on other computers over the local network or Tailscale. Every connection is TLS, pinned to the runner's key, and opening a pairing window needs Touch ID or the account password.
-- Previewing, opening, and saving files a session mentions, from any runner.
-- The `trestle` command, for starting, following, and searching sessions from a terminal or another agent.
-- A welcome window that walks a new Mac through the runner, Claude Code, and a first session.
-- Notices in the toolbar for what needs attention across every runner, such as an update, a harness that's out of date or logged out, a usage limit, or a folder macOS hasn't allowed.
-- Updates for Trestle, which update the runner with it, and updating Claude Code from the app.
-]]></description>
-            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.1/Trestle-2026.1.zip" length="112772222" type="application/octet-stream" sparkle:edSignature="7MYznm2YDqYgDImEwY3ClHNnWWIWeQl2fy0Ad9ugYp6LxKWS0gmCdkA9co/2WPnUOiRwbLJvCc0Dq3alCIRBBA=="/>
         </item>
     </channel>
 </rss>
