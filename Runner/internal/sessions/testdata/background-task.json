@@ -1,0 +1,264 @@
+{
+ "description": "Shaped as claude-agent-acp 0.117.1 sends it with asyncTasks: a turn starts a command in the background and ends, and when the command finishes, the agent starts a turn of its own, which ends.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "session/new",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "modes": {
+       "currentModeId": "default",
+       "availableModes": [
+        {
+         "id": "plan",
+         "name": "Plan"
+        },
+        {
+         "id": "default",
+         "name": "Manual"
+        },
+        {
+         "id": "bypassPermissions",
+         "name": "Bypass"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "session/prompt",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "tool_call",
+       "toolCallId": "toolu_1",
+       "title": "Terminal",
+       "kind": "execute",
+       "status": "pending",
+       "_meta": {
+        "claudeCode": {
+         "toolName": "Bash"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "tool_call_update",
+       "toolCallId": "toolu_1",
+       "status": "completed"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "async_task_spawned",
+       "asyncTaskId": "b726cex9d",
+       "name": "Run sleep then echo finished in background",
+       "taskType": "shell",
+       "description": "Run sleep then echo finished in background",
+       "showInTranscript": false,
+       "canStop": true,
+       "toolCallId": "toolu_1"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "async_task_progress",
+       "asyncTaskId": "b726cex9d",
+       "outputFilePath": "/tmp/tasks/b726cex9d.output"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Started it in the background."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "stopReason": "end_turn"
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "async_task_state_update",
+       "asyncTaskId": "b726cex9d",
+       "state": "completed"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "async_task_spawned",
+       "asyncTaskId": "autonomous-turn-1a1111e3-00b8-4037-bc2a-b027616c9ea5",
+       "name": "Claude is working",
+       "taskType": "turn",
+       "description": "Background command \"Run sleep then echo finished in background\" completed (exit code 0)",
+       "showInTranscript": false,
+       "canStop": true
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "agent_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "done"
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "async_task_state_update",
+       "asyncTaskId": "autonomous-turn-1a1111e3-00b8-4037-bc2a-b027616c9ea5",
+       "state": "completed"
+      }
+     }
+    }
+   }
+  ]
+ ]
+}

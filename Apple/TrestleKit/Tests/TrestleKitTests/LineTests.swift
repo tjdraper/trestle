@@ -20,3 +20,29 @@ struct LineTests {
         #expect(line.harness?.loginShellFailed == true)
     }
 }
+
+struct LoginKindTests {
+    @Test func aSubscriptionLoginIsToldFromAnAPIKey() throws {
+        // Arrange
+        let subscription = Data("""
+            {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true,
+             "_meta": {"claudeCode": {"kind": "account", "plan": "max"}}}]}
+            """.utf8)
+        let apiKey = Data("""
+            {"state": "authenticated", "accounts": [{"label": "Anthropic API key", "active": true,
+             "_meta": {"claudeCode": {"kind": "api_key", "detail": "ANTHROPIC_API_KEY"}}}]}
+            """.utf8)
+        let unsaid = Data("""
+            {"state": "authenticated", "accounts": [{"label": "Claude Max", "active": true}]}
+            """.utf8)
+
+        // Act
+        let decoder = JSONDecoder()
+        let logins = try [subscription, apiKey, unsaid].map { try decoder.decode(Line.Login.self, from: $0) }
+
+        // Assert
+        #expect(logins.map(\.isSubscription) == [true, false, false])
+        #expect(logins[1].accounts?.first?.kind == .apiKey)
+        #expect(logins[2].accounts?.first?.kind == nil)
+    }
+}

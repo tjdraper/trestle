@@ -20,19 +20,42 @@ Things noticed while using the Mac, iPad, and iPhone apps after Phase F, each to
 - **The highlighter colors only the lines an edit touched,** and all of the text only when a code fence's line changes. It used to color everything on each keystroke, one attribute change at a time, which laid the whole text out again each time: 20 seconds a keystroke for a 2.5 MB log, now about 6 ms.
 - **The composer and editor hold the prompt draft, not bindings to its text.** SwiftUI compares a view's inputs on every update, and `@Observable` compares a value before setting it. Both went through a long prompt character by character on every keystroke.
 - **The composer's text view takes only text drops,** so a file dragged over it reaches the tab's two targets. Otherwise it inserted a Finder file reference URL.
+- **A New Session tab picks its runner and agent again whenever the runners change,** until its first send. A tab restored at launch appears before any runner has connected, so picking once found no agent and never tried again. It keeps a runner that's still connecting, and moves to a connected one only when its own is missing, such as on an iPad, or has stopped trying.
 
 ## The session view
 
 - **A waiting indicator** shows when the agent's turn has ended but something it started will wake it, such as a background command or a scheduled wakeup. The Claude adapter tracks these background tasks and turns the agent starts itself, through its `asyncTasks` extension, but reports them only to a client that says it supports it. The runner or the apps turn that on, and show what the agent is waiting on and that it will continue by itself.
 - **The context popover hides the cost on a plan that isn't metered.** The figure is Claude Code's `total_cost_usd`, worked out at API prices, which isn't what a subscription pays. Find how the runner can tell a subscription login from an API key from the harness's own report, and show the cost only for the latter.
 
+### Decisions
+
+- **The runner turns on the adapter's `asyncTasks`,** beside the two Air extensions it already declared, which made the adapter treat it as JetBrains Air and shape tool calls Air's way long before this. The adapter then reports each background task as it starts and ends, and a turn the agent starts itself as a task of type `turn`. Recorded from claude-agent-acp 0.117.1 with a background `sleep 20`: the task spawned during the turn, completed 20 seconds after it ended, and a `turn` task ran while the agent replied, then completed.
+- **The runner keeps a session's live tasks and sends them as `background`** in `session/state` and the session's summary (`Protocol/spec.md` §9), so every client, and one that opens the session later, shows the same. A turn the agent starts itself stays `idle`, not `running`, since no prompt started it, and the line above the composer says "Working on its own" for it. The transcript and the CLI draw none of the task updates.
+- **An idle session with background work stays open in its line,** since closing it would stop the work. One that leaves its line forgets its tasks.
+- **A scheduled wakeup isn't a task to the adapter,** so the session shows nothing while it waits for one, and shows the turn it starts when it fires.
+- **The Claude adapter says what kind of login a line has,** in each account's `_meta.claudeCode.kind` in `auth/status`: `account` for a subscription, `api_key` for an API key, and `gateway` or `external` for the rest, which the runner already passes through. The popover hides the cost only for `account`, since a gateway or a cloud provider pays per token too, and shows it when a harness doesn't say.
+
+## Session links
+
+- **A session has a link that opens it in a tab,** such as `trestle://session/<runner>/<session>`. `trestle new` and `trestle self` print it, so a session that starts another can hand the person a link to click, and the transcript draws it as a link.
+- **The apps open it,** on the Mac and on iPad and iPhone, through a URL scheme they register, so a link works from the transcript, a terminal, or a note. Clicking one in the transcript goes through the app, as every link does (AGENTS.md), and opens or brings forward the session's tab rather than a browser.
+- **A link only opens a session.** It never sends a prompt, answers a request, or changes a mode, since agent output can carry any link.
+- **Settle how a link names its runner,** since the apps know runners by their pairing while the CLI knows them by name. §16's links between commits and sessions use the same link.
+
 ## The transcript
 
 - **Code blocks can wrap.** Each code block has a wrap toggle beside its copy button, and a setting chooses whether code blocks start wrapped.
 - **Each paragraph, list, and code block can be copied,** with a copy button shown on hover (on iPad and iPhone, from a long press), not only a whole reply. It copies the block's Markdown source.
+
+### Decisions
+
+- **The setting travels in the `appearance` message,** as `wrapsCode`, which the app already sends on every change and whenever the page loads. A block's own toggle is kept by its code, so it survives the list drawing the block again, and the setting changing resets them all.
+- **A code block keeps its one Copy, of the code without its fences,** since that's what's wanted from one. Paragraphs, lists, quotes, and tables get a Copy of their Markdown source, at the block's top right over its text, shown only over that block rather than over the whole message as the others are.
+- **On a touch screen a block's button shows after a 350 ms hold,** shorter than WebKit waits before selecting text, so the button shows first. Not checked on a device yet.
 
 **Done when:** each item above works on the Mac, a New Session tab restored at launch sends, the iPad and iPhone items are added to `TestFlightChecks.md` and checked there, pasting a 5 MB log neither slows the editor nor lands in it as text, and a session waiting on a background command shows that it is.
 
 ## Progress
 
 - **Session 1 (2026-12-17):** the composer items, except restoring a New Session tab, checked in the Debug app on the Mac. The iPad and iPhone checks wait in `TestFlightChecks.md`. Next: restoring a New Session tab, then the session view and the transcript.
+- **Session 2 (2026-12-17):** restoring a New Session tab, checked in the Debug app on the Mac: the restored tab showed Auto, Opus 5.5, and Medium, and send turned orange with a folder and a prompt. The cost hides on a subscription, from the live runner's `kind: "account"`. Code block wrapping and per-block copy, checked in WebKit in light and dark. The iPad and iPhone checks wait in `TestFlightChecks.md`. The waiting indicator, through the adapter's `asyncTasks`, checked against the adapter itself and in the runner's tests. Checked in the installed app with a background `sleep 90` in a scratch session: it showed what the session waited on once the turn ended, and the agent's own reply came 90 seconds later and cleared it. The "Working on its own" line was too brief to catch with a one-word reply, and is covered by the runner's tests. Next: session links.

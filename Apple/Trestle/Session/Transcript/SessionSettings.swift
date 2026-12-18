@@ -7,6 +7,7 @@ struct SessionSettings: View {
     @State private var hosts = TrustedImageHosts.hosts
     @State private var runners = TrustedImageRunners.runners
     @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
+    @AppStorage(CodeBlockWrapping.key) private var wrapsCode = false
 
     /// A phone's screen is narrower than any width there is to choose, so its conversation is always
     /// as wide as the screen.
@@ -38,6 +39,7 @@ struct SessionSettings: View {
                 LabeledContent("Text size") {
                     TranscriptTextSizeControl()
                 }
+                Toggle("Wrap lines in code blocks", isOn: $wrapsCode)
             } footer: {
                 Text(footer).foregroundStyle(.secondary)
             }

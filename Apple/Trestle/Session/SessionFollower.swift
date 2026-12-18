@@ -30,6 +30,8 @@ final class SessionFollower {
     private(set) var canTakeOver = false
     /// How many prompts wait for the turn to end.
     private(set) var queued = 0
+    /// What the agent started that goes on after its turn and will wake it.
+    private(set) var background: [BackgroundWork] = []
     /// Why the last turn failed, such as a login the line needs.
     private(set) var turnError: ProtocolError?
     /// The session's modes, options, commands, context, and suggested prompt, for the prompt box.
@@ -71,6 +73,7 @@ final class SessionFollower {
         summary = opened.session
         state = opened.session.status
         turnStartedAt = opened.session.turnStartedAt
+        background = opened.session.background ?? []
         if opened.replay == "full" {
             info = SessionInfo(opened: opened)
             lastPosition = nil
@@ -100,6 +103,7 @@ final class SessionFollower {
             turnStartedAt = change.turnStartedAt
             canTakeOver = change.canTakeOver == true
             queued = change.queued ?? 0
+            background = change.background ?? []
             if change.error != nil || change.stopReason != nil { turnError = change.error }
             if change.deleted == true { isGone = true }
         case .sessionReset(let opened):

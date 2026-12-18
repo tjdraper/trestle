@@ -30,6 +30,11 @@ struct PhoneComposer: View {
         .animation(.snappy(duration: 0.3), value: isExpanded)
     }
 
+    private var showsCost: Bool {
+        let lineId = target.follower?.summary?.lineId
+        return link.lines.first { $0.lineId == lineId }?.login?.isSubscription != true
+    }
+
     private var pill: some View {
         HStack(spacing: 10) {
             AttachButton { prompt.attachments += $0 }
@@ -43,7 +48,7 @@ struct PhoneComposer: View {
             .buttonStyle(.plain)
             .accessibilityLabel(prompt.text.isEmpty ? "Message the agent" : "Continue the message")
             if let usage = target.follower?.info.usage {
-                ContextRing(usage: usage, commands: [], isHeld: false) { _ in
+                ContextRing(usage: usage, showsCost: showsCost, commands: [], isHeld: false) { _ in
                     // With no commands, the pill's ring offers none to run; the open panel's does.
                 }
                 .padding(.trailing, 6)

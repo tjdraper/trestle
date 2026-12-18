@@ -599,6 +599,77 @@ test("copying a message sends its text to the app", () => {
     assert.deepEqual(page.sent("copy"), [{ type: "copy", text: "I added `--version`, and the tests pass." }]);
 });
 
+test("background task updates aren't drawn, since the app shows them above the composer", () => {
+    // Arrange
+    const page = openTranscript();
+
+    // Act
+    page.events([
+        update({ sessionUpdate: "async_task_spawned", asyncTaskId: "t1", name: "Run the tests", taskType: "shell" }),
+        update({ sessionUpdate: "async_task_progress", asyncTaskId: "t1", outputFilePath: "/tmp/t1.output" }),
+        update({ sessionUpdate: "async_task_state_update", asyncTaskId: "t1", state: "completed" }),
+        agentText("m", "Done."),
+    ]);
+
+    // Assert
+    assert.equal(page.root.querySelectorAll(".item").length, 1);
+    assert.doesNotMatch(page.text(), /Run the tests|async_task/);
+});
+
+test("each paragraph and list copies its own Markdown source", () => {
+    // Arrange
+    const page = openTranscript();
+    page.events([agentText("m", "First, **bold** text.\n\n- one\n- `two`\n\n```sh\nls\n```\n")]);
+    const blocks = [...page.root.querySelectorAll(".markdown-block")];
+
+    // Act
+    for (const block of blocks) {
+        page.click(block.querySelector(":scope > .copy-button"));
+    }
+
+    // Assert
+    assert.equal(blocks.length, 2, "the code block has its own copy button, not a block's");
+    assert.deepEqual(
+        page.sent("copy").map((message) => message.text),
+        ["First, **bold** text.", "- one\n- `two`"],
+    );
+});
+
+test("a streaming reply keeps each finished block's copy button", () => {
+    // Arrange
+    const page = openTranscript();
+    page.events([agentText("m", "Done.\n\nNext")]);
+    const first = page.root.querySelector(".markdown-block");
+
+    // Act
+    page.events([agentText("m", " step.")]);
+
+    // Assert
+    assert.equal(page.root.querySelector(".markdown-block"), first);
+    page.click(page.root.querySelectorAll(".markdown-block")[1]?.querySelector(".copy-button"));
+    assert.deepEqual(page.sent("copy"), [{ type: "copy", text: "Next step." }]);
+});
+
+test("code blocks wrap from the setting, and each one's toggle flips it", () => {
+    // Arrange
+    const page = openTranscript();
+    page.events([agentText("m", "```\na\n```\n\n```\nb\n```\n")]);
+    const [first, second] = [...page.root.querySelectorAll(".code-block")];
+    assert.ok(first && second);
+    const unwrappedAtFirst = !first.classList.contains("wrapped");
+
+    // Act
+    page.click(first.querySelector(".wrap-button"));
+    const toggled = first.classList.contains("wrapped") && !second.classList.contains("wrapped");
+    page.receive({ type: "appearance", properties: {}, wrapsCode: true });
+
+    // Assert
+    assert.ok(unwrappedAtFirst);
+    assert.ok(toggled);
+    assert.ok(first.classList.contains("wrapped") && second.classList.contains("wrapped"));
+    assert.equal(first.querySelector(".wrap-button")?.getAttribute("aria-pressed"), "true");
+});
+
 test("appearance sets only custom properties and a known color scheme", () => {
     const page = openTranscript();
     const style = page.document.documentElement.style;

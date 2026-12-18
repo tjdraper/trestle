@@ -45,11 +45,13 @@ type Session struct {
 	state         string
 	stopReason    string
 	failure       map[string]any
-	inLine        bool
-	held          bool
-	canTakeOver   bool
-	reload        bool
-	polling       bool
+	// background is what the agent started that goes on after its turn, which will wake it.
+	background  []backgroundTask
+	inLine      bool
+	held        bool
+	canTakeOver bool
+	reload      bool
+	polling     bool
 	// loading holds events back from followers while a stream is sent again from the start, so
 	// they get session/reset before its events.
 	loading bool
@@ -160,7 +162,7 @@ func (s *Session) updated(kind string, update json.RawMessage, subagent string) 
 		}
 		return
 	}
-	if subagent == "" {
+	if subagent == "" && !s.learnBackgroundLocked(kind, update) {
 		s.learnLocked(kind, update)
 	}
 	if len(update) > maxEvent {
@@ -302,6 +304,9 @@ func (s *Session) setStateLocked(state string, extra map[string]any) {
 	if len(s.queue) > 0 {
 		params["queued"] = len(s.queue)
 	}
+	if len(s.background) > 0 {
+		params["background"] = s.background
+	}
 	for f := range s.followers {
 		f.Notify("session/state", params)
 	}
@@ -409,12 +414,13 @@ func (s *Session) dropLocked() {
 	s.held, s.canTakeOver, s.reload = false, false, false
 	s.cursor, s.indexUpdated = "", ""
 	s.state = StateClosed
+	s.clearBackgroundLocked()
 }
 
 // scheduleIdleLocked starts the timer that closes a session in its line once it's idle and
 // nobody follows it, and stops it otherwise.
 func (s *Session) scheduleIdleLocked() {
-	idle := s.inLine && s.state == StateIdle && len(s.followers) == 0
+	idle := s.inLine && s.state == StateIdle && len(s.followers) == 0 && len(s.background) == 0
 	if !idle {
 		if s.idle != nil {
 			s.idle.Stop()
@@ -436,7 +442,7 @@ func (m *Coordinator) closeIdle(s *Session) {
 	defer s.op.Unlock()
 	s.mu.Lock()
 	s.idle = nil
-	idle := s.inLine && s.state == StateIdle && len(s.followers) == 0
+	idle := s.inLine && s.state == StateIdle && len(s.followers) == 0 && len(s.background) == 0
 	s.mu.Unlock()
 	if !idle {
 		return
@@ -470,6 +476,7 @@ func (s *Session) lineStopped() {
 		return
 	}
 	s.inLine = false
+	s.clearBackgroundLocked()
 	s.resolveAllLocked()
 	s.dropQueueLocked()
 	extra := map[string]any{}

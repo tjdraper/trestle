@@ -3,6 +3,7 @@ import { compileGrammars } from "./highlight.ts";
 import { imageFailed, imageLoaded, releaseImages, setRunner, setTrustedImageHosts } from "./images.ts";
 import { asArray, asNumber, asRecord, asString } from "./json.ts";
 import { VirtualList } from "./list.ts";
+import { setWrapsCode } from "./markdown.ts";
 import { Session } from "./session.ts";
 
 // What the app sends in, one message per `trestle.receive` call:
@@ -13,8 +14,9 @@ import { Session } from "./session.ts";
 //   how many events come before the ones that follow, drawn later, to keep room above them for.
 //   With `deferred: true`, the list keeps showing what it had until the next `events` without
 //   `hold: true`, which replaces it. `hold: true` applies events without drawing them yet.
-// - `{type: "appearance", colorScheme, properties}`: `light` or `dark`, and CSS custom properties
-//   for the platform's fonts and colors, such as `--text` or `--font-body`.
+// - `{type: "appearance", colorScheme, properties, wrapsCode}`: `light` or `dark`, CSS custom
+//   properties for the platform's fonts and colors, such as `--text` or `--font-body`, and whether
+//   code blocks start wrapped.
 // - `{type: "scrollTo", messageId}`, `{type: "scroll", to: "end" | "top" | "pageUp" | "pageDown"}`.
 // - `{type: "caughtUp"}`: the whole replay has arrived; answered with `painted` once it's drawn.
 // - `{type: "trustedImageHosts", hosts}`, `{type: "imageLoaded", requestId, data, mimeType}`, and
@@ -62,6 +64,7 @@ function setAppearance(message: Record<string, unknown>): void {
             style.setProperty(name, value);
         }
     }
+    setWrapsCode(message.wrapsCode === true);
 }
 
 function receive(raw: unknown): void {

@@ -23,3 +23,24 @@ struct TurnStartTests {
         #expect(ended.allSatisfy { $0.change.turnStartedAt == nil })
     }
 }
+
+struct BackgroundWorkTests {
+    @Test func anIdleSessionCarriesWhatItWaitsOn() throws {
+        // Arrange
+        let params = try JSONDecoder().decode(JSONValue.self, from: Data("""
+            {"sessionId": "claude:s1", "state": "idle",
+             "background": [{"name": "Run the tests", "taskType": "shell"}, {"name": "Claude is working", "taskType": "turn"}]}
+            """.utf8))
+
+        // Act
+        guard case .sessionState(let change) = RunnerNotification(method: "session/state", params: params) else {
+            Issue.record("session/state didn't decode")
+            return
+        }
+
+        // Assert
+        #expect(change.status == .idle)
+        #expect(change.background?.map(\.name) == ["Run the tests", "Claude is working"])
+        #expect(change.background?.map(\.isOwnTurn) == [false, true])
+    }
+}

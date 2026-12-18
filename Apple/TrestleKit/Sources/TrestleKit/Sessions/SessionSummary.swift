@@ -27,10 +27,23 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable {
     /// A person archived it, and nothing has happened in it since.
     public let archived: Bool?
     public let imported: Bool?
+    /// What the agent started that goes on after its turn and will wake it. Nil when there's none,
+    /// and from a runner older than this.
+    public let background: [BackgroundWork]?
 
     public var id: String { sessionId }
 
     public var status: SessionState { SessionState(state) }
+}
+
+/// Something the agent started that goes on after its turn, such as a command it ran in the
+/// background, or a turn it started itself when one finished (spec §9).
+public struct BackgroundWork: Codable, Sendable, Equatable {
+    public let name: String
+    /// The harness's kind, such as `shell`, or `turn` for a turn the agent started itself.
+    public let taskType: String
+
+    public var isOwnTurn: Bool { taskType == "turn" }
 }
 
 /// A session's state (spec §9).

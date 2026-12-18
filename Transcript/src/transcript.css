@@ -100,6 +100,7 @@ body {
 }
 
 .copy-button,
+.wrap-button,
 .image-button {
     font: inherit;
     font-size: 0.85em;
@@ -112,24 +113,36 @@ body {
 }
 
 /* Headers lay out in a row, so the button sits at the end of each. */
-.copy-button {
+.copy-button,
+.wrap-button {
     margin-left: auto;
     opacity: 0;
     transition: opacity 0.12s;
 }
 
 .copy-button:hover,
+.wrap-button:hover,
 .image-button:hover {
     color: var(--text);
     background: var(--surface);
 }
 
-.copy-button:focus-visible {
+.wrap-button + .copy-button {
+    margin-left: 0;
+}
+
+.wrap-button[aria-pressed="true"] {
+    color: var(--text);
+}
+
+.copy-button:focus-visible,
+.wrap-button:focus-visible {
     opacity: 1;
 }
 
 .item:hover .copy-button,
 .code-block:hover .copy-button,
+.code-block:hover .wrap-button,
 .diff:hover .copy-button {
     opacity: 1;
 }
@@ -185,6 +198,42 @@ details[open] > summary::before {
 
 .markdown > :last-child {
     margin-bottom: 0;
+}
+
+/* A block wrapped for its copy button has no margin of its own, so its content's margins pass
+   through it as they would without it. */
+.markdown > .markdown-block:first-child > :first-child {
+    margin-top: 0;
+}
+
+.markdown > .markdown-block:last-child > :nth-last-child(2) {
+    margin-bottom: 0;
+}
+
+.markdown-block {
+    position: relative;
+}
+
+.item .markdown-block > .copy-button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: var(--background);
+}
+
+.item .markdown-block > .copy-button:hover {
+    background: var(--surface);
+}
+
+/* Each block's button shows only over its own block, not over the whole message as the others do. */
+.item:hover .markdown-block > .copy-button {
+    opacity: 0;
+}
+
+.item .markdown-block:hover > .copy-button,
+.item .markdown-block.pressed > .copy-button,
+.item .markdown-block > .copy-button:focus-visible {
+    opacity: 1;
 }
 
 .markdown p,
@@ -347,6 +396,11 @@ pre.code {
 
 .tool-output pre.code {
     max-height: 280px;
+}
+
+.code-block.wrapped pre.code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .hl-keyword,

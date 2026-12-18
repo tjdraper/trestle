@@ -59,6 +59,8 @@ public struct SessionStateChange: Decodable, Sendable, Equatable {
     public let canTakeOver: Bool?
     public let queued: Int?
     public let deleted: Bool?
+    /// What the agent started that goes on after its turn and will wake it.
+    public let background: [BackgroundWork]?
 
     public var status: SessionState { SessionState(state) }
 }

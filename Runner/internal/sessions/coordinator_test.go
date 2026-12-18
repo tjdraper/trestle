@@ -1049,3 +1049,85 @@ func TestAnOptionOneDeviceChangesReachesTheOthersWithWhatItChanged(t *testing.T)
 		t.Errorf("a change the line answered without options sent %v, want Sonnet", got)
 	}
 }
+
+func TestBackgroundTaskShowsTheSessionWaitingUntilTheTurnItWakesEnds(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "background-task.json")
+	ctx := context.Background()
+	f := newFollower("mac", true)
+	if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	p := prompt("run it in the background")
+	p.SessionID = sessionA
+	backgroundOf := func(m message) []any {
+		tasks, _ := m.Params["background"].([]any)
+		return tasks
+	}
+	taskType := func(m message) string {
+		task, _ := backgroundOf(m)[0].(map[string]any)
+		kind, _ := task["taskType"].(string)
+		return kind
+	}
+
+	// Act
+	if _, err := call(func(a Answer) { m.Prompt(ctx, f, p, a) }); err != nil {
+		t.Fatal(err)
+	}
+	f.waitFor(t, "the reply the session woke to", func(message) bool {
+		return slices.Contains(f.texts(sessionA, "agent_message_chunk"), "done")
+	})
+	last := f.waitFor(t, "the woken turn's end", func(m message) bool {
+		return isState(sessionA, StateIdle)(m) && slices.Contains(f.texts(sessionA, "agent_message_chunk"), "done") && m.Params["background"] == nil
+	})
+
+	// Assert
+	var shapes []string
+	for _, m := range f.messages() {
+		if isState(sessionA, StateIdle)(m) && len(backgroundOf(m)) == 1 {
+			shapes = append(shapes, taskType(m))
+		}
+	}
+	if !slices.Contains(shapes, "shell") || !slices.Contains(shapes, "turn") {
+		t.Errorf("an idle session showed background %v, want the shell command and then the woken turn", shapes)
+	}
+	if last.Params["background"] != nil {
+		t.Errorf("the session still shows background %v once the woken turn ended", last.Params["background"])
+	}
+	opened, _ := call(func(a Answer) { m.Open(ctx, newFollower("phone", true), OpenParams{SessionID: sessionA}, a) })
+	if bg := opened.(map[string]any)["session"].(map[string]any)["background"]; bg != nil {
+		t.Errorf("the session's summary still has background %v", bg)
+	}
+}
+
+func TestIdleSessionWithABackgroundTaskStaysOpenInItsLine(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "background-task-running.json")
+	m.idleUnit = time.Millisecond
+	ctx := context.Background()
+	f := newFollower("mac", true)
+	if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	p := prompt("run it in the background")
+	p.SessionID = sessionA
+	if _, err := call(func(a Answer) { m.Prompt(ctx, f, p, a) }); err != nil {
+		t.Fatal(err)
+	}
+	f.waitFor(t, "the session waiting on its command", func(m message) bool {
+		return isState(sessionA, StateIdle)(m) && m.Params["background"] != nil
+	})
+	s, _ := m.session(sessionA)
+
+	// Act
+	m.Disconnected(f)
+	// Past the 600 ms an idle session waits at this time scale.
+	time.Sleep(2 * time.Second)
+
+	// Assert
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.inLine {
+		t.Error("an idle session was closed in its line while its background command ran")
+	}
+}

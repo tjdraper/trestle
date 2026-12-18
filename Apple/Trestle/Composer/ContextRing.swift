@@ -5,6 +5,9 @@ import TrestleKit
 /// clicking opens the numbers, with the session's command to compact its context.
 struct ContextRing: View {
     let usage: ContextUsage
+    /// Off on a subscription, whose cost the harness works out at API prices, which isn't what the
+    /// subscription pays.
+    let showsCost: Bool
     /// The session's command names, so Compact shows only when the harness offers it.
     let commands: Set<String>
     let isHeld: Bool
@@ -53,7 +56,7 @@ struct ContextRing: View {
         .animation(.easeOut(duration: 0.12), value: isShowingTip)
         #endif
         .popover(isPresented: $isShowingDetails, arrowEdge: Self.arrowEdge) {
-            ContextDetails(usage: usage, fullness: fullness, commands: isHeld ? [] : commands) { command in
+            ContextDetails(usage: usage, showsCost: showsCost, fullness: fullness, commands: isHeld ? [] : commands) { command in
                 isShowingDetails = false
                 run(command)
             }
@@ -111,6 +114,7 @@ struct ContextTip: View {
 
 private struct ContextDetails: View {
     let usage: ContextUsage
+    let showsCost: Bool
     let fullness: ContextFullness
     let commands: Set<String>
     let run: (String) -> Void
@@ -128,7 +132,7 @@ private struct ContextDetails: View {
                     .monospacedDigit()
             }
             bar
-            if let cost = usage.cost {
+            if showsCost, let cost = usage.cost {
                 Text("Cost so far: \(cost.amount.formatted(.currency(code: cost.currency)))")
                     .font(.callout)
                     .foregroundStyle(.secondary)

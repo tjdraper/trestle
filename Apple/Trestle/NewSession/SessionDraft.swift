@@ -30,22 +30,27 @@ final class SessionDraft {
 
     var canStart: Bool { lineId != nil && cwd != nil }
 
-    /// A connected runner when the chosen one isn't, and its first agent that can start a session.
-    func pickDefaults(in links: [RunnerLink]) {
-        let link = links.first { $0.id == runnerID }
-        if link?.status != .connected, let connected = links.first(where: { $0.status == .connected }) {
+    /// A connected runner when the chosen one is gone or has stopped trying, and its first agent that
+    /// can start a session. Tabs restored at launch come before any runner connects, so this runs
+    /// again whenever the runners change, until the first send.
+    func pickDefaults(in runners: [DraftRunner]) {
+        guard started == nil else { return }
+        let chosen = runners.first { $0.id == runnerID }
+        if chosen?.isConnected != true, chosen?.isConnecting != true,
+           let connected = runners.first(where: \.isConnected) {
             runnerID = connected.id
+            lineId = nil
+            cwd = nil
         }
-        let chosen = links.first { $0.id == runnerID }
-        lineId = lineId ?? chosen?.lines.first { $0.status == .running && !$0.needsLogin }?.lineId
+        lineId = lineId ?? runners.first { $0.id == runnerID }?.usableLineIds.first
     }
 
     /// Another runner has other agents and folders, so both start over.
-    func runnerChanged(in links: [RunnerLink]) {
+    func runnerChanged(in runners: [DraftRunner]) {
         guard started == nil else { return }
         lineId = nil
         cwd = nil
-        pickDefaults(in: links)
+        pickDefaults(in: runners)
     }
 
     /// The session to send the first prompt to, starting it the first time.
@@ -60,5 +65,23 @@ final class SessionDraft {
     func sent(on link: RunnerLink) {
         guard let started else { return }
         reference = SessionReference(runnerID: link.id, sessionId: started.sessionId)
+    }
+}
+
+/// What a draft needs to know about a runner to choose it and its agent.
+struct DraftRunner: Equatable {
+    let id: String
+    let isConnected: Bool
+    let isConnecting: Bool
+    /// The agents that can start a session now, in the runner's order.
+    let usableLineIds: [String]
+}
+
+extension DraftRunner {
+    init(_ link: RunnerLink) {
+        id = link.id
+        isConnected = link.status == .connected
+        isConnecting = link.status == .connecting
+        usableLineIds = link.lines.filter { $0.status == .running && !$0.needsLogin }.map(\.lineId)
     }
 }

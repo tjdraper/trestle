@@ -86,3 +86,7 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F6:** On the iPad and the iPhone, pasting text longer than 10,000 characters attaches it as Pasted Text.txt rather than putting it in the box, and Paste as Text from the chip's long-press menu puts it in the box. Typing in the box stays quick with it there.
 - [ ] **F6:** Send is grey with nothing to send, shows a spinner while a prompt with a large attachment uploads, and is orange only when tapping it would send.
 - [ ] **F6:** Dropping a file from Files onto an iPad session attaches it, with only the outline around the tab and no Insert Path side.
+- [ ] **F6:** An iPad window left on a New Session tab shows its agent's mode, model, and effort when the app opens again, and sends once it has a folder and a prompt.
+- [ ] **F6:** A session that starts a command in the background shows what it waits on above the composer once its turn ends, then "Working on its own" while the agent replies to the finished command, and nothing once that reply ends.
+- [ ] **F6:** Signed in with a Claude subscription, the context ring's popover shows no cost.
+- [ ] **F6:** Holding a touch on a paragraph or a list in a reply shows its Copy button before text selection starts, and Copy puts the block's Markdown on the clipboard. A code block's Wrap button wraps its lines, and Settings › Sessions › Wrap lines in code blocks starts them wrapped.

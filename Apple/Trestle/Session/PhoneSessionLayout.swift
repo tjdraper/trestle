@@ -19,7 +19,7 @@ struct PhoneSessionLayout: View {
             VStack(spacing: 0) {
                 FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
                 SessionBar(link: link, follower: follower, width: width)
-                WorkingLine(state: follower.state, width: width, since: follower.turnStartedAt)
+                WorkingLine(state: follower.state, work: follower.background, width: width, since: follower.turnStartedAt)
                     // Over the transcript's text, which would show through it.
                     .background(TranscriptBackground.color.opacity(0.92))
                 PhoneComposer(

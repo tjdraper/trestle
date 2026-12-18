@@ -10,6 +10,7 @@ struct TranscriptView: View {
     var bottomInset: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
+    @AppStorage(CodeBlockWrapping.key) private var wrapsCode = false
 
     var body: some View {
         #if os(macOS)
@@ -35,6 +36,7 @@ struct TranscriptView: View {
             .onChange(of: colorScheme, sendAppearance)
             .onChange(of: width, sendAppearance)
             .onChange(of: textSize, sendAppearance)
+            .onChange(of: wrapsCode, sendAppearance)
             .onChange(of: bottomInset, sendAppearance)
             #if os(macOS)
             // The accent color is the system's, and changes without the color scheme changing.
@@ -45,7 +47,9 @@ struct TranscriptView: View {
     }
 
     private func sendAppearance() {
-        bridge.setAppearance(TranscriptAppearance(colorScheme: colorScheme, width: width, textSize: textSize, bottomInset: bottomInset))
+        bridge.setAppearance(TranscriptAppearance(
+            colorScheme: colorScheme, width: width, textSize: textSize, wrapsCode: wrapsCode, bottomInset: bottomInset
+        ))
     }
 }
 

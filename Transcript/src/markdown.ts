@@ -6,6 +6,7 @@ import { h } from "./dom.ts";
 import { highlightedCode } from "./highlight.ts";
 import { markdownImage, runnerImage, runnerImagePath } from "./images.ts";
 import { isImagePath, pathElement, pathFromFileURL, pathInCode, pathsInText } from "./paths.ts";
+import { longPress } from "./press.ts";
 
 // Raw HTML stays text: with `html: false` markdown-it emits it as text tokens, and the tokens below are
 // built into elements one by one, never through its HTML renderer.
@@ -57,16 +58,53 @@ export function linkElement(href: string): HTMLAnchorElement {
     return link;
 }
 
+// Whether code blocks start wrapped, from the app's setting. A person's toggle on one block flips it
+// from that, and is kept by its code, so the block keeps it when the list draws it again.
+let wrapsCode = false;
+const toggledCode = new Set<string>();
+
+export function setWrapsCode(wraps: boolean): void {
+    if (wraps === wrapsCode) {
+        return;
+    }
+    wrapsCode = wraps;
+    toggledCode.clear();
+    for (const block of document.querySelectorAll<HTMLElement>(".code-block")) {
+        block.dispatchEvent(new Event("wrapdefault"));
+    }
+}
+
+function wrapButton(block: HTMLElement, text: string): HTMLButtonElement {
+    const button = h("button", "wrap-button", "Wrap");
+    button.type = "button";
+    const show = () => {
+        const wrapped = wrapsCode !== toggledCode.has(text);
+        block.classList.toggle("wrapped", wrapped);
+        button.setAttribute("aria-pressed", String(wrapped));
+        button.title = wrapped ? "Don't wrap lines" : "Wrap lines";
+    };
+    button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (!toggledCode.delete(text)) {
+            toggledCode.add(text);
+        }
+        show();
+    });
+    block.addEventListener("wrapdefault", show);
+    show();
+    return button;
+}
+
 export function codeBlock(code: string, language: string | undefined, label?: string): HTMLElement {
     const text = code.endsWith("\n") ? code.slice(0, -1) : code;
     const pre = h("pre", "code", h("code", undefined, highlightedCode(text, language)));
-    const header = h(
-        "div",
-        "code-header",
-        h("span", "code-label", label ?? language ?? ""),
+    const header = h("div", "code-header", h("span", "code-label", label ?? language ?? ""));
+    const block = h("div", "code-block", header, pre);
+    header.append(
+        wrapButton(block, text),
         copyButton("Copy code", () => text),
     );
-    return h("div", "code-block", header, pre);
+    return block;
 }
 
 // A link's target that names a file on the runner: a `file:` URL, or a path with no scheme, relative
@@ -238,15 +276,68 @@ function appendBlocks(parent: Node, tokens: Token[], shown: Set<string>): void {
     }
 }
 
+// Blocks a person may want to copy on their own. A code block has its own copy button.
+const copyableBlocks = new Set(["paragraph_open", "bullet_list_open", "ordered_list_open", "blockquote_open", "table_open"]);
+
+interface SourceBlock {
+    // The block's kind and source, which stay the same while a streaming reply grows past it.
+    key: string;
+    tokens: Token[];
+    source: string;
+}
+
+function sourceBlocks(source: string, tokens: Token[]): SourceBlock[] {
+    const lines = source.split("\n");
+    const blocks: SourceBlock[] = [];
+    let current: Token[] = [];
+    for (const token of tokens) {
+        current.push(token);
+        if (token.level === 0 && token.nesting !== 1) {
+            const map = current[0]?.map;
+            const text = map ? lines.slice(map[0], map[1]).join("\n") : current.map((t) => t.content).join("");
+            blocks.push({ key: `${current[0]?.type}:${text}`, tokens: current, source: text.trim() });
+            current = [];
+        }
+    }
+    return blocks;
+}
+
+let pressedBlock: HTMLElement | undefined;
+
+// A copyable block shows its copy button on hover, and on iPad and iPhone after a held touch. The
+// touch is held for less time than WebKit waits before selecting text, so the button shows first.
+function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
+    const fragment = document.createDocumentFragment();
+    appendBlocks(fragment, block.tokens, shown);
+    if (!copyableBlocks.has(block.tokens[0]?.type ?? "")) {
+        return [...fragment.childNodes];
+    }
+    const wrapper = h(
+        "div",
+        "markdown-block",
+        fragment,
+        copyButton("Copy", () => block.source),
+    );
+    longPress(wrapper, 350, () => {
+        pressedBlock?.classList.remove("pressed");
+        pressedBlock = wrapper;
+        wrapper.classList.add("pressed");
+    });
+    return [wrapper];
+}
+
 export function renderMarkdown(source: string): DocumentFragment {
     const fragment = document.createDocumentFragment();
     const tokens = parser.parse(source, {});
-    appendBlocks(fragment, tokens, shownImages(tokens));
+    const shown = shownImages(tokens);
+    for (const block of sourceBlocks(source, tokens)) {
+        fragment.append(...blockNodes(block, shown));
+    }
     return fragment;
 }
 
 interface Block {
-    source: string;
+    key: string;
     nodes: Node[];
 }
 
@@ -269,21 +360,10 @@ export class StreamingMarkdown {
             });
         }
         this.shown = shown;
-        const lines = source.split("\n");
-        const next: { source: string; tokens: Token[] }[] = [];
-        let current: Token[] = [];
-        for (const token of tokens) {
-            current.push(token);
-            if (token.level === 0 && token.nesting !== 1) {
-                const map = current[0]?.map;
-                const text = map ? lines.slice(map[0], map[1]).join("\n") : current.map((t) => t.content).join("");
-                next.push({ source: `${current[0]?.type}:${text}`, tokens: current });
-                current = [];
-            }
-        }
+        const next = sourceBlocks(source, tokens);
 
         let index = 0;
-        while (index < next.length && index < this.blocks.length && next[index]?.source === this.blocks[index]?.source) {
+        while (index < next.length && index < this.blocks.length && next[index]?.key === this.blocks[index]?.key) {
             index++;
         }
         for (const stale of this.blocks.splice(index)) {
@@ -292,11 +372,9 @@ export class StreamingMarkdown {
             }
         }
         for (const block of next.slice(index)) {
-            const fragment = document.createDocumentFragment();
-            appendBlocks(fragment, block.tokens, shown);
-            const nodes = [...fragment.childNodes];
-            this.element.appendChild(fragment);
-            this.blocks.push({ source: block.source, nodes });
+            const nodes = blockNodes(block, shown);
+            this.element.append(...nodes);
+            this.blocks.push({ key: block.key, nodes });
         }
     }
 }

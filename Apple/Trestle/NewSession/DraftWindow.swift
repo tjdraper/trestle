@@ -54,8 +54,11 @@ struct DraftWindow: View {
             let place = tabs.takeDraftPlace()
             openedFromApp = place != nil
             let draft = SessionDraft(place)
-            draft.pickDefaults(in: runners.links)
+            draft.pickDefaults(in: draftRunners)
             self.draft = draft
+        }
+        .onChange(of: draftRunners) { _, runners in
+            draft?.pickDefaults(in: runners)
         }
         .onChange(of: draft?.reference) { _, started in
             if let started { reference = started }
@@ -88,6 +91,8 @@ struct DraftWindow: View {
         }
     }
     #endif
+
+    private var draftRunners: [DraftRunner] { runners.links.map(DraftRunner.init) }
 
     private func connectedLink(_ draft: SessionDraft) -> RunnerLink? {
         runners.links.first { $0.id == draft.runnerID && $0.status == .connected }
@@ -161,7 +166,7 @@ private struct DraftPlacePickers: View {
         #endif
         .onChange(of: draft.runnerID) {
             isBrowsing = false
-            draft.runnerChanged(in: runners.links)
+            draft.runnerChanged(in: runners.links.map(DraftRunner.init))
         }
     }
 

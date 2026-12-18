@@ -65,9 +65,17 @@ const roles: Record<string, Role> = {
     agent_thought_chunk: "thought",
 };
 
-// Updates that describe the composer or the session's options rather than its conversation. The app
-// reads these from the same stream for its own controls.
-const notDrawn = new Set(["available_commands_update", "prompt_suggestions_update", "cursor_update", "plan_removed"]);
+// Updates that describe the composer, the session's options, or what runs between turns rather than
+// its conversation. The app reads these from the same stream, or from the runner, for its own controls.
+const notDrawn = new Set([
+    "available_commands_update",
+    "prompt_suggestions_update",
+    "cursor_update",
+    "plan_removed",
+    "async_task_spawned",
+    "async_task_progress",
+    "async_task_state_update",
+]);
 
 export class Session {
     items: Item[] = [];

@@ -110,6 +110,7 @@ type entry struct {
 	harnessID, cwd, title, updatedAt, state, stopReason string
 	// turnStartedAt is when the turn under way started, or empty between turns.
 	turnStartedAt string
+	background    []backgroundTask
 	turnEndedAt   time.Time
 	// failure is how the last turn failed, as session/state carries it.
 	failure map[string]any
@@ -128,8 +129,8 @@ func (s *Session) entryLocked() entry {
 		turnStartedAt = s.turnStartedAt
 	}
 	return entry{
-		turnStartedAt: turnStartedAt,
-		harnessID:     s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt, turnEndedAt: s.turnEndedAt,
+		turnStartedAt: turnStartedAt, background: slices.Clone(s.background),
+		harnessID: s.harnessID, cwd: s.cwd, title: s.title, updatedAt: s.updatedAt, turnEndedAt: s.turnEndedAt,
 		state: s.state, stopReason: s.stopReason, failure: s.failure, watched: watched,
 	}
 }
@@ -149,7 +150,7 @@ func (m *Coordinator) entryOf(l *lines.Line, r row) entry {
 		if s.inLine || len(s.followers) > 0 {
 			held := s.entryLocked()
 			e.state, e.stopReason, e.failure, e.watched = held.state, held.stopReason, held.failure, held.watched
-			e.turnStartedAt, e.turnEndedAt = held.turnStartedAt, held.turnEndedAt
+			e.turnStartedAt, e.turnEndedAt, e.background = held.turnStartedAt, held.turnEndedAt, held.background
 		}
 		s.mu.Unlock()
 	}
@@ -209,6 +210,9 @@ func (m *Coordinator) summaries(ctx context.Context, l *lines.Line, entries []en
 			"updatedAt": e.updatedAt, "state": e.state, "turnStartedAt": turnStartedAt, "stopReason": stopReason, "error": failure,
 			"folderId": folder, "pinned": meta.Pinned, "unread": unread(e, meta, readSince),
 			"archived": archived(e, meta), "imported": false,
+		}
+		if len(e.background) > 0 {
+			out[i]["background"] = e.background
 		}
 	}
 	return out

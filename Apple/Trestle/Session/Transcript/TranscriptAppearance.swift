@@ -6,12 +6,19 @@ import AppKit
 import UIKit
 #endif
 
+/// Whether a session's code blocks start with their lines wrapped, on this device. Each block's
+/// own toggle changes it for that block.
+enum CodeBlockWrapping {
+    static let key = "transcriptWrapsCode"
+}
+
 /// The platform's fonts and colors for the transcript's CSS custom properties, resolved for light
 /// or dark mode (§10 of the plan). `Transcript/src/transcript.css` lists the properties.
 struct TranscriptAppearance: Equatable {
     let colorScheme: ColorScheme
     let width: TranscriptWidth
     let textSize: Int
+    let wrapsCode: Bool
     /// How much of the transcript's foot something floats over, such as the iPhone's composer, so
     /// its end can scroll up clear of it.
     var bottomInset: CGFloat = 0
@@ -65,6 +72,7 @@ struct TranscriptAppearance: Equatable {
             "type": .string("appearance"),
             "colorScheme": .string(colorScheme == .dark ? "dark" : "light"),
             "properties": .object(properties),
+            "wrapsCode": .bool(wrapsCode),
         ])
     }
 

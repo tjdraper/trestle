@@ -482,10 +482,11 @@ func (l *Line) initialize(ctx context.Context, conn *acp.Conn) error {
 		},
 		"clientInfo": map[string]any{"name": "trestle", "title": "Trestle", "version": l.registry.version},
 	}
-	// The Claude adapter's extensions for each session's state in the session list, and for
-	// refusing a session another Claude Code process holds. Other agents ignore them.
+	// The Claude adapter's extensions for each session's state in the session list, for refusing a
+	// session another Claude Code process holds, and for the background tasks and turns the agent
+	// starts itself. Other agents ignore them.
 	params["clientCapabilities"].(map[string]any)["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{
-		"version": 1, "capabilities": []string{"sessionIndex", "sessionWriterGuard"},
+		"version": 1, "capabilities": []string{"sessionIndex", "sessionWriterGuard", "asyncTasks"},
 	}}}
 	var answer struct {
 		ProtocolVersion   int `json:"protocolVersion"`

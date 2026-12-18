@@ -175,7 +175,7 @@ struct SessionWindow: View {
             TranscriptView(bridge: bridge, width: width)
             FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
             SessionBar(link: link, follower: follower, width: width)
-            WorkingLine(state: follower.state, width: width, since: follower.turnStartedAt)
+            WorkingLine(state: follower.state, work: follower.background, width: width, since: follower.turnStartedAt)
             Composer(
                 link: link, target: .session(follower), width: width, prompt: prompt, onSend: { bridge.scroll("end") }
             )

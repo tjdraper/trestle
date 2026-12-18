@@ -28,6 +28,12 @@ public struct Line: Codable, Sendable, Equatable, Identifiable {
         /// For display only, and never logged.
         public let accounts: [LoginAccount]?
 
+        /// Whether the line is signed in with a subscription, whose session cost the harness still
+        /// works out at API prices, which isn't what the subscription pays.
+        public var isSubscription: Bool {
+            accounts?.first { $0.active != false }?.kind == .subscription
+        }
+
         public var status: LoginStatus {
             switch state {
             case "authenticated": .authenticated
@@ -112,8 +118,37 @@ public struct Quota: Codable, Sendable, Equatable {
 }
 
 public struct LoginAccount: Codable, Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        case subscription, apiKey, other
+    }
+
     public let label: String
     public let active: Bool?
+    private let meta: LoginAccountMeta?
+
+    /// What the Claude adapter says the login is. Other harnesses don't say, so it's nil for them.
+    public var kind: Kind? {
+        switch meta?.claudeCode?.kind {
+        case nil: nil
+        case "account": .subscription
+        case "api_key": .apiKey
+        default: .other
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case label, active
+        case meta = "_meta"
+    }
+}
+
+/// The part of an account's `_meta` the Claude adapter fills in.
+private struct LoginAccountMeta: Codable, Sendable, Equatable {
+    let claudeCode: ClaudeCodeAccount?
+}
+
+private struct ClaudeCodeAccount: Codable, Sendable, Equatable {
+    let kind: String?
 }
 
 public enum LoginStatus: Sendable, Equatable {

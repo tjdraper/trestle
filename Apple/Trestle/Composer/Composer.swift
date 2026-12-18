@@ -166,7 +166,10 @@ struct Composer: View {
             SessionPickers(part: .mode, options: options, oversight: line?.oversight, choose: choose)
         } ring: {
             if let usage = info.usage {
-                ContextRing(usage: usage, commands: Set(commands.map(\.name)), isHeld: isHeld, run: run(command:))
+                ContextRing(
+                    usage: usage, showsCost: line?.login?.isSubscription != true,
+                    commands: Set(commands.map(\.name)), isHeld: isHeld, run: run(command:)
+                )
             }
         } pickers: {
             SessionPickers(part: .modelAndEffort, options: options, oversight: line?.oversight, choose: choose)
