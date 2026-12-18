@@ -61,12 +61,6 @@ final class PromptAttachment: Identifiable {
         return PromptAttachment(source: .pasted(data), name: "Pasted Text.txt", mimeType: "text/plain", size: Int64(data.count))
     }
 
-    /// The text of a long paste, to put in the box after all.
-    var pastedText: String? {
-        guard case .pasted(let data) = source, mimeType == "text/plain" else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
     var isImage: Bool { UTType(mimeType: mimeType)?.conforms(to: .image) ?? false }
 
     /// A file Quick Look can show: the file itself, or a pasted image written out once.

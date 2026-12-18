@@ -1,6 +1,10 @@
 package cli
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/tjdraper/trestle/Runner/internal/client"
+)
 
 // runSelf names the session the command runs in and its runner, from what the runner put in the
 // line's environment: the line's ID, and the name of the variable the harness sets to the
@@ -32,10 +36,14 @@ func runSelf(inv *invocation, args []string) error {
 	defer func() { _ = c.Close() }()
 	runner, session := c.Runner().Name, line+":"+harnessID
 	link := sessionLink(c.Runner().KeyHash, session)
+	settings := inv.sessionSettings(c, session)
 	if inv.json {
 		answer := map[string]string{"runner": runner, "sessionId": session}
 		if link != "" {
 			answer["link"] = link
+		}
+		for _, s := range settings {
+			answer[s.name] = s.value
 		}
 		return inv.printJSON(answer)
 	}
@@ -43,7 +51,48 @@ func runSelf(inv *invocation, args []string) error {
 	if link != "" {
 		inv.printf("Link: %s\n", link)
 	}
+	if len(settings) > 0 {
+		flags := ""
+		for _, s := range settings {
+			inv.printf("%s: %s\n", capitalized(s.name), s.value)
+			flags += " --" + s.name + " " + s.value
+		}
+		inv.printf("A session like this one starts with:\n  trestle new%s --cwd <folder> <prompt>\n", flags)
+	}
 	inv.printf("A session on another runner sends this one a message with:\n  trestle --runner %s send %s <message>\n",
 		strings.ToLower(runner), session)
 	return nil
+}
+
+type sessionSetting struct{ name, value string }
+
+// sessionSettings are the session's model, effort, and mode as they are now, which trestle new
+// takes, so an agent can start a session like its own. A line that offers none has none.
+func (inv *invocation) sessionSettings(c *client.Client, id string) []sessionSetting {
+	var opened struct {
+		ACP struct {
+			ConfigOptions []struct {
+				ID           string `json:"id"`
+				CurrentValue any    `json:"currentValue"`
+			} `json:"configOptions"`
+			Modes struct {
+				CurrentModeID string `json:"currentModeId"`
+			} `json:"modes"`
+		} `json:"acp"`
+	}
+	if c.Call(inv.ctx, "session/open", map[string]any{"sessionId": id, "readOnly": true, "reading": false}, &opened) != nil {
+		return nil
+	}
+	var settings []sessionSetting
+	for _, name := range []string{"model", "effort"} {
+		for _, option := range opened.ACP.ConfigOptions {
+			if value, ok := option.CurrentValue.(string); ok && option.ID == name && value != "" {
+				settings = append(settings, sessionSetting{name, value})
+			}
+		}
+	}
+	if mode := opened.ACP.Modes.CurrentModeID; mode != "" {
+		settings = append(settings, sessionSetting{"mode", mode})
+	}
+	return settings
 }

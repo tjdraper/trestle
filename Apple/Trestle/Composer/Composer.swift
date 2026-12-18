@@ -40,8 +40,7 @@ struct Composer: View {
                 if !attachments.isEmpty {
                     AttachmentChips(
                         attachments: attachments,
-                        remove: { removed in attachments.removeAll { $0 === removed } },
-                        pasteAsText: pasteAsText
+                        remove: { removed in attachments.removeAll { $0 === removed } }
                     )
                     .padding(.bottom, 4)
                 }
@@ -145,12 +144,6 @@ struct Composer: View {
         guard key == .tab || key == .rightArrow else { return false }
         takeSuggestion()
         return true
-    }
-
-    private func pasteAsText(_ attachment: PromptAttachment) {
-        guard let text = attachment.pastedText else { return }
-        attachments.removeAll { $0 === attachment }
-        editor.insert(text)
     }
 
     private func takeSuggestion() {

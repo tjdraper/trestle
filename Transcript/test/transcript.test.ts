@@ -254,15 +254,15 @@ describe("links", () => {
     test("a session link is a card the app fills in with the session's title and status", () => {
         const session = "trestle://session/xF1Oc0e5n7xh4gCDOJPzCbeFsDqE_gs-AlCKoxDBJHc/claude:4f9d2c1e";
         const page = openTranscript();
-        page.events([agentText("m", `${session}\n\n[the build](${session})`)]);
+        page.events([agentText("m", `${session}\n\n[the build](${session})\n\nOr \`${session}\`.`)]);
         const titles = () => [...page.root.querySelectorAll(".session-link-title")].map((title) => title.textContent);
         const before = titles();
 
         page.receive({ type: "sessionLink", url: session, title: "Fix the <b>build</b>", status: "Ivy · Working", tone: "working" });
 
         assert.deepEqual(page.sent("watchSessionLink"), [{ type: "watchSessionLink", url: session }]);
-        assert.deepEqual(before, ["Session", "the build"]);
-        assert.deepEqual(titles(), ["Fix the <b>build</b>", "Fix the <b>build</b>"]);
+        assert.deepEqual(before, ["Session", "the build", "Session"]);
+        assert.deepEqual(titles(), ["Fix the <b>build</b>", "Fix the <b>build</b>", "Fix the <b>build</b>"]);
         assert.equal(page.root.querySelector("b"), null);
         const card = page.root.querySelector(".session-link");
         assert.equal(card?.getAttribute("data-tone"), "working");
@@ -444,6 +444,26 @@ describe("files from the session", () => {
             ["/tmp/out/shot.webp"],
         );
     });
+});
+
+test("a code block numbers its lines without putting the numbers in its text", () => {
+    const code = "/* one\n   two */\nconst three = 3;";
+    const page = openTranscript();
+    page.events([agentText("m", `\`\`\`js\n${code}\n\`\`\``)]);
+    const lines = [...page.root.querySelectorAll(".code-line")];
+    assert.deepEqual(
+        lines.map((line) => line.getAttribute("data-line")),
+        ["1", "2", "3"],
+    );
+    assert.equal(page.root.querySelector("pre.code")?.textContent, code);
+    assert.equal(lines[1]?.querySelector(".hl-comment")?.textContent, "   two */");
+});
+
+test("a reply's copy buttons say whether they copy the response, a chunk, or code", () => {
+    const page = openTranscript();
+    page.events([agentText("m", "First paragraph.\n\nSecond paragraph.\n\n```sh\nls\n```")]);
+    const buttons = [...page.root.querySelectorAll(".copy-button")].map((button) => button.textContent);
+    assert.deepEqual(buttons, ["Copy Response", "Copy Chunk", "Copy Chunk", "Copy Code"]);
 });
 
 test("permission requests and forms are drawn as records, with nothing to answer them", () => {

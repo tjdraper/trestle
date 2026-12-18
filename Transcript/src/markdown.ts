@@ -103,14 +103,59 @@ function wrapButton(block: HTMLElement, text: string): HTMLButtonElement {
     return button;
 }
 
+// Splits highlighted code into one element per line, cloning the highlight's spans where a line
+// break falls inside one. Each line keeps its line feed, so selecting lines copies them as lines,
+// and carries its number for the gutter, which CSS draws where it can't be selected or copied.
+function codeLines(code: Node): HTMLElement[] {
+    const lines: HTMLElement[] = [];
+    let line = h("span", "code-line");
+    const walk = (node: Node, wrap: (inner: Node) => Node): void => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            (node.textContent ?? "").split("\n").forEach((part, index) => {
+                if (index > 0) {
+                    line.append("\n");
+                    lines.push(line);
+                    line = h("span", "code-line");
+                }
+                if (part) {
+                    line.append(wrap(document.createTextNode(part)));
+                }
+            });
+            return;
+        }
+        for (const child of [...node.childNodes]) {
+            walk(child, (inner) => {
+                const outer = node.cloneNode(false);
+                outer.appendChild(inner);
+                return wrap(outer);
+            });
+        }
+    };
+    if (code.nodeType === Node.TEXT_NODE) {
+        walk(code, (inner) => inner);
+    } else {
+        for (const child of [...code.childNodes]) {
+            walk(child, (inner) => inner);
+        }
+    }
+    lines.push(line);
+    lines.forEach((element, index) => {
+        element.dataset.line = String(index + 1);
+    });
+    return lines;
+}
+
 export function codeBlock(code: string, language: string | undefined, label?: string): HTMLElement {
     const text = code.endsWith("\n") ? code.slice(0, -1) : code;
-    const pre = h("pre", "code", h("code", undefined, highlightedCode(text, language)));
+    const lines = codeLines(highlightedCode(text, language));
+    const pre = h("pre", "code", h("code", undefined, ...lines));
+    // Wide enough for the last line's number and a gap before the code.
+    pre.style.setProperty("--gutter", `${String(lines.length).length + 2}ch`);
     const header = h("div", "code-header", h("span", "code-label", label ?? language ?? ""));
     const block = h("div", "code-block", header, pre);
     header.append(
         wrapButton(block, text),
-        copyButton("Copy code", () => text),
+        copyButton("Copy code", () => text, "Copy Code"),
     );
     return block;
 }
@@ -168,6 +213,14 @@ function appendInline(parent: Node, tokens: Token[]): Set<string> {
                 top().appendChild(document.createElement("br"));
                 break;
             case "code_inline": {
+                // Agents often put a link they hand the person in backticks.
+                const link = linkDepth > 0 ? undefined : safeLink(token.content.trim());
+                if (link && isSessionLink(link)) {
+                    const { card, label } = sessionLinkElement(link, () => post({ type: "openLink", url: link }));
+                    labelSessionLink(card, label, true);
+                    top().appendChild(card);
+                    break;
+                }
                 const path = linkDepth > 0 ? undefined : pathInCode(token.content);
                 top().appendChild(
                     path ? pathElement(path, token.content, "inline-code file-path") : h("code", "inline-code", token.content),
@@ -337,7 +390,7 @@ function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
         "div",
         "markdown-block",
         fragment,
-        copyButton("Copy", () => block.source),
+        copyButton("Copy this part", () => block.source, "Copy Chunk"),
     );
     longPress(wrapper, 350, () => {
         pressedBlock?.classList.remove("pressed");

@@ -165,10 +165,10 @@ class MessageView implements ItemView {
             const details = h("details", "thought", h("summary", undefined, h("span", "item-title", label), copy), this.body);
             element.append(details);
         } else {
-            element.append(
-                header(label, () => partsText(this.item.parts)),
-                this.body,
-            );
+            // "Response" and "Chunk" tell the whole reply's button from each block's.
+            const title = item.role === "agent" ? "Copy Response" : "Copy";
+            const copyAll = copyButton("Copy message", () => partsText(this.item.parts), title);
+            element.append(h("header", "item-header", h("span", "item-title", label), copyAll), this.body);
         }
         this.update();
     }

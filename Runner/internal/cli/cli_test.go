@@ -28,10 +28,10 @@ func TestMain(m *testing.M) {
 
 // startRunner serves a runner named Ivy whose one line, claude, plays the recording in the
 // sessions package's testdata, and returns its socket's path. Its data directory is the socket's
-// folder. configure can set the server up further before it serves.
-func startRunner(t *testing.T, recording string, configure ...func(*socket.Server, *store.Store)) string {
+// folder.
+func startRunner(t *testing.T, recording string) string {
 	t.Helper()
-	return startNamedRunner(t, "Ivy", recording, configure...)
+	return startNamedRunner(t, "Ivy", recording)
 }
 
 // startNamedRunner is startRunner for a runner with another name.
@@ -231,5 +231,49 @@ func TestExitCodes(t *testing.T) {
 		if r.code != exitUsage {
 			t.Errorf("%s exited %d, want %d", name, r.code, exitUsage)
 		}
+	}
+}
+
+func TestNewSetsTheSessionsModelEffortAndModeBeforeItsPrompt(t *testing.T) {
+	// Arrange
+	path := startRunner(t, "new-with-settings.json")
+
+	// Act
+	started := trestle(t, path, false, "", "new", "--json", "--model", "haiku", "--effort", "low", "--mode", "plan", "--cwd", t.TempDir())
+	modes := trestle(t, path, false, "", "mode", sessionA)
+
+	// Assert
+	if started.code != 0 || !strings.Contains(started.stdout, sessionA) {
+		t.Errorf("new with a model, effort, and mode exited %d: %q %q", started.code, started.stdout, started.stderr)
+	}
+	// The line's recording takes the mode only after the model and the effort, in that order.
+	if !strings.Contains(modes.stdout, "* plan") {
+		t.Errorf("the new session's modes are %q, want plan", modes.stdout)
+	}
+}
+
+func TestNewWithLessOversightNeedsAPerson(t *testing.T) {
+	// Arrange
+	path := startRunner(t, "idle.json")
+
+	// Act
+	started := trestle(t, path, false, "", "new", "--mode", "bypassPermissions", "--cwd", t.TempDir())
+
+	// Assert
+	if started.code != exitNeedsPerson || !strings.Contains(started.stderr, "bypassPermissions") {
+		t.Errorf("new with less oversight and no terminal exited %d: %q, want %d", started.code, started.stderr, exitNeedsPerson)
+	}
+}
+
+func TestHelpSaysWhatEachFlagDoes(t *testing.T) {
+	// Arrange
+	missing := filepath.Join(t.TempDir(), "runner.sock")
+
+	// Act
+	help := trestle(t, missing, false, "", "new", "--help")
+
+	// Assert
+	if help.code != 0 || !strings.Contains(help.stdout, "--effort <level>   its effort") {
+		t.Errorf("new --help exited %d: %q", help.code, help.stdout)
 	}
 }

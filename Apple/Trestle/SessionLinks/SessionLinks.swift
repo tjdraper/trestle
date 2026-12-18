@@ -14,12 +14,23 @@ enum SessionLinks {
 #if os(macOS)
 import AppKit
 
-/// Takes the links macOS hands the app, since SwiftUI would otherwise open a window for each.
+/// Takes the links macOS hands the app. SwiftUI answers a link by showing the dashboard, its first
+/// window, even with `application(_:open:)` implemented, and moves it into the front window's
+/// tabs, so the Apple event is taken before SwiftUI sees it.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let links = MacSessionLinks()
 
-    func application(_: NSApplication, open urls: [URL]) {
-        for url in urls { links.receive(url) }
+    func applicationWillFinishLaunching(_: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(openLink(_:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    @objc private func openLink(_ event: NSAppleEventDescriptor, reply _: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+              let url = URL(string: text) else { return }
+        links.receive(url)
     }
 }
 

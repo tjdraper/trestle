@@ -383,17 +383,8 @@ func runMode(inv *invocation, args []string) error {
 }
 
 func (inv *invocation) switchMode(c *client.Client, id, mode string) error {
-	params := map[string]any{"sessionId": id, "modeId": mode}
-	err := c.Call(inv.ctx, "session/setMode", params, nil)
-	if isCode(err, codeNeedsPerson) && inv.canAsk() {
-		ok, askErr := inv.confirm("The " + mode + " mode gives the agent less oversight. Switch to it?")
-		if askErr != nil || !ok {
-			return askErr
-		}
-		params["byPerson"] = true
-		err = c.Call(inv.ctx, "session/setMode", params, nil)
-	}
-	if err != nil {
+	switched, err := inv.setOversight(c, "session/setMode", map[string]any{"sessionId": id, "modeId": mode}, "the "+mode+" mode")
+	if err != nil || !switched {
 		return err
 	}
 	if inv.json {
@@ -401,6 +392,29 @@ func (inv *invocation) switchMode(c *client.Client, id, mode string) error {
 	}
 	inv.printf("Switched %s to %s.\n", id, mode)
 	return nil
+}
+
+// setOversight sends a change that may lower a session's oversight, such as a mode, and when the
+// runner says it needs a person, asks the one at this terminal to confirm, naming what changes. It
+// reports false when the person declined.
+func (inv *invocation) setOversight(c *client.Client, method string, params map[string]any, what string) (bool, error) {
+	err := c.Call(inv.ctx, method, params, nil)
+	if isCode(err, codeNeedsPerson) && inv.canAsk() {
+		ok, askErr := inv.confirm(capitalized(what) + " gives the agent less oversight. Switch to it?")
+		if askErr != nil || !ok {
+			return false, askErr
+		}
+		params["byPerson"] = true
+		err = c.Call(inv.ctx, method, params, nil)
+	}
+	return err == nil, err
+}
+
+func capitalized(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // runLogin logs a line in by relaying its login command, such as claude auth login, which runs

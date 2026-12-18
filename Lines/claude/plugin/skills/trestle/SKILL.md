@@ -5,7 +5,7 @@ description: Use when the person refers to work from another session ("what did 
 
 # Trestle
 
-This session runs under a Trestle runner, which keeps sessions going on this computer and reaches runners on other computers. `trestle --help` and `trestle <command> --help` list the flags. This says when to reach for each command.
+This session runs under a Trestle runner, which keeps sessions going on this computer and reaches runners on other computers. `trestle <command> --help` describes each command's flags. This says when to reach for each command.
 
 ## Finding past work
 
@@ -13,16 +13,18 @@ This session runs under a Trestle runner, which keeps sessions going on this com
 
 ## Starting another session
 
-`trestle runners` lists the other computers this one can reach. `trestle --runner <name> new --cwd <folder> <prompt>` starts a session on one of them, in a folder on that computer. Leave out `--runner` for this computer. Use it for work that has to happen on another computer, such as building for its platform, or for a separate task in another project.
+Run `trestle self` first. It prints this session's model, effort, and mode, and the `trestle new` command that starts a session like this one. Use it unless the person asked for something else.
 
-`new` prints a `trestle://session/…` link. Give it to the person, so they can open that session in the Trestle app. `trestle self` prints this session's own link.
+`trestle runners` lists the other computers this one can reach. `trestle --runner <name> new --cwd <folder> <prompt>` starts a session on one of them, in a folder on that computer. Leave out `--runner` for this computer.
+
+`new` prints the session's `trestle://session/…` link. Give it to the person on a line of its own, as it is, never in backticks or a code block, so the Trestle app shows it as a card they can click. `trestle self` prints this session's own link.
 
 ## Having it report back
 
-`trestle self` prints this session's runner and ID, and the `trestle --runner <name> send <session> <message>` command that reaches it from another computer. Put that command in the prompt that starts the other session, and ask it to send its result that way when it's done. The message arrives here as a new prompt, so end your turn rather than waiting for it.
+For anything that takes more than a few seconds, don't wait on the other session. Put the `trestle --runner <name> send <session> <message>` command from `trestle self` in the prompt that starts it, ask it to send its result that way when it's done, then end your turn. The result arrives here as a new prompt.
 
-To wait for a session instead, `trestle follow <session>` shows it until its turn ends.
+For a quick check, `trestle new --follow` shows the session until its turn ends, and `trestle follow <session>` does the same for one already running.
 
 ## What needs the person
 
-A person answers permission requests and questions, switches a session to a more permissive mode, and deletes sessions, in the Trestle app. A command that would need one exits with code 4. Tell the person which session is waiting, with its link.
+A person answers permission requests and questions, switches a session to a mode with less oversight, and deletes sessions, in the Trestle app. A command that would need one exits with code 4. Tell the person which session is waiting, with its link.

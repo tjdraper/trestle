@@ -71,28 +71,30 @@ type command struct {
 	run     func(*invocation, []string) error
 	// choices are the words its first argument can be, for shell completions.
 	choices []string
+	// help says what its flags do, after the usage line --help prints.
+	help string
 }
 
 func commandList() []command {
 	return []command{
 		{name: "status", usage: "[--json]", summary: "Show the runner and its lines", run: runStatus},
 		{name: "projects", usage: "[--json] [favorite | unfavorite <folder>]", summary: "List the runner's projects, or add one to its favorites or take it out", run: runProjects, choices: []string{"favorite", "unfavorite"}},
-		{name: "sessions", usage: "[--state <state>] [--line <line>] [--archived] [--json]", summary: "List sessions, or with --archived the archived ones, and how to continue each in a terminal", run: runSessions},
-		{name: "search", usage: "[--all | --project <folder>] [--folder <name>] [--line <line>] [--state <state>] [--since <day>] [--until <day>] [--json] <words>...", summary: "Find sessions by what was said in them, on this runner or, with --all, every runner", run: runSearch},
+		{name: "sessions", usage: "[--state <state>] [--line <line>] [--archived] [--json]", summary: "List sessions, or with --archived the archived ones, and how to continue each in a terminal", run: runSessions, help: "  --state <state>  only sessions in this state: running, idle, waitingOnPerson, heldByTerminal, or closed\n  --line <line>    only this line's sessions, such as claude\n  --archived       the archived sessions instead of the rest"},
+		{name: "search", usage: "[--all | --project <folder>] [--folder <name>] [--line <line>] [--state <state>] [--since <day>] [--until <day>] [--json] <words>...", summary: "Find sessions by what was said in them, on this runner or, with --all, every runner", run: runSearch, help: "  --all               every runner this computer reaches, not just this one\n  --project <folder>  only sessions in this project\n  --folder <name>     only sessions in this session folder\n  --line <line>       only this line's sessions, such as claude\n  --state <state>     only sessions in this state, as trestle sessions takes\n  --since <day>       from this day on, such as 2026-12-11\n  --until <day>       up to and including this day"},
 		{name: "show", usage: "[--json] <session>", summary: "Print a session, without starting its harness", run: runShow},
-		{name: "new", usage: "[--line <line>] [--cwd <folder>] [--attach <file>]... [--follow] [--json] [<prompt>...]", summary: "Start a session, and send it a prompt", run: runNew},
-		{name: "send", usage: "[--attach <file>]... [--follow] [--json] <session> [<prompt>...]", summary: "Send a prompt, from the arguments or standard input", run: runSend},
-		{name: "follow", usage: "[--live] [--json] <session>", summary: "Show a session, and follow it until its turn ends", run: runFollow},
+		{name: "new", usage: "[--line <line>] [--cwd <folder>] [--model <model>] [--effort <level>] [--mode <mode>] [--attach <file>]... [--follow] [--json] [<prompt>...]", summary: "Start a session, and send it a prompt", run: runNew, help: "  --cwd <folder>     the folder it runs in, on the runner's computer (default: this one)\n  --line <line>      the harness it runs in (default: claude)\n  --model <model>    its model, such as opus or haiku\n  --effort <level>   its effort, such as low, medium, or high\n  --mode <mode>      its mode, such as default or plan; one with less oversight needs a person\n  --attach <file>    attach a file to the prompt; repeat for more\n  --follow           show the session until its turn ends\ntrestle self prints the model, effort, and mode of the session it runs in."},
+		{name: "send", usage: "[--attach <file>]... [--follow] [--json] <session> [<prompt>...]", summary: "Send a prompt, from the arguments or standard input", run: runSend, help: "  --attach <file>  attach a file to the prompt; repeat for more\n  --follow         show the session until its turn ends\nA prompt sent during a turn waits until that turn ends."},
+		{name: "follow", usage: "[--live] [--json] <session>", summary: "Show a session, and follow it until its turn ends", run: runFollow, help: "  --live  keep following after the turn ends, until interrupted"},
 		{name: "answer", usage: "<session>", summary: "Answer what a session is waiting on, at a terminal", run: runAnswer},
 		{name: "mode", usage: "[--json] <session> [<mode>]", summary: "List a session's modes, or switch to one", run: runMode},
 		{name: "mark", usage: "[--json] <session> read|unread|pinned|unpinned|archived|unarchived", summary: "Mark a session read or unread, pin it, or archive it", run: runMark},
 		{name: "cancel", usage: "[--json] <session>", summary: "Cancel a session's turn", run: runCancel},
-		{name: "delete", usage: "[--yes] [--json] <session>", summary: "Delete a session in its harness", run: runDelete},
+		{name: "delete", usage: "[--yes] [--json] <session>", summary: "Delete a session in its harness", run: runDelete, help: "  --yes  delete without asking first"},
 		{name: "login", usage: "[<line>]", summary: "Log a line in to its harness", run: runLogin},
-		{name: "pair", usage: "[--for-runner | --as-runner] [--json] [<code>]", summary: "Pair with a runner by its code, or open a pairing window here", run: runPair},
+		{name: "pair", usage: "[--for-runner | --as-runner] [--json] [<code>]", summary: "Pair with a runner by its code, or open a pairing window here", run: runPair, help: "  --for-runner  open a pairing window for another runner rather than an app or CLI\n  --as-runner   pair this computer's runner, rather than this CLI, with the code's runner"},
 		{name: "runners", usage: "[--json] [forget <runner> | allow | disallow]", summary: "List the runners this computer paired with, forget one, or let runners drive this one", run: runRunners, choices: []string{"forget", "allow", "disallow"}},
-		{name: "devices", usage: "[--yes] [--json] [revoke <device>]", summary: "List the devices paired with the runner, or revoke one", run: runDevices, choices: []string{"revoke"}},
-		{name: "listen", usage: "[--port <port>] [--json] [<address>... | all | none]", summary: "Show or set the addresses the runner serves paired devices on", run: runListen},
+		{name: "devices", usage: "[--yes] [--json] [revoke <device>]", summary: "List the devices paired with the runner, or revoke one", run: runDevices, choices: []string{"revoke"}, help: "  --yes  revoke without asking first"},
+		{name: "listen", usage: "[--port <port>] [--json] [<address>... | all | none]", summary: "Show or set the addresses the runner serves paired devices on", run: runListen, help: "  --port <port>  the port to serve on\nGive addresses to listen on, all for every address, or none for the Unix socket alone."},
 		{name: "self", usage: "[--json]", summary: "Name the session this runs in and its runner, so another runner's session can report back", run: runSelf},
 		{name: "completion", usage: "bash|zsh|fish", summary: "Print a shell completion script", run: runCompletion, choices: []string{"bash", "zsh", "fish"}},
 	}
@@ -250,6 +252,9 @@ func (inv *invocation) exit(err error) int {
 	}
 	if errors.Is(err, errHelp) {
 		_, _ = fmt.Fprintf(inv.env.Stdout, "usage: trestle %s %s\n", inv.cmd.name, inv.cmd.usage)
+		if inv.cmd.help != "" {
+			_, _ = fmt.Fprintf(inv.env.Stdout, "\n%s\n", inv.cmd.help)
+		}
 		return 0
 	}
 	if inv.ctx.Err() != nil && errors.Is(err, inv.ctx.Err()) {

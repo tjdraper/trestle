@@ -83,7 +83,7 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F5:** With the runners updated, Settings › a runner › Paired Devices shows the iPhone's TestFlight build and the date it expires, 90 days after upload. The Mac shows its build with no date.
 - [x] **F5:** Settings › Notifications on the iPhone has "When a TestFlight build is about to expire" for each runner, and the runner's own settings have "Warn before TestFlight builds expire" under iPhone and iPad Notifications. Both are on until turned off.
 - [ ] **F5:** About 76 days after a build's upload, the iPhone and the iPad each get one warning from each runner with the setting on, saying it expires in 14 days, and after installing a newer build from TestFlight, the warning about the old build goes away the next time Trestle opens.
-- [ ] **F6:** On the iPad and the iPhone, pasting text longer than 10,000 characters attaches it as Pasted Text.txt rather than putting it in the box, and Paste as Text from the chip's long-press menu puts it in the box. Typing in the box stays quick with it there.
+- [ ] **F6:** On the iPad and the iPhone, pasting text longer than 10,000 characters attaches it as Pasted Text.txt rather than putting it in the box. Typing in the box stays quick with it there.
 - [ ] **F6:** Send is grey with nothing to send, shows a spinner while a prompt with a large attachment uploads, and is orange only when tapping it would send.
 - [ ] **F6:** Dropping a file from Files onto an iPad session attaches it, with only the outline around the tab and no Insert Path side.
 - [ ] **F6:** An iPad window left on a New Session tab shows its agent's mode, model, and effort when the app opens again, and sends once it has a folder and a prompt.

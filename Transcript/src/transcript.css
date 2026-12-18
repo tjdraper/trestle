@@ -833,3 +833,58 @@ pre.code {
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--text-secondary);
 }
+
+/* A reply that's one block has Copy Response for it already. */
+.message-body > .markdown:only-child > .markdown-block:only-child > .copy-button {
+    display: none;
+}
+
+.code-line {
+    display: block;
+    position: relative;
+    padding-left: var(--gutter);
+}
+
+/* Drawn by CSS, so selecting lines or Copy Code never takes the numbers along. Sticky, so they stay
+   put while a long line scrolls sideways. */
+.code-line::before {
+    content: attr(data-line);
+    display: inline-block;
+    box-sizing: border-box;
+    position: sticky;
+    left: 0;
+    width: var(--gutter);
+    margin-left: calc(-1 * var(--gutter));
+    padding-right: 1.5ch;
+    background: var(--surface);
+    color: var(--text-secondary);
+    text-align: right;
+    text-indent: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* A wrapped line's continuation sits a little further in than its start. */
+.code-block.wrapped .code-line {
+    padding-left: calc(var(--gutter) + 2ch);
+    text-indent: -2ch;
+}
+
+/* A mark at the start of each continuation of a wrapped line. CSS can't tell where a line wraps,
+   so the marks are a column of them from the second visual line down, cut off at the line's end. */
+.code-block.wrapped .code-line::after {
+    content: "↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A↪\A";
+    position: absolute;
+    top: 1lh;
+    bottom: 0;
+    left: var(--gutter);
+    width: 2ch;
+    overflow: hidden;
+    white-space: pre;
+    text-indent: 0;
+    color: var(--text-secondary);
+    opacity: 0.6;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}

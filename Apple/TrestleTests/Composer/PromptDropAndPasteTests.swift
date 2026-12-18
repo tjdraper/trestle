@@ -17,19 +17,9 @@ struct PromptDropAndPasteTests {
         #expect(small == nil)
         #expect(long.name == "Pasted Text.txt")
         #expect(long.mimeType == "text/plain")
-        #expect(long.pastedText == overLimit)
+        guard case .pasted(let data) = long.source else { Issue.record("a long paste isn't kept as pasted data"); return }
+        #expect(data == Data(overLimit.utf8))
         #expect(long.size == Int64(overLimit.utf8.count))
-    }
-
-    @Test func aPastedImageHasNoTextToPaste() {
-        // Arrange
-        let image = PromptAttachment(pastedPNG: Data([0x89, 0x50, 0x4E, 0x47]))
-
-        // Act
-        let text = image.pastedText
-
-        // Assert
-        #expect(text == nil)
     }
 
     @Test func droppedPathsWithSpacesAreQuoted() {

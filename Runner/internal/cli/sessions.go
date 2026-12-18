@@ -310,6 +310,9 @@ func runNew(inv *invocation, args []string) error {
 	line := fs.String("line", "claude", "")
 	cwd := fs.String("cwd", ".", "")
 	follow := fs.Bool("follow", false, "")
+	model := fs.String("model", "", "")
+	effort := fs.String("effort", "", "")
+	mode := fs.String("mode", "", "")
 	var attach attachFlag
 	fs.Var(&attach, "attach", "")
 	words, err := inv.parse(fs, args, 0, -1)
@@ -334,6 +337,9 @@ func runNew(inv *invocation, args []string) error {
 	}
 	fields, s, err := withResume(opened.Session)
 	if err != nil {
+		return err
+	}
+	if err := inv.startAs(c, s.SessionID, *model, *effort, *mode); err != nil {
 		return err
 	}
 	link := sessionLink(c.Runner().KeyHash, s.SessionID)
@@ -365,6 +371,31 @@ func runNew(inv *invocation, args []string) error {
 	// session/new already made this connection follow the session.
 	w := inv.watch(c, s.SessionID, false)
 	return w.prompt(blocks, *follow)
+}
+
+// startAs sets a new session's model, effort, and mode before its first prompt. A mode with less
+// oversight needs a person, as switching to it later does.
+func (inv *invocation) startAs(c *client.Client, id, model, effort, mode string) error {
+	for _, option := range []struct{ id, value string }{{"model", model}, {"effort", effort}} {
+		if option.value == "" {
+			continue
+		}
+		params := map[string]any{"sessionId": id, "configId": option.id, "value": option.value}
+		if _, err := inv.setOversight(c, "session/setOption", params, option.id+" "+option.value); err != nil {
+			return fmt.Errorf("started %s, but couldn't set its %s to %s: %w", id, option.id, option.value, err)
+		}
+	}
+	if mode == "" {
+		return nil
+	}
+	switched, err := inv.setOversight(c, "session/setMode", map[string]any{"sessionId": id, "modeId": mode}, "the "+mode+" mode")
+	if err != nil {
+		return fmt.Errorf("started %s, but couldn't switch it to the %s mode: %w", id, mode, err)
+	}
+	if !switched {
+		return failure("Started " + id + ", but left it in its own mode.")
+	}
+	return nil
 }
 
 func runSend(inv *invocation, args []string) error {

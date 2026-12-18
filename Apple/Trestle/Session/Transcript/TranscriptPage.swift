@@ -87,16 +87,17 @@ final class PreloadedTranscriptPage {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(TranscriptSchemeHandler(), forURLScheme: TranscriptPage.scheme)
         configuration.websiteDataStore = .nonPersistent()
+        #if os(macOS)
+        webView = DropThroughWebView(frame: .zero, configuration: configuration)
+        #else
         webView = WKWebView(frame: .zero, configuration: configuration)
+        #endif
         #if DEBUG
         // For measuring in Safari's Web Inspector. Release builds can't be inspected.
         webView.isInspectable = true
         #endif
         #if os(macOS)
         webView.setValue(false, forKey: "drawsBackground")
-        // A file dropped on the transcript attaches to the prompt, which the tab handles, rather
-        // than the web view opening it.
-        webView.unregisterDraggedTypes()
         #else
         webView.isOpaque = false
         // The page never scrolls, only the transcript inside it, so a swipe that reaches the page
@@ -132,3 +133,14 @@ final class TranscriptMessages: NSObject, WKScriptMessageHandler {
         }
     }
 }
+
+#if os(macOS)
+/// A web view that takes no drags, so a file dragged over the transcript reaches the tab's drop
+/// targets. WebKit registers its dragged types again whenever the view joins a window, so
+/// unregistering them once isn't enough.
+final class DropThroughWebView: WKWebView {
+    override func registerForDraggedTypes(_: [NSPasteboard.PasteboardType]) {
+        // Deliberately registers nothing.
+    }
+}
+#endif
