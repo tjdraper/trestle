@@ -446,6 +446,17 @@ describe("files from the session", () => {
     });
 });
 
+test("a subagent the Claude adapter announces in Air's form is one line that follows its state", () => {
+    const page = openTranscript();
+    page.events([update({ sessionUpdate: "subagent_spawned", subagentSessionId: "a47f", name: "Sleep test", task: "sleep 60" })]);
+    const running = page.text();
+    page.events([update({ sessionUpdate: "subagent_state_update", subagentSessionId: "a47f", state: "completed" })]);
+
+    assert.ok(running.includes("Subagent “Sleep test” running"));
+    assert.ok(page.text().includes("Subagent “Sleep test” completed"));
+    assert.equal(page.root.querySelectorAll(".unknown").length, 0);
+});
+
 test("a code block numbers its lines without putting the numbers in its text", () => {
     const code = "/* one\n   two */\nconst three = 3;";
     const page = openTranscript();

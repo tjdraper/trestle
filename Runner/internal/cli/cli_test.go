@@ -277,3 +277,16 @@ func TestHelpSaysWhatEachFlagDoes(t *testing.T) {
 		t.Errorf("new --help exited %d: %q", help.code, help.stdout)
 	}
 }
+
+func TestRunnerNamedForThisComputerIsThisComputersRunner(t *testing.T) {
+	// Arrange
+	path := startRunner(t, "idle.json")
+
+	// Act
+	status := trestle(t, path, false, "", "--runner", "ivy", "status", "--json")
+
+	// Assert
+	if status.code != 0 || !strings.Contains(status.stdout, `"lineId":"claude"`) {
+		t.Errorf("--runner naming this computer's own runner exited %d: %q %q", status.code, status.stdout, status.stderr)
+	}
+}

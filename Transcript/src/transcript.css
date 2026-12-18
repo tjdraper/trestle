@@ -763,14 +763,15 @@ pre.code {
     font-size: 0.88em;
 }
 
+/* On a line of its own, whatever text the link sat in. */
 .session-link {
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
     gap: 2px;
+    width: fit-content;
     max-width: min(100%, 420px);
-    margin: 2px 0;
+    margin: 6px 0;
     padding: 6px 10px;
-    vertical-align: middle;
     border: 1px solid var(--separator);
     border-radius: 8px;
     background: var(--surface);

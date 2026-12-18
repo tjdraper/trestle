@@ -135,12 +135,74 @@ final class TranscriptMessages: NSObject, WKScriptMessageHandler {
 }
 
 #if os(macOS)
-/// A web view that takes no drags, so a file dragged over the transcript reaches the tab's drop
-/// targets. WebKit registers its dragged types again whenever the view joins a window, so
-/// unregistering them once isn't enough.
+/// The transcript's web view, which passes a file dragged over it to the tab's drop targets instead
+/// of taking it itself. SwiftUI's drop target is a view beside the web view, not behind it, and
+/// AppKit only looks for a drop target in the view under the pointer and the views holding it, so
+/// without this a file dragged over the transcript reached nothing.
 final class DropThroughWebView: WKWebView {
+    private weak var dropTarget: NSView?
+
+    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+        super.init(frame: frame, configuration: configuration)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    /// WebKit clears and registers its own types whenever the view joins a window, which would let
+    /// the page take a dropped file, so file URLs stand in for whatever it asks for.
     override func registerForDraggedTypes(_: [NSPasteboard.PasteboardType]) {
-        // Deliberately registers nothing.
+        super.registerForDraggedTypes([.fileURL])
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        dropTarget = Self.dropTarget(in: window, at: sender.draggingLocation, besides: self)
+        return dropTarget?.draggingEntered(sender) ?? []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        dropTarget?.draggingUpdated(sender) ?? []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        dropTarget?.draggingExited(sender)
+        dropTarget = nil
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropTarget?.prepareForDragOperation(sender) ?? false
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropTarget?.performDragOperation(sender) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        dropTarget?.concludeDragOperation(sender)
+        dropTarget = nil
+    }
+
+    /// What a view taking dropped files registers: the file URL type, or for SwiftUI's drop target,
+    /// the general types a file URL conforms to.
+    private static let fileTypes: Set<NSPasteboard.PasteboardType> = [.fileURL, .init("public.item"), .init("public.data")]
+
+    /// The other view in the window that takes dropped files under the point, in window
+    /// coordinates, the frontmost when several do.
+    private static func dropTarget(in window: NSWindow?, at point: NSPoint, besides webView: NSView) -> NSView? {
+        guard let root = window?.contentView?.superview ?? window?.contentView else { return nil }
+        var found: NSView?
+        func search(_ view: NSView) {
+            guard view !== webView, !view.isHidden else { return }
+            if !Set(view.registeredDraggedTypes).isDisjoint(with: Self.fileTypes), view.convert(view.bounds, to: nil).contains(point) {
+                found = view
+            }
+            view.subviews.forEach(search)
+        }
+        search(root)
+        return found
     }
 }
 #endif

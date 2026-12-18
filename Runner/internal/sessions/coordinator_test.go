@@ -1153,3 +1153,27 @@ func TestIdleSessionWithABackgroundTaskStaysOpenInItsLine(t *testing.T) {
 		t.Error("an idle session was closed in its line while its background command ran")
 	}
 }
+
+func TestASubagentAnnouncedInAirsFormSendsItsOwnMessagesUnderItsParent(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "air-subagent.json")
+	ctx := context.Background()
+	f := newFollower("mac", true)
+	if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
+		t.Fatal(err)
+	}
+	p := prompt("start a subagent")
+	p.SessionID = sessionA
+
+	// Act
+	if _, err := call(func(a Answer) { m.Prompt(ctx, f, p, a) }); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	f.waitFor(t, "the subagent's message, marked as the subagent's", func(msg message) bool {
+		u, _ := msg.Params["update"].(map[string]any)
+		return msg.Method == "session/event" && msg.Params["sessionId"] == sessionA &&
+			msg.Params["subagent"] == "a47fbee3d3560dbea" && u["sessionUpdate"] == "agent_message_chunk"
+	})
+}

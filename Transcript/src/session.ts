@@ -271,11 +271,18 @@ export class Session {
             case "compaction_summary_chunk":
                 this.applyCompaction(update, kind === "compaction_summary_chunk", subagent);
                 return;
+            // The Claude adapter sends these two in place of subagent_update to a client it takes for
+            // JetBrains Air, as it takes the runner.
+            case "subagent_spawned":
+            case "subagent_state_update":
             case "subagent_update": {
-                const sessionId = asString(update.sessionId) ?? "";
+                const sessionId = asString(update.sessionId) ?? asString(update.subagentSessionId) ?? "";
                 const existing = this.byKey.get(`subagent:${sessionId}`);
-                const title = asString(update.title);
-                const state = asString(asRecord(update.state)?.state);
+                const title = asString(update.title) ?? asString(update.name);
+                const state =
+                    asString(asRecord(update.state)?.state) ??
+                    asString(update.state) ??
+                    (kind === "subagent_spawned" ? "running" : undefined);
                 if (existing?.kind === "subagent") {
                     existing.title = title ?? existing.title;
                     existing.state = state ?? existing.state;

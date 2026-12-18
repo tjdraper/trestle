@@ -99,6 +99,11 @@ func (inv *invocation) connectToRunner(name string) (*client.Client, error) {
 		}
 		return nil, failure("This computer hasn't paired with " + name + ", and its runner, which may have, isn't answering: " + err.Error())
 	}
+	// A session reporting back to one on the same computer names that computer's own runner, as
+	// trestle self prints it for another computer's sessions to use.
+	if strings.EqualFold(c.Runner().Name, name) {
+		return c, nil
+	}
 	if err := c.Relay(inv.ctx, name); err != nil {
 		_ = c.Close()
 		switch {

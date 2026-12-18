@@ -277,15 +277,25 @@ func (m *Coordinator) LineNotified(l *lines.Line, method string, params json.Raw
 	var kind struct {
 		SessionUpdate string `json:"sessionUpdate"`
 		SessionID     string `json:"sessionId"`
+		// The Claude adapter announces a subagent this way instead of subagent_update to a client
+		// it takes for JetBrains Air, as it takes the runner (spec §9).
+		SubagentSessionID string `json:"subagentSessionId"`
 	}
 	_ = json.Unmarshal(n.Update, &kind)
 	s, subagent := m.existing(l, n.SessionID)
 	if s == nil {
 		return
 	}
-	if kind.SessionUpdate == "subagent_update" && kind.SessionID != "" {
+	child := ""
+	switch kind.SessionUpdate {
+	case "subagent_update":
+		child = kind.SessionID
+	case "subagent_spawned":
+		child = kind.SubagentSessionID
+	}
+	if child != "" {
 		m.mu.Lock()
-		m.children[harnessKey{l, kind.SessionID}] = s
+		m.children[harnessKey{l, child}] = s
 		m.mu.Unlock()
 	}
 	if kind.SessionUpdate == "available_commands_update" && subagent == "" {
