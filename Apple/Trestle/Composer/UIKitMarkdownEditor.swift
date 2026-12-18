@@ -52,6 +52,7 @@ struct MarkdownEditor: UIViewRepresentable {
         layoutManager.addTextContainer(container)
 
         let textView = ComposerTextView(frame: .zero, textContainer: container)
+        textView.takeOnlyTextDrops()
         textView.delegate = context.coordinator
         textView.backgroundColor = .clear
         textView.textContainerInset = .zero
@@ -262,6 +263,7 @@ final class ComposerTextView: UITextView {
     private var hasFocused = false
     /// Presses the composer handled, whose ends the text mustn't see either.
     private var handled: Set<UIPress> = []
+    let textDrops = ComposerTextDrops()
 
     /// A floating keyboard, and one with a hardware keyboard attached, has no key to put it away,
     /// so the bar above the keys gets one.

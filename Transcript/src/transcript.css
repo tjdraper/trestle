@@ -142,9 +142,13 @@ body {
     opacity: 1;
 }
 
+/* A code block's header has room for its buttons, and a touch screen has no hover to show them. */
+.code-header .copy-button,
+.code-header .wrap-button {
+    opacity: 1;
+}
+
 .item:hover .copy-button,
-.code-block:hover .copy-button,
-.code-block:hover .wrap-button,
 .diff:hover .copy-button {
     opacity: 1;
 }

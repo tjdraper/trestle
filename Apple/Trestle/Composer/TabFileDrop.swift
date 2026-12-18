@@ -12,14 +12,16 @@ private struct TabFileDrop: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        // Files from another app on iPad come as URLs SwiftUI's own drop reads, and their paths
-        // are the app's own copies, which mean nothing to a person or a runner.
+        // A file from another app on iPad comes as file data, not a URL, and its path would be the
+        // app's own copy, which means nothing to a person or a runner, so it only attaches.
         content
-            .dropDestination(for: URL.self) { urls, _ in
-                let files = urls.filter(\.isFileURL).compactMap(PromptAttachment.init(file:))
-                attachments += files
-                return !files.isEmpty
-            } isTargeted: { target = $0 ? .attach : nil }
+            .onDrop(of: [.item], isTargeted: Binding(get: { target != nil }, set: { target = $0 ? .attach : nil })) { providers in
+                Task {
+                    let files = await DroppedFiles.copies(of: providers)
+                    attachments += files
+                }
+                return true
+            }
             .overlay {
                 if let target { FileDropOverlay(target: target, layout: .attachOnly).allowsHitTesting(false) }
             }
@@ -45,6 +47,45 @@ private struct TabFileDrop: ViewModifier {
         size.width >= size.height * 0.8 ? .sideBySide(size) : .stacked(size)
     }
 }
+
+#if os(iOS)
+/// Files dropped on an iPad session, copied in while the drop lets the app read them.
+enum DroppedFiles {
+    static func copies(of providers: [NSItemProvider]) async -> [PromptAttachment] {
+        var files: [PromptAttachment] = []
+        for provider in providers {
+            if let file = await copy(of: provider) { files.append(file) }
+        }
+        return files
+    }
+
+    /// The provider's file, as the most specific type it offers that's stored as data.
+    private static func copy(of provider: NSItemProvider) async -> PromptAttachment? {
+        let types = provider.registeredTypeIdentifiers
+        guard let type = types.first(where: { UTType($0)?.conforms(to: .data) == true }) ?? types.first else { return nil }
+        let copied: URL? = await withCheckedContinuation { continuation in
+            // The file exists only until this returns, so it's copied here.
+            _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
+                continuation.resume(returning: url.flatMap(temporaryCopy(of:)))
+            }
+        }
+        return copied.flatMap(PromptAttachment.init(file:))
+    }
+
+    nonisolated private static func temporaryCopy(of url: URL) -> URL? {
+        let copy = FileManager.default.temporaryDirectory
+            .appending(path: "Attachments/\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+            return copy
+        } catch {
+            return nil
+        }
+    }
+}
+#endif
 
 enum FileDropTarget: Equatable {
     case attach, insertPaths

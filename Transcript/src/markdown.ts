@@ -378,8 +378,22 @@ function sourceBlocks(source: string, tokens: Token[]): SourceBlock[] {
 
 let pressedBlock: HTMLElement | undefined;
 
-// A copyable block shows its copy button on hover, and on iPad and iPhone after a held touch. The
-// touch is held for less time than WebKit waits before selecting text, so the button shows first.
+function hidePressedBlock(): void {
+    pressedBlock?.classList.remove("pressed");
+    pressedBlock = undefined;
+}
+
+// A tap anywhere but the block whose button shows hides it, since on a touch screen nothing else
+// would, and it covers the block's text.
+document.addEventListener("click", (event) => {
+    if (pressedBlock && !(event.target instanceof Node && pressedBlock.contains(event.target))) {
+        hidePressedBlock();
+    }
+});
+
+// A copyable block shows its copy button on hover, and on iPad and iPhone after a held touch, until
+// another tap on the block or anywhere else. The touch is held for less time than WebKit waits
+// before selecting text, so the button shows first.
 function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
     const fragment = document.createDocumentFragment();
     appendBlocks(fragment, block.tokens, shown);
@@ -392,10 +406,16 @@ function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
         fragment,
         copyButton("Copy this part", () => block.source, "Copy Chunk"),
     );
-    longPress(wrapper, 350, () => {
-        pressedBlock?.classList.remove("pressed");
+    const endedPress = longPress(wrapper, 350, () => {
+        hidePressedBlock();
         pressedBlock = wrapper;
         wrapper.classList.add("pressed");
+    });
+    wrapper.addEventListener("click", () => {
+        // The tap that ends the held touch itself leaves the button showing.
+        if (!endedPress() && pressedBlock === wrapper) {
+            hidePressedBlock();
+        }
     });
     return [wrapper];
 }

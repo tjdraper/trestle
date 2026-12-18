@@ -470,6 +470,31 @@ test("a code block numbers its lines without putting the numbers in its text", (
     assert.equal(lines[1]?.querySelector(".hl-comment")?.textContent, "   two */");
 });
 
+test("a block's Copy Chunk shown by a held touch hides on another tap there or anywhere else", async () => {
+    const page = openTranscript();
+    page.events([agentText("m", "First paragraph.\n\nSecond paragraph.")]);
+    const [first, second] = [...page.root.querySelectorAll<HTMLElement>(".markdown-block")];
+    const hold = async (block: HTMLElement | undefined) => {
+        const touch = { clientX: 5, clientY: 5 };
+        block?.dispatchEvent(new page.window.TouchEvent("touchstart", { touches: [touch] } as never));
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        block?.dispatchEvent(new page.window.TouchEvent("touchend", { touches: [] } as never));
+        page.click(block);
+    };
+
+    await hold(first);
+    const afterHold = first?.classList.contains("pressed");
+    page.click(first);
+    const afterSecondTap = first?.classList.contains("pressed");
+    await hold(first);
+    page.click(second);
+    const afterTapElsewhere = first?.classList.contains("pressed");
+
+    assert.equal(afterHold, true, "the held touch showed no button");
+    assert.equal(afterSecondTap, false, "a second tap on the block left its button showing");
+    assert.equal(afterTapElsewhere, false, "a tap on another block left the first one's button showing");
+});
+
 test("a reply's copy buttons say whether they copy the response, a chunk, or code", () => {
     const page = openTranscript();
     page.events([agentText("m", "First paragraph.\n\nSecond paragraph.\n\n```sh\nls\n```")]);
