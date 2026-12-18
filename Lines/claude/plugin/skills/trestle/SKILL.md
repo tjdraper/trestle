@@ -25,7 +25,7 @@ Run `trestle self` first. It prints this session's model, effort, and mode, and 
 
 For anything that takes more than a few seconds, don't wait on the other session. Put the `trestle --runner <name> send <session> <message>` command from `trestle self` in the prompt that starts it, exactly as printed, since it works from this computer and any other, ask it to send its result that way when it's done, then end your turn. The result arrives here as a new prompt.
 
-For a quick check, `trestle new --follow` shows the session until its turn ends, and `trestle follow <session>` does the same for one already running.
+To watch a session instead, such as for a quick check or when the person asks you to follow it, start it without `--follow`, give the person its link, then run `trestle follow <session>`, which shows it until its turn ends. `new --follow` would hold the link back until the session is done.
 
 ## What needs the person
 
