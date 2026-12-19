@@ -236,9 +236,9 @@ details[open] > summary::before {
     opacity: 0;
 }
 
-.item .markdown-block:hover > .copy-button,
 .item .markdown-block.pressed > .copy-button,
-.item .markdown-block > .copy-button:focus-visible {
+.item .markdown-block > .copy-button:focus-visible,
+:root:not([data-pointer="touch"]) .markdown-block:hover > .copy-button {
     opacity: 1;
 }
 

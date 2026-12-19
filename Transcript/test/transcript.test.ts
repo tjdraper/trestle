@@ -474,24 +474,35 @@ test("a block's Copy Chunk shown by a held touch hides on another tap there or a
     const page = openTranscript();
     page.events([agentText("m", "First paragraph.\n\nSecond paragraph.")]);
     const [first, second] = [...page.root.querySelectorAll<HTMLElement>(".markdown-block")];
+    // Without a click, which a touch on plain text doesn't send on iPad and iPhone.
+    const touchDown = (element: Element | null | undefined) =>
+        element?.dispatchEvent(new page.window.PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
     const hold = async (block: HTMLElement | undefined) => {
-        const touch = { clientX: 5, clientY: 5 };
-        block?.dispatchEvent(new page.window.TouchEvent("touchstart", { touches: [touch] } as never));
+        touchDown(block);
+        block?.dispatchEvent(new page.window.TouchEvent("touchstart", { touches: [{ clientX: 5, clientY: 5 }] } as never));
         await new Promise((resolve) => setTimeout(resolve, 400));
         block?.dispatchEvent(new page.window.TouchEvent("touchend", { touches: [] } as never));
-        page.click(block);
     };
 
     await hold(first);
     const afterHold = first?.classList.contains("pressed");
-    page.click(first);
+    touchDown(first);
     const afterSecondTap = first?.classList.contains("pressed");
     await hold(first);
-    page.click(second);
+    const afterSecondHold = first?.classList.contains("pressed");
+    touchDown(first?.querySelector(".copy-button"));
+    const afterTapOnButton = first?.classList.contains("pressed");
+    touchDown(second);
     const afterTapElsewhere = first?.classList.contains("pressed");
+    page.window.getSelection()?.selectAllChildren(first as never);
+    await hold(first);
+    const withTextSelected = first?.classList.contains("pressed");
 
     assert.equal(afterHold, true, "the held touch showed no button");
     assert.equal(afterSecondTap, false, "a second tap on the block left its button showing");
+    assert.equal(afterSecondHold, true, "holding the block again showed no button");
+    assert.equal(withTextSelected, false, "a tap whose end is held back while text is selected showed the button");
+    assert.equal(afterTapOnButton, true, "touching the button hid it before it could copy");
     assert.equal(afterTapElsewhere, false, "a tap on another block left the first one's button showing");
 });
 
