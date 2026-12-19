@@ -84,6 +84,8 @@ public:
     // it out.
     [[nodiscard]] QString runnerName() const { return m_runnerName; }
     [[nodiscard]] QString runnerVersion() const { return m_runnerVersion; }
+    // SHA-256 of its public key, as it says itself, which only a client on the same computer trusts.
+    [[nodiscard]] QByteArray runnerKeyHash() const { return m_runnerKeyHash; }
     // True on the Unix socket from `hello` on, and over TLS once signed in.
     [[nodiscard]] bool isSignedIn() const { return m_isSignedIn; }
     [[nodiscard]] bool isClosed() const { return m_isClosed; }
@@ -119,6 +121,7 @@ private:
     ClientHello m_hello;
     QString m_runnerName;
     QString m_runnerVersion;
+    QByteArray m_runnerKeyHash;
     QString m_closingReason;
     QHash<qint64, std::shared_ptr<Waiting>> m_pending;
     qint64 m_lastId = 0;

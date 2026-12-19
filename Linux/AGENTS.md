@@ -38,15 +38,21 @@ Each feature logs under its own `Q_LOGGING_CATEGORY`, named `trestle.<feature>`,
 
 ## Threads
 
-Everything runs on the main thread, as the Apple app's code runs on the main actor. Processes and network calls are already asynchronous on Qt's event loop; write them as QCoro coroutines. A coroutine outlives whatever started it, so one on an object kept by `std::shared_ptr` (`RunnerConnection`, `RunnerLink`) holds a reference from its first line, and one on an object QML owns checks a `QPointer` to itself after each `co_await`. Only pure functions, such as parsing a large output, run on other threads (`QtConcurrent`), taking and returning values and touching no `QObject`.
+Everything runs on the main thread, as the Apple app's code runs on the main actor. Processes and network calls are already asynchronous on Qt's event loop; write them as QCoro coroutines. A coroutine outlives whatever started it, so one on an object kept by `std::shared_ptr` (`RunnerConnection`, `RunnerLink`) holds a reference from its first line, and one on an object QML owns checks a `QPointer` to itself after each `co_await`. GCC 11, which builds the x86_64 AppImage, miscompiles objects made inside an awaited call's arguments: it crashes on a `QJsonObject`, and destroys a lambda's captures twice. Name arguments first, and keep a call given a lambda in a `QFuture`, then wait for that. Only pure functions, such as parsing a large output, run on other threads (`QtConcurrent`), taking and returning values and touching no `QObject`.
 
 ## Layout
 
 `src/Protocol/` is the protocol's client, as TrestleKit is for the Apple app, and nothing else goes there. `src/<Feature>/` otherwise uses the Apple app's folder names (`src/Dashboard/`, `src/SessionView/`), so a Mac file and its port are found under the same name, and `Architecture/README.md` applies as it is. Tests are in `tests/<Feature>/`, packaging in `packaging/`, scripts in `bin/`. C++ owns state and work, as `QObject`s registered with `QML_ELEMENT`; QML owns layout and interaction. A folder with a `QML_ELEMENT` goes on the include path in `src/CMakeLists.txt`, since QML type registration includes headers by their bare names. Every visible string goes through `tr()` or `qsTr()`.
 
+## QML
+
+- Every command is an `Action` in `App/AppActions.qml`, with its title, shortcut, and when it's enabled. The menu bar, context menus, and palette all use it from there.
+- Menus are `FittedMenu`s of `CommandItem`s. To leave an item out, set `isOffered`. Never size one by its `visible`, which is false for every item while its menu is closed, so the menu would open with no height.
+- Show a sheet in a window of tabs with `TabWindow.present`, which keeps the window's commands from running behind it.
+
 ## Colors
 
-Color views with the `Theme` singleton's roles, never with literal colors. `src/Theme/ThemePalette.h` says which of the Mac's semantic colors each role stands for. The roles follow the Omarchy theme live, or the desktop's light or dark elsewhere, so check every view in a light and a dark theme (`omarchy-theme-set "Rose Pine"` and `omarchy-theme-set "Tokyo Night"`, switching back to the user's theme afterwards). The transcript takes its colors from the app (§10 of the plan).
+Color views with the `Theme` singleton's roles, never with literal colors. `src/Theme/ThemePalette.h` says which of the Mac's semantic colors each role stands for. A window that shows menus or tooltips sets its own `palette` from the roles, as `TabWindow.qml` does, since popups otherwise stay light in a dark theme. The roles follow the Omarchy theme live, or the desktop's light or dark elsewhere, so check every view in a light and a dark theme (`omarchy-theme-set "Rose Pine"` and `omarchy-theme-set "Tokyo Night"`, switching back to the user's theme afterwards). The transcript takes its colors from the app (§10 of the plan).
 
 ## Using Clu
 

@@ -6,7 +6,7 @@ import QtQuick.Layouts
 
 import Trestle
 
-// Every runner the app uses, with the chosen one's lines, devices, and settings.
+// The app's settings: every runner it uses, with the chosen one's lines, devices, and settings.
 Window {
     id: window
 
@@ -18,7 +18,7 @@ Window {
     height: 640
     minimumWidth: 640
     minimumHeight: 420
-    title: qsTr("Trestle")
+    title: qsTr("Settings")
     color: Theme.window
     // Anything may have been installed or started in a terminal while the person was away.
     onActiveChanged: {
@@ -29,7 +29,7 @@ Window {
 
     Shortcut {
         sequences: [StandardKey.Quit]
-        onActivated: Qt.quit()
+        onActivated: window.session.tabs.quit()
     }
 
     Shortcut {
@@ -118,13 +118,6 @@ Window {
                     Layout.fillWidth: true
                     text: qsTr("Add a Runner…")
                     onClicked: (addRunnerSheet.createObject(window.contentItem) as AddRunnerSheet).open()
-                }
-
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Welcome to Trestle…")
-                    flat: true
-                    onClicked: window.session.firstRun.request()
                 }
             }
         }

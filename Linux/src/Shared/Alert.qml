@@ -13,6 +13,8 @@ Sheet {
     required property string message
     required property string informative
     required property string confirm
+    // False when there's nothing to decide, only to read.
+    property bool canCancel: true
 
     signal confirmed
 
@@ -58,6 +60,7 @@ Sheet {
             }
 
             Button {
+                visible: alert.canCancel
                 text: qsTr("Cancel")
                 onClicked: alert.close()
             }

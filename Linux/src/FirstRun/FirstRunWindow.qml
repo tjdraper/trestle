@@ -17,7 +17,7 @@ Window {
     readonly property LocalRunnerService service: session.localRunner
     readonly property RunnerLink local: runners.local
     // Whether the person chose to follow sessions on another computer's runner instead of this
-    // computer's, which leaves this one's off until it's turned on in the runners' window.
+    // computer's, which leaves this one's off until it's turned on in Settings.
     property bool usesOtherRunner: false
 
     readonly property bool runnerIsReady: service.state === LocalRunnerService.On && local.isConnected
@@ -104,7 +104,7 @@ Window {
                         Layout.fillWidth: true
                         text: {
                             if (window.usesOtherRunner) {
-                                return qsTr("Skipped. Sessions run on another computer’s runner. Turn this computer’s on later from its page in the runners’ window.");
+                                return qsTr("Skipped. Sessions run on another computer’s runner. Turn this computer’s on later from its page in Settings.");
                             }
                             switch (window.service.state) {
                             case LocalRunnerService.Off:

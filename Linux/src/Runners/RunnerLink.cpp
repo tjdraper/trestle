@@ -151,12 +151,19 @@ QCoro::Task<std::optional<Failure>> RunnerLink::follow(RunnerConnection::Ptr con
         m_version = connection->runnerVersion();
         emit statusChanged();
     }
+    if (m_isLocal) {
+        m_localPin = connection->runnerKeyHash();
+    }
     connect(connection.get(), &RunnerConnection::notified, this, &RunnerLink::receive);
     for (const QFuture<RunnerConnection::Answer>& loading : {loadLines(connection), loadSettings(connection), loadDevices(connection)}) {
         const RunnerConnection::Answer loaded = co_await loading;
         if (!loaded.succeeded()) {
             co_return loaded.failure();
         }
+    }
+    const std::optional<Failure> unlisted = co_await m_sessions.load(connection);
+    if (unlisted) {
+        co_return unlisted;
     }
     if (connection->isClosed()) {
         co_return std::nullopt;
@@ -229,7 +236,10 @@ void RunnerLink::receive(const RunnerNotification::Any& notification) {
     } else if (const auto* paired = std::get_if<RunnerNotification::PairingCompleted>(&notification)) {
         emit devicePaired(paired->pairingId, paired->device.name);
         loadDevices(m_connection);
+    } else {
+        m_sessions.receive(notification, m_connection);
     }
+    emit notified(notification);
 }
 
 void RunnerLink::recheckLines() {
@@ -367,6 +377,19 @@ QCoro::Task<std::optional<Failure>> RunnerLink::update(RunnerSettings changed) {
         emit settingsChanged();
     }
     co_return std::nullopt;
+}
+
+QCoro::Task<std::optional<Failure>> RunnerLink::ask(QString method, QJsonObject params) {
+    const Ptr self = shared_from_this();
+    if (!isConnected()) {
+        co_return Failure{.kind = Failure::Kind::Closed, .message = {}, .data = {}};
+    }
+    const RunnerConnection::Answer answer = co_await m_connection->call(method, params);
+    co_return answer.succeeded() ? std::nullopt : std::optional(answer.failure());
+}
+
+QByteArray RunnerLink::pin() const {
+    return m_isLocal ? m_localPin : QByteArray::fromBase64(m_linkId.toLatin1());
 }
 
 // What connecting to or following a runner failing means. A refusal isn't tried again.

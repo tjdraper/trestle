@@ -1,11 +1,19 @@
 #include "App/AppSession.h"
 
-AppSession::AppSession(QSettings& settings)
-    : m_runners(m_keyring, RunnerLink::local()), m_localRunner(LocalRunnerService::Programs::find()), m_firstRun(settings) {
+#include <QClipboard>
+#include <QGuiApplication>
+
+AppSession::AppSession(QSettings& settings, const QString& stateFolder)
+    : m_runners(m_keyring, RunnerLink::local()), m_localRunner(LocalRunnerService::Programs::find()), m_firstRun(settings),
+      m_dashboard(m_runners, settings), m_commands(m_dashboard, [](const QString& text) { QGuiApplication::clipboard()->setText(text); }),
+      m_tabs(m_runners, stateFolder + QStringLiteral("/open-windows.json")),
+      m_palette(m_runners, m_tabs, stateFolder + QStringLiteral("/command-palette.json")) {
     connect(&m_localRunner, &LocalRunnerService::installed, m_runners.local(), &RunnerLink::reconnect);
+    connect(&m_commands, &SessionCommands::openRequested, &m_tabs, &SessionTabs::open);
 }
 
 QCoro::Task<> AppSession::start() {
+    m_tabs.restore();
     co_await m_localRunner.check();
     co_await m_runners.start();
     const bool runsLocally = m_localRunner.state() == LocalRunnerService::State::On || m_runners.local()->isConnected();
@@ -14,4 +22,47 @@ QCoro::Task<> AppSession::start() {
     if (m_firstRun.opensAtLaunch(runsLocally, hasPaired)) {
         m_firstRun.request();
     }
+}
+
+void AppSession::newSessionFromDashboard() {
+    const SidebarPlace& place = m_dashboard.sidebar()->place();
+    QString folder;
+    for (RunnerLink* link : m_runners.links()) {
+        if (place.isProject() && link->linkId() == place.runnerId) {
+            folder = link->sessions().project(place.projectId).value_or(Project()).path;
+        }
+    }
+    m_tabs.newSession(place.runnerId, folder);
+}
+
+void AppSession::newSessionLike(SessionTab* tab) {
+    QString runnerId;
+    QString folder;
+    if (tab != nullptr && tab->draft() != nullptr) {
+        const RunnerLink* link = tab->draft()->link();
+        runnerId = link == nullptr ? QString() : link->linkId();
+        folder = tab->draft()->folder();
+    } else if (tab != nullptr && tab->follower() != nullptr) {
+        runnerId = tab->follower()->reference().runnerId;
+        folder = tab->follower()->folder();
+    }
+    m_tabs.newSession(runnerId, folder);
+}
+
+void AppSession::bringForward(QWindow* window, const QString& activationToken) {
+    // Qt's Wayland plugin activates with this variable's token when there is one. X11 reads its
+    // startup ID only as the app starts, so there the window manager decides.
+    if (!activationToken.isEmpty() && QGuiApplication::platformName() == QStringLiteral("wayland")) {
+        qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
+    }
+    window->show();
+    window->raise();
+    window->requestActivate();
+}
+
+void AppSession::showSettings(const QString& runnerId) {
+    if (!runnerId.isEmpty()) {
+        m_runners.choose(runnerId);
+    }
+    emit settingsRequested();
 }

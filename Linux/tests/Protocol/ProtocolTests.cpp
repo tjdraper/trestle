@@ -4,6 +4,7 @@
 #include "Protocol/Frame.h"
 #include "Protocol/PairingCode.h"
 #include "Protocol/RunnerConnection.h"
+#include "Protocol/SessionLink.h"
 #include "Signatures.h"
 
 #include <QCoro/QCoroTask>
@@ -211,9 +212,11 @@ private slots:
 
     void everyRunnerMessageInEveryFixtureDecodes() {
         // Arrange
-        const QStringList decoded{QStringLiteral("connection/closing"),  QStringLiteral("line/changed"),
-                                  QStringLiteral("settings/changed"),    QStringLiteral("line/login/prompt"),
-                                  QStringLiteral("line/login/finished"), QStringLiteral("pairing/completed")};
+        const QStringList decoded{
+            QStringLiteral("connection/closing"), QStringLiteral("line/changed"),        QStringLiteral("settings/changed"),
+            QStringLiteral("line/login/prompt"),  QStringLiteral("line/login/finished"), QStringLiteral("pairing/completed"),
+            QStringLiteral("projects/changed"),   QStringLiteral("sessions/changed"),    QStringLiteral("session/event"),
+            QStringLiteral("session/caughtUp"),   QStringLiteral("session/reset"),       QStringLiteral("session/state")};
         QSet<QString> seen;
 
         for (const QString& name : Fixture::names()) {
@@ -257,6 +260,52 @@ private slots:
             }
         }
         QVERIFY(checked > 4);
+    }
+
+    void everySessionProjectAndHitInAnAnswerDecodes() {
+        // Arrange
+        int sessions = 0;
+        int projects = 0;
+        int hits = 0;
+
+        for (const QString& name : Fixture::names()) {
+            for (const Fixture::Step& step : Fixture::load(name).exchange) {
+                // Act, Assert
+                const QJsonObject result = step.message.value(u"result").toObject();
+                for (const auto& session : result.value(u"sessions").toArray()) {
+                    const std::optional<SessionSummary> read = SessionSummary::read(session.toObject());
+                    QVERIFY2(read && read->state != SessionState::Unknown && read->updatedAt.isValid(), qPrintable(name));
+                    ++sessions;
+                }
+                const QList<Project> listed = Project::readList(result);
+                QCOMPARE(listed.size(), result.value(u"projects").toArray().size());
+                projects += static_cast<int>(listed.size());
+                const SearchPage page = SearchPage::read(result);
+                QCOMPARE(page.hits.size(), result.value(u"hits").toArray().size());
+                hits += static_cast<int>(page.hits.size());
+            }
+        }
+        QVERIFY(sessions > 0 && projects > 0 && hits > 0);
+    }
+
+    void aSessionLinkIsTheOneTheSpecSays() {
+        // Arrange
+        QFile file(QStringLiteral(FIXTURES "/../session-links.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonArray links = QJsonDocument::fromJson(file.readAll()).object().value(u"valid").toArray();
+        QVERIFY(!links.isEmpty());
+
+        for (const auto& value : links) {
+            const QJsonObject link = value.toObject();
+
+            // Act
+            const QByteArray pin = QByteArray::fromBase64(link.value(u"keyHash").toString().toLatin1());
+            const QString text = SessionLink::text(pin, link.value(u"sessionId").toString());
+
+            // Assert
+            QCOMPARE(text, link.value(u"link").toString());
+        }
+        QVERIFY(SessionLink::text({}, QStringLiteral("claude:1")).isEmpty());
     }
 
     void aLocalConnectionIsSignedInFromHello() {

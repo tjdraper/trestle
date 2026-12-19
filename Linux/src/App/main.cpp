@@ -1,5 +1,6 @@
 #include "App/AppSession.h"
 #include "App/JournalLog.h"
+#include "App/RunningCopy.h"
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -9,6 +10,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+#include <cstdio>
 #include <memory>
 
 namespace {
@@ -19,10 +21,16 @@ QString settingsPath() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/trestle/trestle-app.conf");
 }
 
+QString stateFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/trestle-app");
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
     JournalLog::install();
+    // Before Qt starts, which takes it out of the environment.
+    const QString activationToken = RunningCopy::activationToken();
     const QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("trestle"));
     // No display name: Qt adds it to the end of every window title on Linux.
@@ -31,9 +39,19 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setDesktopFileName(QStringLiteral("trestle"));
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/trestle.svg")));
 
+    RunningCopy runningCopy(RunningCopy::defaultDirectory());
+    if (!runningCopy.claim()) {
+        if (runningCopy.handOff(activationToken)) {
+            return 0;
+        }
+        qCCritical(lcApp) << "Another copy is running but didn't answer";
+        std::fputs("Trestle is already running but didn't answer. Quit it and try again.\n", stderr);
+        return 1;
+    }
+
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
     QSettings settings(settingsPath(), QSettings::IniFormat);
-    AppSession session(settings);
+    AppSession session(settings, stateFolder());
     // Destroyed before the session its windows are bound to.
     auto engine = std::make_unique<QQmlApplicationEngine>();
     QObject::connect(
@@ -43,6 +61,7 @@ int main(int argc, char* argv[]) {
     if (engine->rootObjects().isEmpty()) {
         return 1;
     }
+    QObject::connect(&runningCopy, &RunningCopy::launched, session.tabs(), &SessionTabs::bringForward);
     session.start();
     qCInfo(lcApp) << "Started" << TRESTLE_VERSION << "on" << QGuiApplication::platformName();
     const int status = QGuiApplication::exec();

@@ -1,13 +1,18 @@
 #pragma once
 
+#include "CommandPalette/CommandPalette.h"
+#include "Dashboard/DashboardModel.h"
+#include "Dashboard/SessionCommands.h"
 #include "FirstRun/FirstRun.h"
 #include "Pairing/DeviceKeyring.h"
 #include "Runners/RunnersStore.h"
 #include "Runners/ThisComputer/LocalRunnerService.h"
+#include "Tabs/SessionTabs.h"
 
 #include <QCoro/QCoroTask>
 #include <QObject>
 #include <QSettings>
+#include <QWindow>
 #include <QtQmlIntegration>
 
 // What every window shares, from launch until the app quits.
@@ -19,21 +24,46 @@ class AppSession : public QObject {
     Q_PROPERTY(RunnersStore* runners READ runners CONSTANT)
     Q_PROPERTY(LocalRunnerService* localRunner READ localRunner CONSTANT)
     Q_PROPERTY(FirstRun* firstRun READ firstRun CONSTANT)
+    Q_PROPERTY(DashboardModel* dashboard READ dashboard CONSTANT)
+    Q_PROPERTY(SessionCommands* commands READ commands CONSTANT)
+    Q_PROPERTY(SessionTabs* tabs READ tabs CONSTANT)
+    Q_PROPERTY(CommandPalette* palette READ palette CONSTANT)
 
 public:
-    explicit AppSession(QSettings& settings);
+    // `stateFolder` holds what the app remembers between launches, such as its open windows.
+    AppSession(QSettings& settings, const QString& stateFolder);
 
-    // Connects to every runner, and opens the first run when it's needed. The windows are made by
-    // then.
+    // Brings back the windows, connects to every runner, and opens the first run when it's needed.
     QCoro::Task<> start();
+
+    // A draft tab where the dashboard points.
+    Q_INVOKABLE void newSessionFromDashboard();
+    // A draft tab on the runner and folder of another session's tab.
+    Q_INVOKABLE void newSessionLike(SessionTab* tab);
+    // With the token a later launch was given, which on Wayland is the only way GNOME and KDE raise a
+    // window rather than flash it.
+    Q_INVOKABLE static void bringForward(QWindow* window, const QString& activationToken = {});
+    // The runner's page in the settings window.
+    Q_INVOKABLE void showSettings(const QString& runnerId = {});
 
     [[nodiscard]] RunnersStore* runners() { return &m_runners; }
     [[nodiscard]] LocalRunnerService* localRunner() { return &m_localRunner; }
     [[nodiscard]] FirstRun* firstRun() { return &m_firstRun; }
+    [[nodiscard]] DashboardModel* dashboard() { return &m_dashboard; }
+    [[nodiscard]] SessionCommands* commands() { return &m_commands; }
+    [[nodiscard]] SessionTabs* tabs() { return &m_tabs; }
+    [[nodiscard]] CommandPalette* palette() { return &m_palette; }
+
+signals:
+    void settingsRequested();
 
 private:
     SecretServiceKeyring m_keyring;
     RunnersStore m_runners;
     LocalRunnerService m_localRunner;
     FirstRun m_firstRun;
+    DashboardModel m_dashboard;
+    SessionCommands m_commands;
+    SessionTabs m_tabs;
+    CommandPalette m_palette;
 };

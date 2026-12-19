@@ -294,6 +294,7 @@ void RunnerConnection::nameRunner(const QJsonValue& runner) {
     if (runner.isObject()) {
         m_runnerName = runner.toObject().value(u"name").toString();
         m_runnerVersion = runner.toObject().value(u"version").toString();
+        m_runnerKeyHash = JsonReading::keyHash(runner.toObject().value(u"keyHash"));
     }
 }
 

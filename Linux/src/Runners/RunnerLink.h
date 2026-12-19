@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Dashboard/RunnerSessions.h"
 #include "Pairing/DeviceRow.h"
 #include "Protocol/RunnerConnection.h"
 #include "Runners/Login/LineLogin.h"
@@ -92,6 +93,8 @@ public:
     Q_INVOKABLE void revoke(const QString& deviceId);
 
     [[nodiscard]] QCoro::Task<std::optional<Failure>> update(RunnerSettings changed);
+    // Asks the runner for something whose answer holds nothing to read, and says why it failed.
+    [[nodiscard]] QCoro::Task<std::optional<Failure>> ask(QString method, QJsonObject params);
 
     [[nodiscard]] QString linkId() const { return m_linkId; }
     [[nodiscard]] QString name() const { return m_name; }
@@ -111,6 +114,9 @@ public:
     [[nodiscard]] QList<DeviceRow> devices() const;
     [[nodiscard]] QString devicesFailure() const { return m_devicesFailure; }
     [[nodiscard]] const std::optional<RunnerSettings>& settings() const { return m_settings; }
+    [[nodiscard]] RunnerSessions& sessions() { return m_sessions; }
+    // SHA-256 of the runner's public key, or empty for this computer's until it has connected.
+    [[nodiscard]] QByteArray pin() const;
     // Null while the runner isn't connected.
     [[nodiscard]] RunnerConnection::Ptr connection() const { return isConnected() ? m_connection : nullptr; }
 
@@ -120,6 +126,8 @@ signals:
     void devicesChanged();
     void settingsChanged();
     void loginChanged();
+    // Everything the runner sends unasked, in order, for whoever follows a session on it.
+    void notified(const RunnerNotification::Any& notification);
     // A device paired through a window on this runner.
     void devicePaired(const QString& pairingId, const QString& deviceName);
 
@@ -162,4 +170,6 @@ private:
     QList<Device> m_devices;
     QString m_devicesFailure;
     std::optional<RunnerSettings> m_settings;
+    RunnerSessions m_sessions;
+    QByteArray m_localPin;
 };

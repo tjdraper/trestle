@@ -3,12 +3,15 @@
 #include "Protocol/MessageTransport.h"
 #include "Runners/RunnerLink.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
 
+#include <functional>
 #include <memory>
+#include <optional>
 
 // A runner in memory, on the other side of a link's connections.
 class FakeRunner {
@@ -21,7 +24,8 @@ public:
         void send(const QByteArray& message) override {
             const QJsonObject request = QJsonDocument::fromJson(message).object();
             m_runner.asked.append(request);
-            QJsonObject answer = m_runner.answer(request.value(u"method").toString());
+            const std::optional<QJsonObject> chosen = m_runner.answering ? m_runner.answering(request) : std::nullopt;
+            QJsonObject answer = chosen ? *chosen : m_runner.answer(request.value(u"method").toString());
             if (answer.isEmpty()) {
                 return;
             }
@@ -50,6 +54,8 @@ public:
     // Answers that replace the ones below, by method, each with a `result` or an `error`. An empty
     // one leaves the request waiting.
     QHash<QString, QJsonObject> answers;
+    // Answers ahead of those, when it has one, for an answer that depends on what's asked.
+    std::function<std::optional<QJsonObject>(const QJsonObject&)> answering;
     // What connecting fails with, while it does.
     std::optional<Failure> away;
     int connections = 0;
@@ -91,6 +97,31 @@ public:
                                                          {QStringLiteral("closeIdleSessionsAfter"), 600},
                                                          {QStringLiteral("listenAddresses"), QJsonArray::fromStringList(addresses)},
                                                          {QStringLiteral("listenPort"), 4485}}}};
+    }
+
+    // A session as `sessions/list` gives it, with `fields` in place of its own.
+    [[nodiscard]] static QJsonObject session(const QString& id, const QJsonObject& fields = {}) {
+        QJsonObject session{{QStringLiteral("sessionId"), QString(QStringLiteral("claude:") + id)},
+                            {QStringLiteral("lineId"), QStringLiteral("claude")},
+                            {QStringLiteral("projectId"), QStringLiteral("p_1")},
+                            {QStringLiteral("cwd"), QStringLiteral("/home/someone/notes")},
+                            {QStringLiteral("title"), id},
+                            {QStringLiteral("updatedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+                            {QStringLiteral("state"), QStringLiteral("idle")}};
+        for (auto field = fields.begin(); field != fields.end(); ++field) {
+            session.insert(field.key(), field.value());
+        }
+        return session;
+    }
+    [[nodiscard]] static QJsonObject project(const QString& id, bool favorite = false) {
+        return {{QStringLiteral("projectId"), id},
+                {QStringLiteral("path"), QString(QStringLiteral("/home/someone/") + id)},
+                {QStringLiteral("name"), id},
+                {QStringLiteral("favorite"), favorite}};
+    }
+    void lists(const QJsonArray& sessions, const QJsonArray& projects = {project(QStringLiteral("p_1"))}) {
+        answers.insert(QStringLiteral("sessions/list"), result({{QStringLiteral("sessions"), sessions}}));
+        answers.insert(QStringLiteral("projects/list"), result({{QStringLiteral("projects"), projects}}));
     }
 
 private:

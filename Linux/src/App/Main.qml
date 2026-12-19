@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 import Trestle
@@ -8,9 +10,16 @@ QtObject {
 
     required property AppSession session
 
-    property RunnersWindow runners: RunnersWindow {
+    property Instantiator tabWindows: Instantiator {
+        model: root.session.tabs
+
+        delegate: TabWindow {
+            session: root.session
+        }
+    }
+
+    property RunnersWindow settings: RunnersWindow {
         session: root.session
-        visible: true
     }
 
     property FirstRunWindow welcome: FirstRunWindow {
@@ -21,9 +30,15 @@ QtObject {
         target: root.session.firstRun
 
         function onRequested() {
-            root.welcome.show();
-            root.welcome.raise();
-            root.welcome.requestActivate();
+            root.session.bringForward(root.welcome);
+        }
+    }
+
+    property Connections sessionConnections: Connections {
+        target: root.session
+
+        function onSettingsRequested() {
+            root.session.bringForward(root.settings);
         }
     }
 }
