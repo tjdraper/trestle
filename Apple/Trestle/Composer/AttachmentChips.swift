@@ -44,11 +44,14 @@ struct AttachButton: View {
         .menuIndicator(.hidden)
         .menuStyle(.button)
         .buttonStyle(ComposerCircleButtonStyle())
-        .photosPicker(isPresented: $isChoosingPhotos, selection: $photos, matching: .images, preferredItemEncoding: .compatible)
+        // As they are, since photos are made JPEG here, and converting a long video takes minutes.
+        .photosPicker(
+            isPresented: $isChoosingPhotos, selection: $photos, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
+        )
         .onChange(of: photos) { _, chosen in
             guard !chosen.isEmpty else { return }
             photos = []
-            Task { attach(await PromptAttachment.photos(chosen)) }
+            Task { attach(await PromptAttachment.fromLibrary(chosen)) }
         }
         .fileImporter(isPresented: $isChoosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             attach(((try? result.get()) ?? []).compactMap(PromptAttachment.init(copying:)))

@@ -138,17 +138,31 @@ extension PromptAttachment {
         self.init(file: copy)
     }
 
-    /// Photos from the library, as JPEG. A photo is often HEIC, which the agent can't read, and
-    /// larger than the 5 MiB the runner takes into a prompt. Claude scales an image down to about
-    /// 1,600 pixels on its longest side anyway, so nothing it would see is lost.
-    static func photos(_ items: [PhotosPickerItem]) async -> [PromptAttachment] {
+    /// Photos and videos from the library, in the order they were chosen.
+    static func fromLibrary(_ items: [PhotosPickerItem]) async -> [PromptAttachment] {
+        let photoCount = items.count { !LibraryVideo.isOne($0.supportedContentTypes) }
+        var photoNumber = 0
         var found: [PromptAttachment] = []
-        for (index, item) in items.enumerated() {
-            guard let data = try? await item.loadTransferable(type: Data.self), let jpeg = await jpeg(from: data) else { continue }
-            let name = items.count == 1 ? "Photo.jpg" : "Photo \(index + 1).jpg"
-            found.append(PromptAttachment(source: .pasted(jpeg), name: name, mimeType: "image/jpeg", size: Int64(jpeg.count)))
+        for item in items {
+            if LibraryVideo.isOne(item.supportedContentTypes) {
+                guard let video = try? await item.loadTransferable(type: LibraryVideo.self),
+                      let attachment = PromptAttachment(file: video.url) else { continue }
+                found.append(attachment)
+            } else {
+                photoNumber += 1
+                let name = photoCount == 1 ? "Photo.jpg" : "Photo \(photoNumber).jpg"
+                if let photo = await photo(item, name: name) { found.append(photo) }
+            }
         }
         return found
+    }
+
+    /// As JPEG. A photo is often HEIC, which the agent can't read, and larger than the 5 MiB the
+    /// runner takes into a prompt. Claude scales an image down to about 1,600 pixels on its longest
+    /// side anyway, so nothing it would see is lost.
+    private static func photo(_ item: PhotosPickerItem, name: String) async -> PromptAttachment? {
+        guard let data = try? await item.loadTransferable(type: Data.self), let jpeg = await jpeg(from: data) else { return nil }
+        return PromptAttachment(source: .pasted(jpeg), name: name, mimeType: "image/jpeg", size: Int64(jpeg.count))
     }
 
     @concurrent

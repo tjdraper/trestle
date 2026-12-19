@@ -100,3 +100,4 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F8:** Coming back to the app while a long session loads over a slow connection goes on loading it rather than starting it over.
 - [x] **F8:** On the home network with Tailscale on, the iPhone app chooses the runner's LAN address. Tailscale still carries it when the tailnet has a route to that address, as Ivy's does.
 - [ ] **F6:** Flicking up through a long session, with many collapsed tool calls, glides smoothly on the iPhone and the iPad, with nothing jumping back during the glide or as it stops.
+- [ ] **F6:** Photo Library in the + menu offers videos beside photos, on the iPhone and the iPad. A chosen video attaches under its own name and reaches the agent as a file.
