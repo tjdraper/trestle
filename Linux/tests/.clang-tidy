@@ -1,0 +1,4 @@
+# The check for an empty optional can't see that QVERIFY returns when one is.
+InheritParentConfig: true
+Checks: >
+  -bugprone-unchecked-optional-access

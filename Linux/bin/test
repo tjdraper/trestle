@@ -1,7 +1,17 @@
 #!/bin/sh
 # Builds, then runs every Qt Test binary offscreen. Extra arguments go to ctest.
+# --ubuntu builds and runs them in the Ubuntu 22.04 container, since GCC 11 miscompiles some
+# coroutine code in ways that only show when the tests run.
 set -eu
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+
+if [ "${1:-}" = "--ubuntu" ]; then
+    shift
+    # $@ is for the container's shell to expand.
+    # shellcheck disable=SC2016
+    exec "$ROOT/bin/build" --ubuntu-run 'bin/test "$@"' "$@"
+fi
+
 "$ROOT/bin/build"
-QT_QPA_PLATFORM=offscreen ctest --test-dir "$ROOT/build/clu" --output-on-failure "$@"
+QT_QPA_PLATFORM=offscreen ctest --test-dir "$ROOT/${BUILD_DIR:-build/clu}" --output-on-failure "$@"

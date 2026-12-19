@@ -14,7 +14,7 @@ A Trestle runner starts coding agents that run commands on its computer as you. 
 
 **Devices.** Each device makes its own key when it pairs, and signs in by signing a fresh challenge with it. Without signing in, a runner answers only a health check, a sign-in challenge, and pairing while a pairing window is open, and reads no more of any other request than its envelope. Failed sign-ins and pairing attempts are rate limited per address and per device. Any paired device can list and revoke the others.
 
-**Pairing.** A pairing code carries the runner's key hash and a one-time token, and expires after about five minutes. There's no short code to type, since that would mean trusting the network for the key. Opening a pairing window needs you at a device: Touch ID or your password on the Mac, your account password on Linux, or Face ID, Touch ID, or the passcode on a paired iPhone or iPad. An agent on the runner's socket can't open one.
+**Pairing.** A pairing code carries the runner's key hash and a one-time token, and expires after about five minutes. There's no short code to type, since that would mean trusting the network for the key. Opening a pairing window needs you at a device: Touch ID or your password on the Mac, your account password on Linux, for its own runner and for one on another computer, or Face ID, Touch ID, or the passcode on a paired iPhone or iPad. An agent on the runner's socket can't open one.
 
 **A person answers.** Permission requests and forms are answered only by a person, in an app's native interface or at an interactive terminal after a confirmation, and so is switching a session to a more permissive mode. Agents can start, prompt, follow, and cancel sessions through the `trestle` command, but the CLI refuses to answer without a terminal, and the runner refuses a client that says it has no person.
 
@@ -40,4 +40,5 @@ A runner can pair with another runner as a device, so a session on one computer 
 
 - **Your account on a runner's computer.** Anything running as you there can use the runner's socket, its sessions, and, when it has paired with other runners, theirs.
 - **Agents driving a terminal.** The CLI's terminal check stops an agent that runs `trestle` as a command, but not one that drives it through a pseudo-terminal and types the confirmation itself.
-- **A modified client.** The runner can't tell that a device's presence key needs Face ID or Touch ID. Trestle's own apps keep it in the Secure Enclave behind your presence, and a modified client could register an ordinary key when it pairs.
+- **Guessing your Linux password.** The Linux app keeps each presence key in your keyring, encrypted with your account password through scrypt. A program running as you that reads your unlocked keyring can try passwords against it as fast as its hardware allows, so a weak password can be found that way.
+- **A modified client.** The runner can't tell that a device's presence key needs Face ID or Touch ID. Trestle's own apps keep it in the Secure Enclave behind your presence, or on Linux encrypted with your account password, and a modified client could register an ordinary key when it pairs.

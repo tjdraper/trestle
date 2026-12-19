@@ -12,7 +12,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # The oldest Qt the code supports is the one the Ubuntu 22.04 container builds with.
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network DBus Svg Concurrent Test)
+find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
 qt_standard_project_setup(REQUIRES 6.12)
 
 option(TRESTLE_CLANG_TIDY "Run clang-tidy on the app's own sources as they compile" ON)
@@ -26,6 +27,9 @@ function(trestle_strict target)
     endif()
 endfunction()
 
+include(cmake/Dependencies.cmake)
+
 add_subdirectory(src)
 
 enable_testing()
+add_subdirectory(tests)

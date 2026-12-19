@@ -1,0 +1,128 @@
+#pragma once
+
+#include "Protocol/MessageTransport.h"
+#include "Runners/RunnerLink.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QList>
+
+#include <memory>
+
+// A runner in memory, on the other side of a link's connections.
+class FakeRunner {
+public:
+    class Transport : public MessageTransport {
+    public:
+        explicit Transport(FakeRunner& runner) : m_runner(runner) {}
+
+        void start() override {}
+        void send(const QByteArray& message) override {
+            const QJsonObject request = QJsonDocument::fromJson(message).object();
+            m_runner.asked.append(request);
+            QJsonObject answer = m_runner.answer(request.value(u"method").toString());
+            if (answer.isEmpty()) {
+                return;
+            }
+            answer.insert(u"id", request.value(u"id"));
+            deliver(answer);
+        }
+        void close() override {
+            if (!m_isClosed) {
+                m_isClosed = true;
+                emit closed();
+            }
+        }
+        // From the event loop, as a socket's would come.
+        void deliver(const QJsonObject& message) {
+            QMetaObject::invokeMethod(
+                this, [this, message] { emit received({QJsonDocument(message).toJson(QJsonDocument::Compact)}); }, Qt::QueuedConnection);
+        }
+
+    private:
+        FakeRunner& m_runner;
+        bool m_isClosed = false;
+    };
+
+    // Every request, in order.
+    QList<QJsonObject> asked;
+    // Answers that replace the ones below, by method, each with a `result` or an `error`. An empty
+    // one leaves the request waiting.
+    QHash<QString, QJsonObject> answers;
+    // What connecting fails with, while it does.
+    std::optional<Failure> away;
+    int connections = 0;
+    std::shared_ptr<Transport> transport;
+
+    [[nodiscard]] RunnerLink::Ptr link(bool isLocal) {
+        return RunnerLink::make(QStringLiteral("fake"), QStringLiteral("Clu"), isLocal, [this] { return connect(); });
+    }
+
+    void notify(const QString& method, const QJsonObject& params) const {
+        transport->deliver({{QStringLiteral("method"), method}, {QStringLiteral("params"), params}});
+    }
+
+    [[nodiscard]] QList<QJsonObject> paramsOf(const QString& method) const {
+        QList<QJsonObject> found;
+        for (const QJsonObject& request : asked) {
+            if (request.value(u"method").toString() == method) {
+                found.append(request.value(u"params").toObject());
+            }
+        }
+        return found;
+    }
+
+    [[nodiscard]] static QJsonObject result(const QJsonObject& value) { return {{QStringLiteral("result"), value}}; }
+    [[nodiscard]] static QJsonObject error(int code, const QString& message, const QJsonObject& data = {}) {
+        return {{QStringLiteral("error"),
+                 QJsonObject{{QStringLiteral("code"), code}, {QStringLiteral("message"), message}, {QStringLiteral("data"), data}}}};
+    }
+    [[nodiscard]] static QJsonObject line(const QString& login, const QJsonObject& harness = {},
+                                          const QString& state = QStringLiteral("running")) {
+        return {{QStringLiteral("lineId"), QStringLiteral("claude")},
+                {QStringLiteral("name"), QStringLiteral("Claude")},
+                {QStringLiteral("state"), state},
+                {QStringLiteral("harness"), harness},
+                {QStringLiteral("login"), QJsonObject{{QStringLiteral("state"), login}}}};
+    }
+    [[nodiscard]] static QJsonObject settings(const QStringList& addresses = {}) {
+        return {{QStringLiteral("settings"), QJsonObject{{QStringLiteral("allowRunners"), false},
+                                                         {QStringLiteral("closeIdleSessionsAfter"), 600},
+                                                         {QStringLiteral("listenAddresses"), QJsonArray::fromStringList(addresses)},
+                                                         {QStringLiteral("listenPort"), 4485}}}};
+    }
+
+private:
+    QCoro::Task<Outcome<RunnerConnection::Ptr>> connect() {
+        ++connections;
+        if (away) {
+            co_return *away;
+        }
+        transport = std::make_shared<Transport>(*this);
+        const ClientHello hello{.name = QStringLiteral("Trestle"), .version = QStringLiteral("0.1.0"), .platform = QStringLiteral("Linux")};
+        co_return co_await RunnerConnection::open(transport, hello);
+    }
+
+    [[nodiscard]] QJsonObject answer(const QString& method) const {
+        if (answers.contains(method)) {
+            return answers.value(method);
+        }
+        if (method == u"hello") {
+            return result({{QStringLiteral("protocolVersion"), 1},
+                           {QStringLiteral("signedIn"), true},
+                           {QStringLiteral("runner"), QJsonObject{{QStringLiteral("name"), QStringLiteral("Clu")},
+                                                                  {QStringLiteral("version"), QStringLiteral("1.0")}}}});
+        }
+        if (method == u"lines/list") {
+            return result({{QStringLiteral("lines"), QJsonArray{line(QStringLiteral("authenticated"))}}});
+        }
+        if (method == u"settings/get") {
+            return result(settings());
+        }
+        if (method == u"devices/list") {
+            return result({{QStringLiteral("devices"), QJsonArray()}});
+        }
+        return result({});
+    }
+};

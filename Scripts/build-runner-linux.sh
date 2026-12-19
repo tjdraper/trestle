@@ -17,7 +17,7 @@ cd -P "$(dirname "$0")/.."
 
 version="${1:-$(git describe --tags --always --dirty)}"
 out="build/runner-linux"
-image="trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5"
+image="trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5-ssl"
 
 docker image inspect "$image" > /dev/null 2>&1 ||
     docker build -t "$image" Linux/packaging/ubuntu-22.04

@@ -1,19 +1,29 @@
 #!/bin/sh
-# Builds the app into build/clu, Debug unless CMAKE_BUILD_TYPE says otherwise.
+# Builds the app and its tests into build/clu, Debug unless CMAKE_BUILD_TYPE says otherwise.
 # --ubuntu builds the same in the Ubuntu 22.04 container the AppImage is built in, into
 # build/ubuntu-22.04, so C++ that GCC 11 can't compile fails the day it's written.
+# --ubuntu-run '<script>' runs a script there in place of the build, as `bin/test --ubuntu` does.
 set -eu
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
-IMAGE=trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5
+IMAGE=trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5-ssl
 
-if [ "${1:-}" = "--ubuntu" ]; then
+if [ "${1:-}" = "--ubuntu" ] || [ "${1:-}" = "--ubuntu-run" ]; then
+    # $@ is for the container's shell to expand.
+    # shellcheck disable=SC2016
+    SCRIPT='bin/build "$@"'
+    if [ "$1" = "--ubuntu-run" ]; then
+        SCRIPT="$2"
+        shift
+    fi
     shift
     docker image inspect "$IMAGE" >/dev/null 2>&1 ||
         docker build -t "$IMAGE" "$ROOT/packaging/ubuntu-22.04"
+    # The protocol's fixtures too, where /src/.. puts them, since the tests read them.
     exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+        --volume "$ROOT/../Protocol:/Protocol:ro" \
         --volume "$ROOT:/src" --workdir /src "$IMAGE" \
-        sh -c 'BUILD_DIR=build/ubuntu-22.04 bin/build "$@"' build "$@"
+        sh -c "BUILD_DIR=build/ubuntu-22.04; export BUILD_DIR; $SCRIPT" build "$@"
 fi
 
 BUILD_DIR="$ROOT/${BUILD_DIR:-build/clu}"

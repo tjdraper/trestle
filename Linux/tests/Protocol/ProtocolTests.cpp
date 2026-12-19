@@ -1,0 +1,360 @@
+#include "Fixture.h"
+#include "Protocol/AddressRace.h"
+#include "Protocol/DeviceKey.h"
+#include "Protocol/Frame.h"
+#include "Protocol/PairingCode.h"
+#include "Protocol/RunnerConnection.h"
+#include "Signatures.h"
+
+#include <QCoro/QCoroTask>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QtTest>
+
+namespace {
+
+const ClientHello hello{.name = QStringLiteral("Trestle"), .version = QStringLiteral("0.1.0"), .platform = QStringLiteral("Linux")};
+
+// A connection that has said hello over a fixture.
+struct Played {
+    std::shared_ptr<FixtureTransport> transport;
+    Outcome<RunnerConnection::Ptr> opened;
+};
+
+Played play(const QString& fixture, const QString& connection) {
+    auto transport = std::make_shared<FixtureTransport>(Fixture::load(fixture), connection);
+    return {.transport = transport, .opened = QCoro::waitFor(RunnerConnection::open(transport, hello))};
+}
+
+RunnerConnection::Answer ask(const RunnerConnection::Ptr& connection, const QString& method, const QJsonObject& params = {}) {
+    QFuture<RunnerConnection::Answer> answer = connection->call(method, params);
+    if (!QTest::qWaitFor([&answer] { return answer.isFinished(); })) {
+        return Failure{.kind = Failure::Kind::Closed, .message = QStringLiteral("no answer"), .data = {}};
+    }
+    return answer.result();
+}
+
+QString codeHolding(const QJsonObject& body) {
+    return QStringLiteral("trestle-pair-1.") +
+           QString::fromLatin1(
+               QJsonDocument(body).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+}
+
+QList<RunnerAddress> addresses(const QStringList& texts) {
+    QList<RunnerAddress> read;
+    for (const QString& text : texts) {
+        read.append(RunnerAddress::read(text).value_or(RunnerAddress()));
+    }
+    return read;
+}
+
+const QString lan = QStringLiteral("10.0.0.9:4485");
+const QString tailscale = QStringLiteral("100.115.153.27:4485");
+
+} // namespace
+
+class ProtocolTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void messagesSplitAcrossReadsComeOutWhole() {
+        // Arrange
+        const QByteArray first = *Frame::encode(R"({"a":1})");
+        const QByteArray stream = first + *Frame::encode(R"({"bb":22})");
+        Frame::Reader reader;
+
+        // Act
+        const auto fromHead = reader.append(stream.first(3));
+        const auto fromMiddle = reader.append(stream.sliced(3, first.size()));
+        const auto fromTail = reader.append(stream.sliced(3 + first.size()));
+
+        // Assert
+        QVERIFY(fromHead && fromHead->isEmpty());
+        QVERIFY(fromMiddle && fromTail);
+        QCOMPARE(*fromMiddle, QList<QByteArray>{R"({"a":1})"});
+        QCOMPARE(*fromTail, QList<QByteArray>{R"({"bb":22})"});
+    }
+
+    void aMessageOverTheLimitIsRefusedFromItsLengthAlone() {
+        QVERIFY(!Frame::Reader().append(QByteArray::fromHex("01000001")));
+        QVERIFY(Frame::Reader().append(QByteArray::fromHex("01000000")));
+        QVERIFY(!Frame::Reader().append(QByteArray::fromHex("00000000")));
+        QVERIFY(!Frame::encode({}));
+        QVERIFY(!Frame::encode(QByteArray(Frame::maxMessageSize + 1, ' ')));
+    }
+
+    void aPairingCodeReadsAsTheRunnerWritesItAndAsATerminalWrapsIt() {
+        // Arrange
+        const QByteArray pin(32, '\x09');
+        QString text = codeHolding({{QStringLiteral("name"), QStringLiteral("Clu")},
+                                    {QStringLiteral("addresses"), QJsonArray{QStringLiteral("[fd7a::2]:4485"), tailscale}},
+                                    {QStringLiteral("keyHash"), QString::fromLatin1(pin.toBase64())},
+                                    {QStringLiteral("token"), QStringLiteral("tok")},
+                                    {QStringLiteral("expiresAt"), QStringLiteral("2026-12-14T16:05:00.123Z")}});
+        text.insert(40, QStringLiteral("\n"));
+
+        // Act
+        const std::optional<PairingCode> code = PairingCode::read(QStringLiteral("  ") + text + QStringLiteral("\n"));
+
+        // Assert
+        QVERIFY(code.has_value());
+        QCOMPARE(code->name, QStringLiteral("Clu"));
+        QCOMPARE(code->pin, pin);
+        QCOMPARE(code->addresses.size(), 2);
+        QCOMPARE(code->expiresAt.toUTC().time().hour(), 16);
+    }
+
+    void aPairingCodeWithoutAKeyToPinIsRefused() {
+        // Arrange: the fixture's code carries "example" where the key hash goes.
+        const Fixture fixture = Fixture::load(QStringLiteral("09-pairing.json"));
+        QString code;
+        for (const Fixture::Step& step : fixture.exchange) {
+            if (code.isEmpty()) {
+                code = step.message.value(u"result").toObject().value(u"code").toString();
+            }
+        }
+
+        // Act, Assert
+        QVERIFY(code.startsWith(u"trestle-pair-1."));
+        QVERIFY(!PairingCode::read(code));
+        QVERIFY(!PairingCode::read(QStringLiteral("not a code")));
+        QVERIFY(!PairingCode::read(QStringLiteral("trestle-pair-1.%%%")));
+    }
+
+    void addressesNeedAHostAndAPort() {
+        QVERIFY(RunnerAddress::read(QStringLiteral("100.64.0.2:4485")));
+        QCOMPARE(RunnerAddress::read(QStringLiteral("[::1]:4485"))->host, QStringLiteral("::1"));
+        for (const char* text : {"100.64.0.2", "[::1]4485", ":4485", "host:99999", "host:0", "[::1", "[]:1", ""}) {
+            QVERIFY2(!RunnerAddress::read(QString::fromLatin1(text)), text);
+        }
+    }
+
+    void tailscaleAddressesAreToldFromOthers() {
+        for (const char* text : {"100.64.0.1:1", "100.127.255.254:1", "[fd7a:115c:a1e0::1]:1"}) {
+            QVERIFY2(RunnerAddress::read(QString::fromLatin1(text))->isTailscale(), text);
+        }
+        for (const char* text : {"100.63.0.1:1", "100.128.0.1:1", "10.0.0.9:1", "192.168.1.2:1", "[fd00::1]:1", "studio.local:1"}) {
+            QVERIFY2(!RunnerAddress::read(QString::fromLatin1(text))->isTailscale(), text);
+        }
+    }
+
+    void theLocalNetworkWinsWhenItAnswersWhileTailscaleWaits() {
+        // Arrange
+        AddressRace race(addresses({tailscale, lan}));
+
+        // Act
+        race.connected(0);
+        const bool waited = race.isHolding() && !race.isOver();
+        race.connected(1);
+
+        // Assert
+        QVERIFY(waited);
+        QCOMPARE(race.winner(), std::optional<qsizetype>(1));
+    }
+
+    void tailscaleWinsOnceTheOthersHadTheirWaitOrFailed() {
+        // Arrange
+        AddressRace waited(addresses({tailscale, lan}));
+        AddressRace failedAfter(addresses({tailscale, lan}));
+        AddressRace failedBefore(addresses({tailscale, lan}));
+
+        // Act
+        waited.connected(0);
+        waited.waitOver();
+        failedAfter.connected(0);
+        failedAfter.failed(1);
+        failedBefore.failed(1);
+        failedBefore.connected(0);
+
+        // Assert
+        for (const AddressRace& race : {waited, failedAfter, failedBefore}) {
+            QVERIFY(race.isOver());
+            QCOMPARE(race.winner(), std::optional<qsizetype>(0));
+        }
+    }
+
+    void aRaceNobodyWinsEndsWithoutAWinner() {
+        // Arrange
+        AddressRace failed(addresses({tailscale, lan}));
+        AddressRace timedOut(addresses({lan}));
+
+        // Act
+        failed.failed(0);
+        const bool waited = !failed.isOver();
+        failed.failed(1);
+        timedOut.waitOver();
+
+        // Assert
+        QVERIFY(waited);
+        QVERIFY(failed.isOver() && !failed.winner());
+        QVERIFY(timedOut.isOver() && !timedOut.winner());
+        QVERIFY(AddressRace({}).isOver());
+    }
+
+    void aDeviceKeySignsAsTheRunnerChecksAndSurvivesBeingKept() {
+        // Arrange
+        const std::optional<DeviceKey> key = DeviceKey::generate();
+        QVERIFY(key.has_value());
+
+        // Act
+        const std::optional<DeviceKey> kept = DeviceKey::read(key->privateForm());
+
+        // Assert
+        QVERIFY(kept.has_value());
+        QCOMPARE(key->publicKey().size(), 65);
+        QCOMPARE(key->publicKey().at(0), '\x04');
+        QCOMPARE(kept->publicKey(), key->publicKey());
+        QVERIFY(isSignedBy(key->publicKey(), "statement", kept->sign("statement")));
+        QVERIFY(!isSignedBy(key->publicKey(), "another", kept->sign("statement")));
+        QVERIFY(!DeviceKey::read("not a key"));
+    }
+
+    void everyRunnerMessageInEveryFixtureDecodes() {
+        // Arrange
+        const QStringList decoded{QStringLiteral("connection/closing"),  QStringLiteral("line/changed"),
+                                  QStringLiteral("settings/changed"),    QStringLiteral("line/login/prompt"),
+                                  QStringLiteral("line/login/finished"), QStringLiteral("pairing/completed")};
+        QSet<QString> seen;
+
+        for (const QString& name : Fixture::names()) {
+            for (const Fixture::Step& step : Fixture::load(name).exchange) {
+                const QString method = step.message.value(u"method").toString();
+                if (!step.isFromRunner || !decoded.contains(method)) {
+                    continue;
+                }
+                // Act
+                const RunnerNotification::Any read = RunnerNotification::read(method, step.message.value(u"params").toObject());
+
+                // Assert
+                QVERIFY2(!std::holds_alternative<RunnerNotification::Other>(read), qPrintable(name + u' ' + method));
+                seen.insert(method);
+            }
+        }
+        QCOMPARE(seen.size(), decoded.size());
+    }
+
+    void everyLineDeviceAndSettingInAnAnswerDecodes() {
+        // Arrange
+        int checked = 0;
+
+        for (const QString& name : Fixture::names()) {
+            for (const Fixture::Step& step : Fixture::load(name).exchange) {
+                // Act, Assert
+                const QJsonObject result = step.message.value(u"result").toObject();
+                for (const auto& line : result.value(u"lines").toArray()) {
+                    const std::optional<Line> read = Line::read(line.toObject());
+                    QVERIFY2(read && read->state != Line::State::Unknown, qPrintable(name));
+                    ++checked;
+                }
+                for (const auto& device : result.value(u"devices").toArray()) {
+                    QVERIFY2(Device::read(device.toObject()), qPrintable(name));
+                    ++checked;
+                }
+                if (result.contains(u"settings")) {
+                    QVERIFY2(RunnerSettings::read(result.value(u"settings").toObject()), qPrintable(name));
+                    ++checked;
+                }
+            }
+        }
+        QVERIFY(checked > 4);
+    }
+
+    void aLocalConnectionIsSignedInFromHello() {
+        // Act
+        const Played played = play(QStringLiteral("01-session-listed-and-opened.json"), QStringLiteral("mac"));
+
+        // Assert
+        QVERIFY(played.opened.succeeded());
+        QVERIFY(played.opened.value()->isSignedIn());
+        QVERIFY(!played.opened.value()->runnerName().isEmpty());
+        QCOMPARE(played.transport->sent.constFirst().value(u"params").toObject().value(u"interactive").toBool(), true);
+    }
+
+    void aRunnerThatSpeaksNoOlderVersionIsRefused() {
+        // Act
+        const Played played = play(QStringLiteral("12-versions-tokens-and-presence.json"), QStringLiteral("older"));
+
+        // Assert
+        QVERIFY(!played.opened.succeeded());
+        QVERIFY(played.opened.failure().isRefusal(ErrorCode::unsupportedVersion));
+    }
+
+    void signingInSignsTheStatementForThisRunnerAndDevice() {
+        // Arrange
+        const Played played = play(QStringLiteral("12-versions-tokens-and-presence.json"), QStringLiteral("phone"));
+        QVERIFY(played.opened.succeeded());
+        const RunnerConnection::Ptr& connection = played.opened.value();
+        const bool wasSignedIn = connection->isSignedIn();
+        const std::optional<DeviceKey> key = DeviceKey::generate();
+        QVERIFY(key.has_value());
+        const QByteArray pin(32, '\x07');
+        const PairedRunner runner{.name = QStringLiteral("Ivy"), .addresses = {}, .pin = pin, .deviceId = QStringLiteral("d_2kq7")};
+
+        // Act
+        const Outcome<bool> signedIn = QCoro::waitFor(connection->signIn(runner, *key));
+
+        // Assert
+        QVERIFY(!wasSignedIn);
+        QVERIFY(signedIn.succeeded());
+        QVERIFY(connection->isSignedIn());
+        QCOMPARE(connection->runnerName(), QStringLiteral("Ivy"));
+        QCOMPARE(played.transport->mismatch, QString());
+        // The fixture's nonce for this challenge, signed over the lines spec §4 lists.
+        const QByteArray statement = "trestle-sign-in-v1\n" + pin.toBase64() + "\nd_2kq7\nZmlyc3Qgbm9uY2UgZXhhbXBsZQ==";
+        const QJsonObject proof = played.transport->sent.constLast().value(u"params").toObject();
+        QVERIFY(isSignedBy(key->publicKey(), statement, QByteArray::fromBase64(proof.value(u"signature").toString().toLatin1())));
+    }
+
+    void connectionClosingCarriesItsReason() {
+        // Arrange
+        const Played played = play(QStringLiteral("12-versions-tokens-and-presence.json"), QStringLiteral("stale"));
+        QVERIFY(played.opened.succeeded());
+
+        // Act
+        const QJsonObject token{{QStringLiteral("deviceId"), QStringLiteral("d_9pad")}, {QStringLiteral("token"), QStringLiteral("t")}};
+        const RunnerConnection::Answer answer = ask(played.opened.value(), QStringLiteral("auth/token"), token);
+
+        // Assert
+        QVERIFY(answer.succeeded());
+        QCOMPARE(played.opened.value()->closingReason(), QStringLiteral("tokenExpired"));
+    }
+
+    void onlyWhatChangedIsSentAndTurningRunnersOnSaysAPersonChoseIt() {
+        // Arrange
+        const RunnerSettings current;
+        RunnerSettings longer = current;
+        longer.closeIdleSessionsAfter = 1800;
+        RunnerSettings allowing = current;
+        allowing.allowRunners = true;
+
+        // Act, Assert
+        QVERIFY(current.updateFrom(current).isEmpty());
+        QCOMPARE(longer.updateFrom(current),
+                 (QJsonObject{{QStringLiteral("settings"), QJsonObject{{QStringLiteral("closeIdleSessionsAfter"), 1800}}}}));
+        QCOMPARE(allowing.updateFrom(current),
+                 (QJsonObject{{QStringLiteral("settings"), QJsonObject{{QStringLiteral("allowRunners"), true}}},
+                              {QStringLiteral("byPerson"), true}}));
+        QVERIFY(!current.updateFrom(allowing).contains(u"byPerson"));
+    }
+
+    void aClosedConnectionAnswersWhatWasAskedAndWhatIsAsked() {
+        // Arrange
+        const Played played = play(QStringLiteral("01-session-listed-and-opened.json"), QStringLiteral("mac"));
+        QVERIFY(played.opened.succeeded());
+        const RunnerConnection::Ptr& connection = played.opened.value();
+
+        // Act: the fixture's next request is another, so its transport closes.
+        const RunnerConnection::Answer waiting = ask(connection, QStringLiteral("ping"));
+        const RunnerConnection::Answer after = ask(connection, QStringLiteral("ping"));
+
+        // Assert
+        QVERIFY(connection->isClosed());
+        for (const RunnerConnection::Answer& answer : {waiting, after}) {
+            QVERIFY(!answer.succeeded());
+            QCOMPARE(answer.failure().kind, Failure::Kind::Closed);
+        }
+    }
+};
+
+QTEST_GUILESS_MAIN(ProtocolTests)
+#include "ProtocolTests.moc"

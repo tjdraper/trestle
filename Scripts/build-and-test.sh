@@ -7,7 +7,7 @@
 # arm64 without cgo, and checks, bundles, and tests the transcript.
 # On a Mac: also lints the Go module for macOS and builds the binary for it, builds the app for
 # macOS and the iOS Simulator and TrestleKit for the iOS Simulator, and runs TrestleKit's tests.
-# On Linux: also builds and tests the Linux app, and builds it in the Ubuntu 22.04 container.
+# On Linux: also builds and tests the Linux app, on this computer and in the Ubuntu 22.04 container.
 #
 # Usage: Scripts/build-and-test.sh
 
@@ -135,7 +135,7 @@ else
     # Warnings are errors in the Linux app's own build, so sharing its build folders with bin/build
     # can't let a warning pass once its file is cached.
     run_step linux-test Linux bin/test
-    run_step linux-ubuntu Linux bin/build --ubuntu
+    run_step linux-ubuntu Linux bin/test --ubuntu
 fi
 
 exit $failed

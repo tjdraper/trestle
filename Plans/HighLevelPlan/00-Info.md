@@ -63,7 +63,7 @@ Check off a slice here when its "done when" is true.
 
 ### Phase G: The Linux app
 
-- [ ] [G1. The Linux app and its runners](33-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
+- [x] [G1. The Linux app and its runners](33-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
 - [ ] [G2. The Linux dashboard, tabs, and windows](34-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
 - [ ] [G3. The Linux session view and composer](35-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
 - [ ] [G4. Linux notifications](36-G4-LinuxNotifications.md): Mixed, 1 session
@@ -199,7 +199,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 - **Signing in:** the runner sends a challenge, the device signs it, and the runner returns a short-lived session token.
 - **Keys:**
   - The runner's identity key: the Keychain on the Mac, and a `0600` file in the data directory on Linux, since a lingering service or a headless server has no unlocked keyring at boot.
-  - Device keys: the Secure Enclave in the apps on Apple devices, the Keychain for the CLI on a Mac, the Secret Service in the Linux app, and a `0600` file for the CLI on Linux.
+  - Device keys: the Secure Enclave in the apps on Apple devices, the Keychain for the CLI on a Mac, the Secret Service in the Linux app, with the key that proves you're there encrypted with your account password (G1), and a `0600` file for the CLI on Linux.
   - The runner's APNs key (§12): the Keychain on the Mac, and a `0600` file in the data directory on Linux. A file gets the same trust as Claude's own `~/.claude/.credentials.json`.
 - **Devices:** every client can list the runner's paired devices, with when each was last seen, and revoke any of them at once.
 - **Rate limiting and lockout** for failed sign-ins and pairing attempts, per address and per device, never for everyone at once.
