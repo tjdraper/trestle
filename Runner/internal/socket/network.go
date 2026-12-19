@@ -233,10 +233,14 @@ func (s *Server) releaseUnauthenticated(host string) {
 	}
 }
 
+func closingNotice(reason string) outgoing {
+	params, _ := json.Marshal(map[string]string{"reason": reason})
+	return outgoing{method: "connection/closing", params: params}
+}
+
 // closeConn tells the client why, then closes its connection.
 func (s *Server) closeConn(c *conn, reason string) {
-	_ = c.raw.SetWriteDeadline(time.Now().Add(time.Second))
-	c.notify("connection/closing", map[string]string{"reason": reason})
+	c.out.finish(time.Second, closingNotice(reason))
 	_ = c.raw.Close()
 }
 

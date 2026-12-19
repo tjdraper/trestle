@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,6 +33,9 @@ import (
 
 // protocolVersion is the one major version of the protocol this runner speaks.
 const protocolVersion = 1
+
+// featurePieces is opening a session in pieces, with its images left out (spec §9).
+const featurePieces = "pieces"
 
 // Runner describes the runner to clients, in hello's and runner/status's answers.
 type Runner struct {
@@ -188,14 +192,19 @@ func (s *Server) closeAll() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stopping = true
+	var closing sync.WaitGroup
 	for c := range s.conns {
-		// A client that stopped reading would otherwise hold up stopping the runner.
-		_ = c.raw.SetWriteDeadline(time.Now().Add(time.Second))
+		var last []outgoing
 		if c.ready.Load() {
-			c.notify("connection/closing", map[string]string{"reason": "runnerStopping"})
+			last = append(last, closingNotice("runnerStopping"))
 		}
-		_ = c.raw.Close()
+		closing.Go(func() {
+			// A client that stopped reading would otherwise hold up stopping the runner.
+			c.out.finish(time.Second, last...)
+			_ = c.raw.Close()
+		})
 	}
+	closing.Wait()
 }
 
 func (s *Server) serveLocal(raw *net.UnixConn) {
@@ -221,7 +230,13 @@ func (s *Server) serve(raw net.Conn, address, unauthenticatedHost string) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &conn{raw: raw, ctx: ctx, address: address, opened: started, unauthenticatedHost: unauthenticatedHost}
+	c := &conn{raw: raw, out: newOutbox(raw), ctx: ctx, address: address, opened: started, unauthenticatedHost: unauthenticatedHost}
+	c.out.tooSlow = func() {
+		s.log.Warn("closing a connection that fell too far behind")
+		s.closeConn(c, "tooSlow")
+	}
+	// Answers already queued, such as a refusal that ends the connection, still go out.
+	defer c.out.finish(time.Second)
 	defer s.signedInOrClosed(c)
 	s.mu.Lock()
 	if s.stopping {
@@ -347,8 +362,9 @@ func (s *Server) answer(c *conn, m request) bool {
 
 func (s *Server) hello(c *conn, m request) bool {
 	var params struct {
-		ProtocolVersion *int `json:"protocolVersion"`
-		Interactive     bool `json:"interactive"`
+		ProtocolVersion *int     `json:"protocolVersion"`
+		Features        []string `json:"features"`
+		Interactive     bool     `json:"interactive"`
 		Client          struct {
 			Name     string `json:"name"`
 			Platform string `json:"platform"`
@@ -366,8 +382,9 @@ func (s *Server) hello(c *conn, m request) bool {
 	}
 	c.saidHello = true
 	c.interactive = params.Interactive
+	c.pieces = slices.Contains(params.Features, featurePieces)
 	c.name = strings.TrimSpace(params.Client.Name + " on " + params.Client.Platform)
-	answer := map[string]any{"protocolVersion": protocolVersion, "features": []string{}, "signedIn": false}
+	answer := map[string]any{"protocolVersion": protocolVersion, "features": []string{featurePieces}, "signedIn": false}
 	// On the Unix socket, being the runner's own user is the check. Over TLS, a connection learns
 	// nothing about the runner and gets no notifications until it signs in.
 	if c.address == "" {
@@ -388,6 +405,7 @@ type request struct {
 
 type conn struct {
 	raw net.Conn
+	out *outbox
 	// ctx is cancelled once the connection has closed.
 	ctx context.Context
 	// address is a TLS connection's remote address, and empty on the Unix socket.
@@ -398,6 +416,7 @@ type conn struct {
 
 	// Set by hello, before any request that reads them is answered.
 	interactive bool
+	pieces      bool
 	name        string
 
 	// Only the connection's own goroutine reads these.
@@ -419,9 +438,6 @@ type conn struct {
 	// relay is the paired runner a client on the Unix socket is relayed to, once it asked to be.
 	// Only the connection's own goroutine sets it.
 	relay *client.Client
-
-	// writeMu keeps a notification sent while stopping from interleaving with a response.
-	writeMu sync.Mutex
 }
 
 func (c *conn) reply(id json.RawMessage, result any) {
@@ -452,23 +468,32 @@ func (c *conn) Interactive() bool {
 // Name names the connection's client to other devices.
 func (c *conn) Name() string { return c.name }
 
+// Pieces is whether the client can open a session in pieces and ask for its images.
+func (c *conn) Pieces() bool { return c.pieces }
+
+// Behind is whether so much waits to be sent that live notifications should stop.
+func (c *conn) Behind() bool { return c.out.behind() }
+
+// AfterSent calls sent once everything sent so far was written. It's never called when the
+// connection ends first.
+func (c *conn) AfterSent(sent func()) { c.out.add(outgoing{sent: sent}) }
+
 func (c *conn) notify(method string, params any) {
-	c.write(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	raw, ok := params.(json.RawMessage)
+	if !ok {
+		var err error
+		if raw, err = json.Marshal(params); err != nil {
+			return
+		}
+	}
+	c.out.add(outgoing{method: method, params: raw})
 }
 
-// write sends one message. A failed write shows up as a failed read on the connection's next
-// message, which ends it, so the error isn't handled here.
+// write sends one message, without waiting for the client to take it.
 func (c *conn) write(message any) {
 	body, err := json.Marshal(message)
 	if err != nil {
 		return
 	}
-	c.writeRaw(body)
-}
-
-// writeRaw sends one message already encoded, such as one relayed from another runner.
-func (c *conn) writeRaw(body []byte) {
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
-	_ = protocol.WriteMessage(c.raw, body)
+	c.out.add(outgoing{body: body})
 }

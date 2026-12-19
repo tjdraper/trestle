@@ -121,8 +121,8 @@ type entry struct {
 // entryLocked is the session as the runner has it.
 func (s *Session) entryLocked() entry {
 	watched := false
-	for f, reads := range s.followers {
-		watched = watched || reads && f.Interactive()
+	for f, following := range s.followers {
+		watched = watched || following.reads && f.Interactive()
 	}
 	turnStartedAt := ""
 	if s.inTurnLocked() {

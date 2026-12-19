@@ -19,9 +19,20 @@ type OpenParams struct {
 	// Reading is false for a follower that keeps up with the session without a person looking
 	// at it, such as a tab behind another.
 	Reading *bool `json:"reading"`
+	// Tail is how many bytes of the end of the session to send, or zero for all of it.
+	Tail int `json:"tail"`
 }
 
 func (p OpenParams) reads() bool { return p.Reading == nil || *p.Reading }
+
+// following is how f follows a session opened with p.
+func (p OpenParams) following(f Follower) *following {
+	fo := &following{reads: p.reads(), openedAt: time.Now()}
+	if f.Pieces() && p.Tail > 0 {
+		fo.tail = min(p.Tail, maxPiece)
+	}
+	return fo
+}
 
 // New starts a session in cwd and has f follow it.
 func (m *Coordinator) New(ctx context.Context, f Follower, lineID, cwd string, answer Answer) {
@@ -63,8 +74,7 @@ func (m *Coordinator) New(ctx context.Context, f Follower, lineID, cwd string, a
 	s.inLine, s.state = true, StateIdle
 	s.stream = newStream()
 	s.setACPLocked(res)
-	answer(map[string]any{"session": s.summaryLocked(ctx), "replay": "full", "acp": s.acpLocked()}, nil)
-	s.publishLocked(f, nil, "")
+	s.publishLocked(f, OpenParams{}.following(f), func(opened map[string]any) { answer(opened, nil) }, "")
 	m.changed(s.id)
 	m.log.Info("session started", "lineId", lineID)
 }
@@ -82,7 +92,7 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 
 	s.mu.Lock()
 	inLine, attached, held := s.inLine, s.inLine || s.polling, s.held
-	_, wasFollowing := s.followers[f]
+	before := s.followers[f]
 	delete(s.followers, f)
 	s.mu.Unlock()
 
@@ -112,8 +122,9 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e != nil {
-		if wasFollowing {
-			s.followers[f] = p.reads()
+		if before != nil {
+			before.reads = p.reads()
+			s.followers[f] = before
 		}
 		answer(nil, e)
 		return
@@ -126,21 +137,28 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 		}
 		m.changed(s.id)
 	}
-	if fresh {
-		s.publishLocked(f, func() {
-			answer(map[string]any{"session": s.summaryLocked(ctx), "replay": "full", "acp": s.acpLocked()}, nil)
-		}, "takenOver")
-		s.followers[f] = p.reads()
-	} else {
-		replay, events := "full", s.stream.events
-		if p.After != "" {
-			if missed, ok := s.stream.after(p.After); ok {
-				replay, events = "resumed", missed
-			}
+	fo := p.following(f)
+	missed, resumes := s.missedLocked(fo, p.After)
+	if before != nil && p.After != "" && resumes {
+		// What the connection was sent since after is still on its way to it.
+		if unsent, ok := s.missedLocked(fo, before.position); ok {
+			missed = unsent
 		}
-		answer(map[string]any{"session": s.summaryLocked(ctx), "replay": replay, "acp": s.acpLocked()}, nil)
-		s.sendLocked(f, events)
-		s.followers[f] = p.reads()
+	}
+	switch {
+	case fresh:
+		s.publishLocked(f, fo, func(opened map[string]any) { answer(opened, nil) }, "takenOver")
+	case resumes:
+		answer(map[string]any{"session": s.summaryLocked(ctx), "replay": "resumed", "acp": s.acpLocked()}, nil)
+		s.sendLocked(f, fo, missed)
+		s.followers[f] = fo
+		s.scheduleIdleLocked()
+	default:
+		start, opened := s.openedLocked(f, fo)
+		opened["replay"] = "full"
+		answer(opened, nil)
+		s.sendLocked(f, fo, s.stream.events[start:])
+		s.followers[f] = fo
 		s.scheduleIdleLocked()
 	}
 	s.startPollingLocked()
@@ -343,7 +361,7 @@ func (m *Coordinator) pollOnce(ctx context.Context, s *Session) {
 	// no cursor for it, so it's read again from the start.
 	if m.read(ctx, s, true) == nil {
 		s.mu.Lock()
-		s.publishLocked(nil, nil, "rewritten")
+		s.publishLocked(nil, nil, nil, "rewritten")
 		s.mu.Unlock()
 	}
 }
@@ -382,7 +400,8 @@ func (m *Coordinator) TakeOver(ctx context.Context, id string, answer Answer) {
 		answer(nil, e)
 		return
 	}
-	s.publishLocked(nil, func() { answer(struct{}{}, nil) }, "takenOver")
+	answer(struct{}{}, nil)
+	s.publishLocked(nil, nil, nil, "takenOver")
 	s.setStateLocked(StateIdle, nil)
 	m.log.Info("took over a session from a terminal", "lineId", s.line.ID())
 }
@@ -409,12 +428,13 @@ func (m *Coordinator) SetReading(ctx context.Context, f Follower, id string, rea
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	was, following := s.followers[f]
-	if !following {
+	fo := s.followers[f]
+	if fo == nil {
 		answer(nil, invalid("The connection doesn't follow this session."))
 		return
 	}
-	s.followers[f] = reading
+	was := fo.reads
+	fo.reads = reading
 	if was != reading && f.Interactive() {
 		if reading {
 			read := true

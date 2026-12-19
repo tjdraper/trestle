@@ -89,6 +89,9 @@ type follower struct {
 
 	mu       sync.Mutex
 	received []message
+	pieces   bool
+	behind   bool
+	whenSent []func()
 }
 
 type message struct {
@@ -111,6 +114,34 @@ func (f *follower) Notify(method string, params any) {
 
 func (f *follower) Interactive() bool { return f.interactive }
 func (f *follower) Name() string      { return f.name }
+func (f *follower) Pieces() bool      { return f.pieces }
+
+func (f *follower) Behind() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.behind
+}
+
+func (f *follower) AfterSent(sent func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.behind {
+		f.whenSent = append(f.whenSent, sent)
+		return
+	}
+	go sent()
+}
+
+// caughtUp has the follower take everything that waited for it.
+func (f *follower) caughtUp() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.behind = false
+	for _, sent := range f.whenSent {
+		go sent()
+	}
+	f.whenSent = nil
+}
 
 func (f *follower) messages() []message {
 	f.mu.Lock()
@@ -1036,7 +1067,7 @@ func TestAnOptionOneDeviceChangesReachesTheOthersWithWhatItChanged(t *testing.T)
 	// Arrange
 	f := newFollower("Trestle on macOS", true)
 	s := &Session{
-		id: sessionA, m: &Coordinator{heldLimit: 1 << 20}, stream: newStream(), followers: map[Follower]bool{f: true},
+		id: sessionA, m: &Coordinator{heldLimit: 1 << 20}, stream: newStream(), followers: map[Follower]*following{f: {reads: true}},
 		acp: map[string]json.RawMessage{
 			"configOptions": json.RawMessage(`[{"id":"model","currentValue":"opus"},{"id":"effort","currentValue":"medium"}]`),
 		},

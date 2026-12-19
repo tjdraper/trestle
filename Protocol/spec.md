@@ -32,14 +32,14 @@ The first message on every connection is `hello`. The runner closes a connection
 ```json
 {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {
   "protocolVersion": 1,
-  "features": [],
+  "features": ["pieces"],
   "client": {"name": "Trestle", "version": "0.1.0", "platform": "macOS"},
   "interactive": true
 }}
 ```
 
 - **`protocolVersion`** is the latest major version the client speaks. A major version changes only for a change an older side can't ignore.
-- **`features`** are names of additions within a major version that the client handles. Version 1 defines none yet. A feature is used only when both sides list it.
+- **`features`** are names of additions within a major version that the client handles. A feature is used only when both sides list it. Version 1 has one, `pieces`, for opening a session in pieces (§9).
 - **`interactive`** is `false` when no person can answer at this client, such as the CLI without a terminal or with `--json`, or a runner acting as a device (C2). §5 says what it changes.
 
 The runner answers with the version they'll use:
@@ -47,7 +47,7 @@ The runner answers with the version they'll use:
 ```json
 {"jsonrpc": "2.0", "id": 1, "result": {
   "protocolVersion": 1,
-  "features": [],
+  "features": ["pieces"],
   "signedIn": true,
   "runner": {"name": "Ivy", "version": "0.1.0", "keyHash": "xF1Oc0e5n7xh4gCDOJPzCbeFsDqE/gs+AlCKoxDBJHc="}
 }}
@@ -371,6 +371,23 @@ While it follows a `heldByTerminal` session, the runner polls the adapter every 
 - **The runner echoes each prompt** as ACP `user_message_chunk` events, since ACP v1 doesn't report a prompt to the client that sent it, and every other device following needs to see it. Each prompt's echo has a `messageId` of its own, so two prompts with nothing between them, such as a steer the harness dropped when its turn was cancelled (Sending, below), show as two messages.
 - **An update too large to send** in one message (§2), such as a huge tool output, comes as an event whose `update` is `{"sessionUpdate": "_trestle_too_large", "kind": "<its sessionUpdate>", "size": <bytes>}`, which clients show as content too large to show.
 
+### In pieces
+
+With the feature `pieces` (§3), a client can open a session at its end and ask for the rest, so a long session shows at once on a slow connection. Without it on both sides, none of this applies, and a session arrives whole with its images in it.
+
+- **`session/open` with `tail`,** a size in bytes, sends only about that much of the end of the session when it sends the session in full. The answer then has:
+  - **`earlier`:** the position of the first event sent, when events come before it, and `null` when none do.
+  - **`standing`:** notifications from before that position that still hold, as `[{"method", "params"}]` in order: the latest `available_commands_update`, `usage_update`, and `prompt_suggestions_update`, and each permission request and form still waiting. They're for the client's own interface, not the transcript, where they come again with their piece.
+- **`session/reset`** to a client that opened with `tail` sends about that much of the end too, with the same `earlier` and `standing`.
+- **`session/earlier`** with `sessionId`, `before`, and `limit` in bytes answers with the events just before the position `before`, as `{"events": [{"method", "params"}], "earlier"}`, oldest first, with `earlier` as above. `after`, when given, is the position of an event the client has, and the answer stops at it: it holds only events after it, with `earlier` `null` once it has reached it.
+- **`session/part`** with `sessionId`, `before`, `limit`, and `messageId` answers with the events around that message, which may be any before the position `before`, such as for a search result. Without `messageId`, it answers with the start of the session. The answer is as for `session/earlier`, with `reachesBefore`, `true` when nothing lies between its last event and `before`. The client fills in what does with `session/earlier` and `after`. A message that isn't before `before` is refused with `notFound` and `data.kind` `message`.
+- **Sizes** count what's sent, so not the images left out, and the runner treats anything over 1 MiB as 1 MiB. A piece never holds part of a message: it grows to take in the start of one. It always holds at least one event, when there is one. Everything else with several events, such as a tool call, can start in one piece and be updated in a later one, so a client that gets an update without its start keeps it until the start arrives.
+- **A position the runner no longer has,** such as after `session/reset`, is refused with `notFound` and `data.kind` `position`. Only a connection following the session can ask, and any other is refused with `-32602`.
+- **Images are left out** of every event sent to a client with the feature, live ones included. An image's `data` is `""`, and its `_meta.trestle` says what to show in its place: `imageId`, `size` in bytes, and `width` and `height` in pixels when the runner can read them from the image.
+- **`session/image`** with `sessionId`, `imageId`, `offset`, and `limit` in bytes answers with `data`, the image's bytes from `offset`, and `size`, all of its bytes. An image the runner no longer has is refused with `notFound` and `data.kind` `image`.
+
+A client asks for one piece or part of an image at a time on a connection, so anything else it sends waits behind one at most.
+
 ### What the runner advertises to the line
 
 ACP sends some updates only to a client that advertised them, so the runner's `initialize` advertises everything the apps draw: `elicitation` with `form` and `url`, `plan`, `subagents`, `session.notices`, `session.compaction`, `session.cursors` for reading stored sessions, and `session.promptSuggestions`, for ACP's `prompt_suggestions_update` with the prompt the harness predicts you'll send next, which clients offer in the prompt box. It also declares three of the Claude adapter's extensions in `_meta.jetbrains.air`, which other agents ignore: `sessionIndex`, for each session's state in the session list, `sessionWriterGuard`, so the adapter refuses a session a terminal holds instead of letting two programs write it (§9, States), and `asyncTasks`, for the `async_task_spawned`, `async_task_progress`, and `async_task_state_update` updates from which the runner keeps a session's `background` (§9, States). Declaring any of them makes the adapter treat the runner as JetBrains Air, which shapes tool calls its way, so the apps draw them as Air gets them. It never advertises `fs`, `terminal`, or `auth.terminal`, so the harness uses its own tools and the runner logs a line in through its manifest (§6). Supporting a new ACP feature of this kind means adding it here and to the runner.
@@ -381,8 +398,9 @@ Every event carries a `position`, and `session/caughtUp` carries the last one, o
 
 - **Positions never repeat** within a session, across reopening, resets, and restarts of the runner: the runner starts each stream with a random part of the position, so a position from before a restart can't match a new stream.
 - **While a session is followed,** the runner holds its events in memory, from when it opened, so it can send any of them again, up to 64 MiB of them per session. Past it, the runner drops the oldest, so a full replay of a very long session starts partway through, and the harness still has all of it. It frees them when nobody follows the session and it's closed (§6 of the plan), and never writes them to disk, since the transcript is the harness's.
-- **A client that reconnects** sends `session/open` with `after`, the last position it has. When the runner still has that position and every event after it, it answers `"replay": "resumed"` and sends only those events. Otherwise, such as after the runner restarted or the session was closed, it answers `"replay": "full"` and sends the whole session, and the client throws away what it had.
-- **`session/reset`** tells every follower to throw away the session's content, because the runner is sending it again from the start, then `session/caughtUp`. It carries the session's summary in `session` and its ACP state in `acp`, as `session/open` answers. `reason` says why: `takenOver`, `lineRestarted` after the line crashed and the runner loaded the session again, or `rewritten` when the transcript changed under it, such as a compaction while a terminal held it.
+- **A client that reconnects** sends `session/open` with `after`, the last position it has. When the runner still has that position and every event after it, it answers `"replay": "resumed"` and sends only those events. Otherwise, such as after the runner restarted or the session was closed, it answers `"replay": "full"` and sends the whole session, or its end with `tail`, and the client throws away what it had. To a client that opens with `tail`, the runner also answers `full` when what it missed is over 1 MiB.
+- **A client that falls behind,** with more than 1 MiB waiting to be sent to it, stops getting live notifications about its sessions, so the runner never waits for it or holds them for it. Once it has taken what was waiting, it gets what it missed, or `session/reset` with the reason `fellBehind` when the runner no longer has that or, for a client that opened with `tail`, when it's over 1 MiB. Then it gets the session's `session/state` as it is now.
+- **`session/reset`** tells every follower to throw away the session's content, because the runner is sending it again from the start, then `session/caughtUp`. It carries the session's summary in `session` and its ACP state in `acp`, as `session/open` answers. `reason` says why: `takenOver`, `fellBehind` (above), `lineRestarted` after the line crashed and the runner loaded the session again, or `rewritten` when the transcript changed under it, such as a compaction while a terminal held it.
 
 ### Sending
 
@@ -572,6 +590,9 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `session/organize` | client | | | §8 |
 | `session/new` | client | | | §9 |
 | `session/open` | client | | | §9 |
+| `session/earlier` | client | | | §9 |
+| `session/part` | client | | | §9 |
+| `session/image` | client | | | §9 |
 | `session/unfollow` | client | | | §9 |
 | `session/setReading` | client | | | §9 |
 | `session/prompt` | client | | settings commands | §9 |

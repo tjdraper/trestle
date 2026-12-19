@@ -144,7 +144,7 @@ func (s *Server) relay(c *conn, m request, name string) {
 	}
 	c.reply(m.ID, map[string]any{"runner": other.Runner()})
 	c.relay = other
-	other.Forward(c.writeRaw)
+	other.Forward(c.out.addWhenRoom)
 	started := time.Now()
 	go func() {
 		select {

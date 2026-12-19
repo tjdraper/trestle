@@ -30,6 +30,12 @@ type Follower interface {
 	Interactive() bool
 	// Name names the connection's device to the others, in answeredBy.
 	Name() string
+	// Pieces is whether the client has the feature `pieces`, so images are left out of what it gets.
+	Pieces() bool
+	// Behind is whether so much waits to be sent to it that live notifications should stop.
+	Behind() bool
+	// AfterSent calls sent, on another goroutine, once everything sent to it so far was written.
+	AfterSent(sent func())
 }
 
 // Answer answers the request that started an operation. An operation calls it once, before any
@@ -217,7 +223,7 @@ func (m *Coordinator) sessionOf(l *lines.Line, harnessID string) *Session {
 	}
 	s := &Session{
 		m: m, id: id, line: l, harnessID: harnessID,
-		state: StateClosed, followers: map[Follower]bool{}, pending: map[string]*request{},
+		state: StateClosed, followers: map[Follower]*following{}, pending: map[string]*request{},
 	}
 	m.sessions[id] = s
 	return s

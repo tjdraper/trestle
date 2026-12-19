@@ -166,6 +166,20 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 		return func(ctx context.Context, c *conn, m request, answer sessions.Answer) bool {
 			return decode(m, func(p sessions.OpenParams) bool { return p.SessionID != "" }, func(p sessions.OpenParams) { sm.Open(ctx, c, p, answer) })
 		}
+	case "session/earlier", "session/part":
+		piece := sm.Earlier
+		if method == "session/part" {
+			piece = sm.Part
+		}
+		return func(_ context.Context, c *conn, m request, answer sessions.Answer) bool {
+			return decode(m, func(p sessions.PieceParams) bool { return p.SessionID != "" && p.Before != "" && p.Limit > 0 },
+				func(p sessions.PieceParams) { piece(c, p, answer) })
+		}
+	case "session/image":
+		return func(_ context.Context, c *conn, m request, answer sessions.Answer) bool {
+			return decode(m, func(p sessions.ImageParams) bool { return p.SessionID != "" && p.ImageID != "" && p.Limit > 0 },
+				func(p sessions.ImageParams) { sm.Image(c, p, answer) })
+		}
 	case "session/unfollow":
 		return func(_ context.Context, c *conn, m request, answer sessions.Answer) bool {
 			return decode(m, hasSession, func(p idParams) {

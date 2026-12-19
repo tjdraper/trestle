@@ -62,7 +62,7 @@ type Session struct {
 	modeID       string
 	options      map[string]string
 	stream       stream
-	followers    map[Follower]bool
+	followers    map[Follower]*following
 	pending      map[string]*request
 	// queue holds prompts sent during a turn, which go to the line in order once it ends.
 	queue []queuedPrompt
@@ -90,12 +90,6 @@ type stream struct {
 	size   int
 	// dropped is whether the stream no longer holds its oldest events.
 	dropped bool
-}
-
-type event struct {
-	position string
-	method   string
-	params   json.RawMessage
 }
 
 func newStream() stream {
@@ -133,7 +127,8 @@ func (s *Session) emitLocked(method string, params map[string]any) {
 	if err != nil {
 		return
 	}
-	s.stream.events = append(s.stream.events, event{position: position, method: method, params: body})
+	e := newEvent(position, method, body, params)
+	s.stream.events = append(s.stream.events, e)
 	s.stream.size += len(body)
 	for s.stream.size > s.m.heldLimit && len(s.stream.events) > 1 {
 		s.stream.size -= len(s.stream.events[0].params)
@@ -141,8 +136,11 @@ func (s *Session) emitLocked(method string, params map[string]any) {
 		s.stream.dropped = true
 	}
 	if !s.loading {
-		for f := range s.followers {
-			f.Notify(method, json.RawMessage(body))
+		for f, fo := range s.followers {
+			if s.keepsUpLocked(f, fo) {
+				f.Notify(method, e.paramsFor(f))
+				fo.position = position
+			}
 		}
 	}
 }
@@ -294,11 +292,23 @@ func (s *Session) setStateLocked(state string, extra map[string]any) {
 	if failure, ok := extra["error"].(map[string]any); ok {
 		s.failure = failure
 	}
-	params := map[string]any{"sessionId": s.id, "state": state}
+	params := s.stateLocked()
 	for k, v := range extra {
 		params[k] = v
 	}
-	if state == StateHeldByTerminal {
+	for f, fo := range s.followers {
+		if s.keepsUpLocked(f, fo) {
+			f.Notify("session/state", params)
+		}
+	}
+	s.m.changed(s.id)
+	s.scheduleIdleLocked()
+}
+
+// stateLocked is what session/state says of the session now.
+func (s *Session) stateLocked() map[string]any {
+	params := map[string]any{"sessionId": s.id, "state": s.state}
+	if s.state == StateHeldByTerminal {
 		params["canTakeOver"] = s.canTakeOver
 	}
 	if s.turnStartedAt != "" {
@@ -310,11 +320,7 @@ func (s *Session) setStateLocked(state string, extra map[string]any) {
 	if len(s.background) > 0 {
 		params["background"] = s.background
 	}
-	for f := range s.followers {
-		f.Notify("session/state", params)
-	}
-	s.m.changed(s.id)
-	s.scheduleIdleLocked()
+	return params
 }
 
 // inTurnLocked is whether a turn is under way, waiting on a person or not.
@@ -360,46 +366,18 @@ func (s *Session) acpLocked() map[string]json.RawMessage {
 	return current
 }
 
-func (s *Session) sendLocked(f Follower, events []event) {
-	for _, e := range events {
-		f.Notify(e.method, e.params)
-	}
-	f.Notify("session/caughtUp", map[string]any{"sessionId": s.id, "position": s.stream.last()})
-}
-
-// publishLocked sends the session's stream again from the start, after it was loaded or read
-// again: answer answers the request that caused it, opener gets the whole stream as the answer
-// to its session/open, and every other follower gets session/reset with reason first.
-func (s *Session) publishLocked(opener Follower, answer func(), reason string) {
-	if answer != nil {
-		answer()
-	}
-	summary := s.summaryLocked(s.m.ctx)
-	for f := range s.followers {
-		if f == opener {
-			continue
-		}
-		f.Notify("session/reset", map[string]any{"sessionId": s.id, "reason": reason, "session": summary, "acp": s.acpLocked()})
-		s.sendLocked(f, s.stream.events)
-	}
-	if opener != nil {
-		s.sendLocked(opener, s.stream.events)
-		s.followers[opener] = true
-	}
-	s.scheduleIdleLocked()
-}
-
 // unfollow stops f following the session. A session nobody follows is closed in its line once it
 // has been idle a while, and one followed outside its line stops being read.
 func (s *Session) unfollow(f Follower) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	reads, following := s.followers[f]
-	if !following {
+	fo := s.followers[f]
+	if fo == nil {
 		return
 	}
 	delete(s.followers, f)
-	if reads && f.Interactive() && !s.entryLocked().watched {
+	s.logPiecesLocked(fo)
+	if fo.reads && f.Interactive() && !s.entryLocked().watched {
 		// The last person following it read it up to now.
 		if err := s.m.store.ReadSession(s.m.ctx, s.id, time.Now()); err != nil {
 			s.m.log.Warn("couldn't record a session as read", "error", err)
@@ -523,6 +501,6 @@ func (m *Coordinator) reload(s *Session, reason string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.publishLocked(nil, nil, reason)
+	s.publishLocked(nil, nil, nil, reason)
 	s.setStateLocked(s.state, nil)
 }

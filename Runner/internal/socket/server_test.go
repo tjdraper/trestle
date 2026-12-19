@@ -121,7 +121,7 @@ func TestStatusAfterHello(t *testing.T) {
 
 	// Assert
 	wantHello := map[string]any{"jsonrpc": "2.0", "id": "h", "result": map[string]any{
-		"protocolVersion": 1.0, "features": []any{}, "signedIn": true,
+		"protocolVersion": 1.0, "features": []any{"pieces"}, "signedIn": true,
 		"runner": map[string]any{"name": "Ivy", "version": "0.1.0"},
 	}}
 	wantStatus := map[string]any{"jsonrpc": "2.0", "id": 2.0, "result": map[string]any{

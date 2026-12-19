@@ -50,7 +50,7 @@ func (m *Coordinator) inLine(ctx context.Context, s *Session) *Error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if attached {
-		s.publishLocked(nil, nil, "takenOver")
+		s.publishLocked(nil, nil, nil, "takenOver")
 	}
 	return nil
 }
@@ -589,7 +589,7 @@ func (m *Coordinator) Delete(ctx context.Context, id string, answer Answer) {
 	for f := range s.followers {
 		f.Notify("session/state", map[string]any{"sessionId": s.id, "state": StateClosed, "deleted": true})
 	}
-	s.followers = map[Follower]bool{}
+	s.followers = map[Follower]*following{}
 	s.state = StateClosed
 	m.removed(s.id)
 	m.log.Info("session deleted", "lineId", s.line.ID())
