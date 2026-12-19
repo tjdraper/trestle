@@ -18,6 +18,8 @@ export type Outbound =
     | { type: "fileMenu"; path: string; x: number; y: number }
     | { type: "previewImage"; data: string; mimeType: string; name: string }
     | { type: "imageMenu"; data: string; mimeType: string; name: string; x: number; y: number }
+    | { type: "imagesNear"; imageIds: string[] }
+    | { type: "loadingNear"; place: "top" | "gap" | null }
     | { type: "scrolled"; atEnd: boolean }
     | { type: "painted" };
 

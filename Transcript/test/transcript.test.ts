@@ -671,25 +671,281 @@ test("a streaming reply keeps the blocks it already drew", () => {
     assert.equal(paragraphs[1]?.textContent, "Second paragraph.");
 });
 
-test("a session drawn end first is swapped for the whole of it with nothing in between", () => {
+test("a session sent again replaces the old one with nothing in between", () => {
     // Arrange
     const page = openTranscript();
-    page.events([agentText("m2", "The end.")]);
+    page.events([agentText("m1", "The old one.")]);
 
     // Act
-    page.receive({ type: "clear", deferred: true });
+    page.receive({ type: "clear", hold: true });
     const afterClear = page.text();
-    page.receive({ type: "events", messages: [agentText("m1", "The start.")], hold: true });
+    page.receive({ type: "events", messages: [agentText("m2", "The new one, ")], hold: true });
     const whileHeld = page.text();
-    page.receive({ type: "events", messages: [agentText("m2", "The end.")] });
+    page.events([agentText("m2", "whole.")]);
 
     // Assert
-    assert.match(afterClear, /The end\./);
-    assert.doesNotMatch(afterClear, /The start\./);
-    assert.match(whileHeld, /The end\./);
-    assert.doesNotMatch(whileHeld, /The start\./);
-    assert.match(page.text(), /The start\..*The end\./);
-    assert.equal(page.root.querySelectorAll(".item-message").length, 2);
+    assert.match(afterClear, /The old one\./);
+    assert.match(whileHeld, /The old one\./);
+    assert.match(page.text(), /The new one, whole\./);
+    assert.doesNotMatch(page.text(), /The old one\./);
+});
+
+describe("a session in pieces", () => {
+    const tool = (toolCallId: string, fields: Record<string, unknown>) =>
+        update({ sessionUpdate: "tool_call_update", toolCallId, ...fields });
+    const toolStart = (toolCallId: string, title: string) =>
+        update({ sessionUpdate: "tool_call", toolCallId, title, kind: "execute", status: "pending" });
+    const userText = (messageId: string, text: string) =>
+        update({ sessionUpdate: "user_message_chunk", messageId, content: { type: "text", text } });
+    const plan = (content: string) => update({ sessionUpdate: "plan", entries: [{ content, status: "pending", priority: "medium" }] });
+
+    function openAtEnd(messages: Notification[]) {
+        const page = openTranscript();
+        page.receive({ type: "clear", more: true });
+        page.events(messages);
+        return {
+            ...page,
+            earlier(earlier: Notification[], more: boolean, before = "newest") {
+                page.receive({ type: "earlier", messages: earlier, before, more });
+            },
+            loadingRows: () => [...page.root.querySelectorAll(".item-loading")].map((row) => row.textContent),
+            titles: () => [...page.root.querySelectorAll(".tool-title")].map((title) => title.textContent),
+        };
+    }
+
+    test("earlier pieces go in above, under a loading row until the first", () => {
+        const page = openAtEnd([agentText("m3", "Third.")]);
+        assert.deepEqual(page.loadingRows(), ["Loading earlier messages…"]);
+
+        page.earlier([agentText("m2", "Second.")], true);
+        assert.match(page.text(), /Loading earlier.*Second\..*Third\./);
+
+        page.earlier([agentText("m1", "First.")], false);
+        assert.match(page.text(), /First\..*Second\..*Third\./);
+        assert.deepEqual(page.loadingRows(), []);
+    });
+
+    test("an earlier piece can come in several messages", () => {
+        const page = openAtEnd([agentText("m3", "Third.")]);
+        page.receive({ type: "earlier", messages: [agentText("m1", "First.")], before: "newest", more: false, hold: true });
+        assert.doesNotMatch(page.text(), /First/);
+        page.earlier([agentText("m2", "Second.")], false);
+        assert.match(page.text(), /First\..*Second\..*Third\./);
+    });
+
+    test("a tool call's update waits out of sight for its start, through more than one piece", () => {
+        const page = openAtEnd([
+            agentText("m3", "Third."),
+            tool("t1", { status: "completed", content: [{ type: "content", content: { type: "text", text: "The output." } }] }),
+        ]);
+        assert.deepEqual(page.titles(), []);
+
+        page.earlier([tool("t1", { status: "in_progress" }), agentText("m2", "Second.")], true);
+        assert.deepEqual(page.titles(), []);
+
+        page.earlier([toolStart("t1", "Run the tests"), agentText("m1", "First.")], false);
+        assert.deepEqual(page.titles(), ["Run the tests"]);
+        assert.match(page.text(), /Run the tests.*Done.*The output\..*First\..*Second\..*Third\./);
+
+        page.events([tool("t1", { title: "Ran the tests" })]);
+        assert.deepEqual(page.titles(), ["Ran the tests"]);
+    });
+
+    test("an update whose start the session never had shows where it came, once everything loaded", () => {
+        const page = openAtEnd([tool("t1", { title: "Carry on" }), agentText("m2", "Second.")]);
+        page.earlier([agentText("m1", "First.")], false);
+        assert.match(page.text(), /First\..*Carry on.*Second\./);
+    });
+
+    test("an answer to a request that hasn't loaded shows with the request", () => {
+        const resolved = {
+            method: "permission/resolved",
+            params: { permissionId: "p1", outcome: { outcome: "selected", optionId: "allow" }, answeredBy: { name: "Studio" } },
+        };
+        const requested = {
+            method: "permission/requested",
+            params: {
+                permissionId: "p1",
+                request: { toolCall: { title: "Run make" }, options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }] },
+            },
+        };
+        const page = openAtEnd([resolved, agentText("m2", "Second.")]);
+        assert.equal(page.root.querySelectorAll(".item-permission").length, 0);
+        page.earlier([requested], false);
+        assert.equal(page.root.querySelectorAll(".item-permission").length, 1);
+        assert.match(page.text(), /Run make.*Studio.*Second\./);
+
+        const without = openAtEnd([resolved]);
+        without.earlier([agentText("m1", "First.")], false);
+        assert.equal(without.root.querySelectorAll(".item-permission").length, 0);
+    });
+
+    test("a plan, a subagent, and a compaction seen in both pieces are each one item", () => {
+        const subagent = (fields: Record<string, unknown>) => update({ sessionUpdate: "subagent_update", sessionId: "s1", ...fields });
+        const compaction = (status: string) => update({ sessionUpdate: "compaction_update", compactionId: "c1", status });
+        const page = openAtEnd([plan("Newer step"), subagent({ state: "done" }), compaction("completed"), userText("u2", "Next.")]);
+        page.earlier(
+            [userText("u1", "Go."), plan("Older step"), subagent({ title: "Reviewer", state: "running" }), compaction("in_progress")],
+            false,
+        );
+        for (const kind of ["plan", "subagent", "compaction"]) {
+            assert.equal(page.root.querySelectorAll(`.item-${kind}`).length, 1, kind);
+        }
+        assert.match(page.text(), /Go\..*Newer step.*“Reviewer” done.*Next\./);
+        assert.doesNotMatch(page.text(), /Older step/);
+    });
+
+    test("a plan from another turn stays its own", () => {
+        const page = openAtEnd([userText("u2", "Next."), plan("Second turn")]);
+        page.earlier([userText("u1", "Go."), plan("First turn")], false);
+        assert.equal(page.root.querySelectorAll(".item-plan").length, 2);
+    });
+
+    test("a form asked by a tool call in an earlier piece stays the tool call's record", () => {
+        const form = {
+            method: "form/requested",
+            params: { formId: "f1", request: { toolCallId: "t1", mode: "form", message: "Which?", requestedSchema: { properties: {} } } },
+        };
+        const page = openAtEnd([form, agentText("m1", "Waiting.")]);
+        page.earlier(
+            [
+                update({
+                    sessionUpdate: "tool_call",
+                    toolCallId: "t1",
+                    title: "AskUserQuestion",
+                    _meta: { claudeCode: { toolName: "AskUserQuestion" } },
+                    rawInput: { questions: [{ question: "Which?", header: "Which", options: [{ label: "A" }] }] },
+                }),
+            ],
+            false,
+        );
+        const drawn = [...page.root.querySelectorAll<HTMLElement>(".item-form")].filter((item) => !item.hidden);
+        assert.equal(drawn.length, 0);
+    });
+
+    test("a message cut between pieces is whole again, and goes on streaming", () => {
+        const page = openAtEnd([agentText("m1", "second half")]);
+        page.earlier([agentText("m1", "First half, ")], false);
+        page.events([agentText("m1", ", and more")]);
+        assert.equal(page.root.querySelectorAll(".item-message").length, 1);
+        assert.match(page.text(), /First half, second half, and more/);
+    });
+
+    test("a part jumped to shows above a gap, which closes once what's between has loaded", () => {
+        // Arrange
+        const page = openAtEnd([agentText("m9", "Ninth.")]);
+
+        // Act and assert
+        page.receive({ type: "part", messages: [agentText("m3", "Third.")], more: true, gap: true, messageId: "m3" });
+        assert.deepEqual(page.loadingRows(), ["Loading earlier messages…", "Loading messages…"]);
+        assert.match(page.text(), /Third\..*Loading messages.*Ninth\./);
+
+        page.earlier([agentText("m2", "Second.")], true, "jumpedTo");
+        page.earlier([agentText("m8", "Eighth.")], true);
+        assert.match(page.text(), /Second\..*Third\..*Loading messages.*Eighth\..*Ninth\./);
+
+        page.earlier([agentText("m4", "Fourth.")], false);
+        assert.deepEqual(page.loadingRows(), ["Loading earlier messages…"]);
+        assert.match(page.text(), /Third\..*Fourth\..*Eighth\./);
+
+        page.earlier([agentText("m1", "First.")], false);
+        assert.deepEqual(page.loadingRows(), []);
+    });
+
+    test("another jump drops the part from the one before, and one that reaches the end leaves no gap", () => {
+        const page = openAtEnd([agentText("m9", "Ninth.")]);
+        page.receive({ type: "part", messages: [agentText("m3", "Third.")], more: true, gap: true, messageId: "m3" });
+        page.receive({ type: "part", messages: [agentText("m8", "Eighth.")], more: true, gap: false, messageId: "m8" });
+        assert.doesNotMatch(page.text(), /Third/);
+        assert.deepEqual(page.loadingRows(), ["Loading earlier messages…"]);
+    });
+
+    test("the app hears which loading row is near the screen", () => {
+        const page = openAtEnd([agentText("m2", "Second.")]);
+        page.earlier([agentText("m1", "First.")], false);
+        assert.deepEqual(
+            page.sent("loadingNear").map((message) => message.place),
+            ["top", null],
+        );
+    });
+});
+
+describe("images left out of the session", () => {
+    const leftOut = { imageId: "s7:4:0", size: 70, width: 400, height: 200 };
+    // New each time, since the page keeps the image's bytes in the block.
+    const withImage = () =>
+        update({
+            sessionUpdate: "agent_message_chunk",
+            messageId: "m",
+            content: { type: "image", mimeType: "image/png", data: "", _meta: { trestle: leftOut } },
+        });
+
+    // happy-dom does no layout, so the test says what's near the screen.
+    function openWithObserver() {
+        let report: ((entries: unknown[]) => void) | undefined;
+        const page = openTranscript((window) => {
+            (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
+                constructor(callback: (entries: unknown[]) => void) {
+                    report = callback;
+                }
+                observe(): void {}
+                unobserve(): void {}
+                disconnect(): void {}
+            };
+        });
+        page.events([withImage()]);
+        const box = page.root.querySelector<HTMLElement>(".left-out-image");
+        assert.ok(box);
+        const near = async (isIntersecting: boolean) => {
+            report?.([{ target: box, isIntersecting }]);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        };
+        return { ...page, box, near };
+    }
+
+    test("keep a box their size, and ask for nothing until they're near the screen", async () => {
+        const page = openWithObserver();
+        assert.equal(page.box.style.aspectRatio, "400 / 200");
+        assert.deepEqual(page.sent("imagesNear"), []);
+
+        await page.near(true);
+        await page.near(false);
+        assert.deepEqual(
+            page.sent("imagesNear").map((message) => message.imageIds),
+            [["s7:4:0"], []],
+        );
+    });
+
+    test("are drawn from the bytes the app passes in, and open larger from them", async () => {
+        const page = openWithObserver();
+        await page.near(true);
+        page.receive({ type: "sessionImage", imageId: "s7:4:0", data: samplePNG() });
+
+        const image = page.root.querySelector("img");
+        assert.ok(image?.src.startsWith("blob:"));
+        assert.equal(page.root.querySelector(".left-out-image"), null);
+        page.click(image);
+        assert.equal(page.sent("previewImage")[0]?.data, samplePNG());
+    });
+
+    test("say so when the runner no longer has them", async () => {
+        const page = openWithObserver();
+        page.receive({ type: "sessionImageFailed", imageId: "s7:4:0" });
+        assert.match(page.text(), /isn't available anymore/);
+    });
+
+    test("of a type that isn't drawn stay undrawn", () => {
+        const page = openWithObserver();
+        page.events([
+            update({
+                sessionUpdate: "agent_message_chunk",
+                messageId: "svg",
+                content: { type: "image", mimeType: "image/svg+xml", data: "", _meta: { trestle: { imageId: "s7:5:0", size: 9 } } },
+            }),
+        ]);
+        page.receive({ type: "sessionImage", imageId: "s7:5:0", data: "PHN2Zy8+" });
+        assert.equal(page.root.querySelectorAll("img").length, 0);
+    });
 });
 
 test("copying a message sends its text to the app", () => {
@@ -905,6 +1161,43 @@ describe("following the end", () => {
         page.events([page.say("six")]);
 
         assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("a piece going in above holds the line being read, and waits for a glide to end", async () => {
+        // Arrange
+        const page = openWithLayout({ touch: true });
+        page.touch("touchstart");
+        page.scrollTo(100);
+        page.touch("touchend");
+        page.scrollTo(90);
+
+        // Act
+        page.receive({ type: "earlier", messages: ["a", "b", "c"].map(page.say), before: "newest", more: false });
+        const whileGliding = page.root.querySelectorAll("article").length;
+        const topWhileGliding = page.root.scrollTop;
+        await page.settled();
+
+        // Assert
+        assert.equal(whileGliding, 5);
+        assert.equal(topWhileGliding, 90);
+        assert.equal(page.root.querySelectorAll("article").length, 8);
+        assert.equal(page.root.scrollTop, 390);
+    });
+
+    test("a piece going in above keeps the end in view", () => {
+        const page = openWithLayout();
+        page.receive({ type: "earlier", messages: ["a", "b", "c"].map(page.say), before: "newest", more: true });
+        assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("a piece that takes the loading row's place at the top holds the first message", () => {
+        const page = openWithLayout();
+        page.receive({ type: "clear", more: true });
+        page.events(["one", "two", "three", "four", "five"].map(page.say));
+        page.scrollTo(0);
+        page.receive({ type: "earlier", messages: ["a", "b"].map(page.say), before: "newest", more: false });
+        // The first message was 100 px down, under the loading row, and is now below two others.
+        assert.equal(page.root.scrollTop, 100);
     });
 
     test("a bounce past the end is left to finish", () => {

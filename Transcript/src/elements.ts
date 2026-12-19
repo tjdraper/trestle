@@ -2,7 +2,7 @@ import { structuredPatch } from "diff";
 import { copyButton } from "./copy.ts";
 import { h } from "./dom.ts";
 import { languageForPath } from "./highlight.ts";
-import { acpImage, runnerImage } from "./images.ts";
+import { acpImage, leftOutImage, runnerImage } from "./images.ts";
 import { asArray, asNumber, asRecord, asString, type JsonRecord, prettyJson } from "./json.ts";
 import { codeBlock, renderMarkdown, StreamingMarkdown } from "./markdown.ts";
 import { pathElement, pathFromFileURL } from "./paths.ts";
@@ -53,6 +53,10 @@ function drawItem(item: Item): Node[] {
             return drawForm(item);
         case "unknown":
             return [unknownElement(item.label, item.value)];
+        case "loading":
+            return [
+                h("div", "loading-row", h("span", "spinner"), item.place === "top" ? "Loading earlier messages…" : "Loading messages…"),
+            ];
     }
 }
 
@@ -99,6 +103,10 @@ export function contentBlock(block: JsonRecord): HTMLElement {
             const data = asString(block.data);
             if (data) {
                 return acpImage(block, data, asString(block.mimeType) ?? "");
+            }
+            const leftOut = leftOutImage(block);
+            if (leftOut) {
+                return leftOut;
             }
             const uri = asString(block.uri);
             const filePath = uri ? pathFromFileURL(uri) : undefined;

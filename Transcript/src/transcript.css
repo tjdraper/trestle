@@ -7,6 +7,7 @@
     --font-size: 13px;
     /* How wide the conversation runs, or "none" for the whole window. */
     --content-width: 860px;
+    --image-max-height: 520px;
     --text: light-dark(#1d1d1f, #f2f2f7);
     --text-secondary: light-dark(#6e6e73, #a1a1a6);
     --background: light-dark(#ffffff, #1e1e1e);
@@ -651,6 +652,40 @@ pre.code {
     overflow-wrap: anywhere;
 }
 
+/* What's still loading */
+
+.loading-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 0;
+    color: var(--text-secondary);
+}
+
+.spinner {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 2px solid var(--separator);
+    border-top-color: var(--text-secondary);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(1turn);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spinner {
+        animation-duration: 4s;
+    }
+}
+
 /* Images */
 
 .content-image {
@@ -658,8 +693,21 @@ pre.code {
     /* A flex column, such as a tool call's body, would otherwise stretch a small image to its width. */
     align-self: flex-start;
     max-width: 100%;
-    max-height: 520px;
+    max-height: var(--image-max-height);
     border-radius: 6px;
+}
+
+.left-out-image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-start;
+    box-sizing: border-box;
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    text-align: center;
+    overflow: hidden;
 }
 
 .previewable-image {

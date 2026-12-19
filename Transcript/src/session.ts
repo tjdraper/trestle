@@ -7,10 +7,18 @@ export type Role = "user" | "agent" | "thought";
 
 export type Part = { type: "text"; text: string } | { type: "block"; block: JsonRecord };
 
+type Notification = [method: string, params: unknown];
+
 interface Base {
     key: number;
     version: number;
     subagent: string | undefined;
+    // What finds the item again for a later update, such as its tool call's ID.
+    lookup?: string;
+    // What made the item, while its start may lie in a piece that hasn't loaded.
+    notifications?: Notification[];
+    // It was only updated here, so it's kept out of sight until its start loads.
+    startsEarlier?: boolean;
 }
 
 export type Item = Base &
@@ -50,6 +58,8 @@ export type Item = Base &
               asksForTool: boolean;
           }
         | { kind: "unknown"; label: string; value: unknown }
+        // Stands where messages haven't loaded: above everything, or between a place jumped to and the end.
+        | { kind: "loading"; place: "top" | "gap" }
     );
 
 // Claude Code's tool for asking a person questions, which the transcript draws as their record.
@@ -77,26 +87,105 @@ const notDrawn = new Set([
     "async_task_state_update",
 ]);
 
+let nextKey = 1;
+
+// A run of the session's notifications with nothing missing in it. `isPartial` is whether something
+// comes before it.
 export class Session {
     items: Item[] = [];
-    private nextKey = 1;
+    isPartial: boolean;
     private byKey = new Map<string, Item>();
+    private lastTouched: Item | undefined;
     // Items changed since the view last drew, and whether any were added.
     changed = new Set<Item>();
     added = false;
 
-    reset(): void {
-        this.items = [];
-        this.byKey.clear();
-        this.changed.clear();
-        this.added = true;
-    }
-
-    indexOfMessage(messageId: string): number {
-        return this.items.findIndex((item) => item.kind === "message" && item.messageId === messageId);
+    constructor(isPartial = false) {
+        this.isPartial = isPartial;
     }
 
     apply(method: string, params: unknown): void {
+        this.lastTouched = undefined;
+        this.applyNotification(method, params);
+        const item = this.lastTouched as Item | undefined;
+        if (this.isPartial && item?.lookup && item.kind !== "message") {
+            item.notifications = [...(item.notifications ?? []), [method, params]];
+        }
+    }
+
+    // Puts what comes just before this in front of it. An item whose start is there takes what
+    // happened to it here, and stays where it started.
+    prepend(earlier: Session): void {
+        const merged = new Set<Item>();
+        for (const item of this.items) {
+            if (item.kind === "message" && item.role === "user") {
+                break;
+            }
+            const plan = item.kind === "plan" ? earlier.inTurn("plan", item.subagent) : undefined;
+            if (item.kind === "plan" && plan) {
+                plan.entries = item.entries;
+                plan.markdown = item.markdown;
+                earlier.touch(plan);
+                merged.add(item);
+            }
+        }
+        for (const item of this.items) {
+            const start = item.lookup ? earlier.byKey.get(item.lookup) : undefined;
+            if (!start) {
+                continue;
+            }
+            if (item.kind === "message" && start.kind === "message") {
+                for (const part of item.parts) {
+                    appendPart(start.parts, part.type === "text" ? { type: "text", text: part.text } : part.block);
+                }
+                earlier.touch(start);
+            }
+            for (const [method, params] of item.notifications ?? []) {
+                earlier.apply(method, params);
+            }
+            merged.add(item);
+        }
+        for (const [lookup, item] of this.byKey) {
+            if (!merged.has(item)) {
+                earlier.byKey.set(lookup, item);
+            }
+        }
+        this.byKey = earlier.byKey;
+        this.items = [...earlier.items, ...this.items.filter((item) => !merged.has(item))];
+        this.changed = new Set([...earlier.changed, ...this.changed].filter((item) => !merged.has(item)));
+        this.added = true;
+        for (const item of this.items) {
+            if (item.kind === "form" && !item.asksForTool && this.asksForTool(item.request, item.subagent)) {
+                item.asksForTool = true;
+                this.touch(item);
+            }
+        }
+        this.isPartial = earlier.isPartial;
+        if (!this.isPartial) {
+            this.showWithoutStart();
+        }
+    }
+
+    // Everything has loaded, so an item still without its start never had one here. An answer with no
+    // request says nothing.
+    private showWithoutStart(): void {
+        this.items = this.items.filter((item) => !item.startsEarlier || (item.kind !== "permission" && item.kind !== "form"));
+        for (const item of this.items) {
+            delete item.notifications;
+            if (item.startsEarlier) {
+                delete item.startsEarlier;
+                this.changed.add(item);
+            }
+        }
+    }
+
+    private asksForTool(request: JsonRecord, subagent: string | undefined): boolean {
+        const toolCallId = asString(request.toolCallId);
+        const tool = toolCallId ? this.byKey.get(`tool:${subagent ?? ""}:${toolCallId}`) : undefined;
+        return tool?.kind === "tool" && tool.toolName === askUserQuestion;
+    }
+
+    private applyNotification(method: string, params: unknown): void {
         const p = asRecord(params);
         if (!p) {
             return;
@@ -122,7 +211,13 @@ export class Session {
                 break;
             }
             case "permission/resolved": {
-                const item = this.byKey.get(`permission:${asString(p.permissionId)}`);
+                const permissionId = asString(p.permissionId) ?? "";
+                const item =
+                    this.byKey.get(`permission:${permissionId}`) ??
+                    this.pushWithoutStart(
+                        { kind: "permission", permissionId, request: {}, outcome: undefined, answeredBy: undefined, subagent },
+                        `permission:${permissionId}`,
+                    );
                 if (item?.kind === "permission") {
                     item.outcome = asRecord(p.outcome);
                     item.answeredBy = p.answeredBy === null ? null : asString(asRecord(p.answeredBy)?.name);
@@ -132,17 +227,16 @@ export class Session {
             }
             case "form/requested": {
                 const formId = asString(p.formId) ?? "";
-                const toolCallId = asString(asRecord(p.request)?.toolCallId);
-                const tool = toolCallId ? this.byKey.get(`tool:${subagent ?? ""}:${toolCallId}`) : undefined;
+                const request = asRecord(p.request) ?? {};
                 this.push(
                     {
                         kind: "form",
                         formId,
-                        request: asRecord(p.request) ?? {},
+                        request,
                         response: undefined,
                         answeredBy: undefined,
                         completed: false,
-                        asksForTool: tool?.kind === "tool" && tool.toolName === askUserQuestion,
+                        asksForTool: this.asksForTool(request, subagent),
                         subagent,
                     },
                     `form:${formId}`,
@@ -150,7 +244,22 @@ export class Session {
                 break;
             }
             case "form/resolved": {
-                const item = this.byKey.get(`form:${asString(p.formId)}`);
+                const formId = asString(p.formId) ?? "";
+                const item =
+                    this.byKey.get(`form:${formId}`) ??
+                    this.pushWithoutStart(
+                        {
+                            kind: "form",
+                            formId,
+                            request: {},
+                            response: undefined,
+                            answeredBy: undefined,
+                            completed: false,
+                            asksForTool: false,
+                            subagent,
+                        },
+                        `form:${formId}`,
+                    );
                 if (item?.kind === "form") {
                     item.response = asRecord(p.response) ?? item.response;
                     if (p.answeredBy !== undefined) {
@@ -165,17 +274,30 @@ export class Session {
     }
 
     private push(fields: NewItem, lookup?: string): Item {
-        const item = { ...fields, key: this.nextKey++, version: 0 } as Item;
+        const item = { ...fields, key: nextKey++, version: 0 } as Item;
         this.items.push(item);
         if (lookup) {
+            item.lookup = lookup;
             this.byKey.set(lookup, item);
         }
+        this.lastTouched = item;
         this.changed.add(item);
         this.added = true;
         return item;
     }
 
+    // An item whose start may lie in a piece that hasn't loaded.
+    private pushWithoutStart(fields: NewItem, lookup: string): Item | undefined {
+        if (!this.isPartial) {
+            return undefined;
+        }
+        const item = this.push(fields, lookup);
+        item.startsEarlier = true;
+        return item;
+    }
+
     private touch(item: Item): void {
+        this.lastTouched = item;
         item.version++;
         this.changed.add(item);
     }
@@ -288,7 +410,10 @@ export class Session {
                     existing.state = state ?? existing.state;
                     this.touch(existing);
                 } else {
-                    this.push({ kind: "subagent", sessionId, title, state, subagent }, `subagent:${sessionId}`);
+                    const item = this.push({ kind: "subagent", sessionId, title, state, subagent }, `subagent:${sessionId}`);
+                    if (this.isPartial && kind === "subagent_state_update") {
+                        item.startsEarlier = true;
+                    }
                 }
                 return;
             }
@@ -365,6 +490,9 @@ export class Session {
         if (tool.kind !== "tool") {
             return;
         }
+        if (!existing && this.isPartial && update.sessionUpdate === "tool_call_update") {
+            tool.startsEarlier = true;
+        }
         tool.title = asString(update.title) ?? tool.title;
         tool.toolKind = asString(update.kind) ?? tool.toolKind;
         tool.status = asString(update.status) ?? tool.status;
@@ -405,6 +533,9 @@ export class Session {
                   );
         if (item.kind !== "compaction") {
             return;
+        }
+        if (!existing && this.isPartial && isChunk) {
+            item.startsEarlier = true;
         }
         if (isChunk) {
             const block = asRecord(update.content);

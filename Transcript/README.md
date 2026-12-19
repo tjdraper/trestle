@@ -20,8 +20,10 @@ The app calls `window.trestle.receive(message)` with one object at a time, throu
 
 | `type` | Fields | What it does |
 | --- | --- | --- |
-| `events` | `messages: [{method, params}]`, `hold` | Draws the protocol's session notifications as the runner sent them: `session/event`, `session/reset`, `permission/requested`, `permission/resolved`, `form/requested`, and `form/resolved`. Others are ignored. With `hold: true`, applies them without drawing yet. |
-| `clear` | `deferred` | Throws away the session, for another session or a full replay after reconnecting. With `deferred: true`, what's on screen stays until the next `events` without `hold` replaces it in the same frame, so a session drawn end first can be swapped for the whole of it. |
+| `events` | `messages: [{method, params}]`, `hold` | Draws the protocol's session notifications as the runner sent them: `session/event`, `session/reset`, `permission/requested`, `permission/resolved`, `form/requested`, and `form/resolved`. Others are ignored. With `hold: true`, applies them without drawing yet. An update whose start is in a piece that hasn't loaded stays out of sight until it arrives. |
+| `clear` | `more`, `hold` | Throws away the session, for another session or a full replay after reconnecting. `more` is whether the session has something before the events that follow, which shows as a loading row above them. With `hold: true`, what's on screen stays until something is drawn, which replaces it in the same frame. |
+| `earlier` | `messages`, `before`, `more`, `hold` | The events just before what's drawn, with `before` `newest`, or before the part jumped to, with `jumpedTo` (`Protocol/spec.md` §9, In pieces). They go in above without moving what's being read, once nobody's scroll is moving the list. `more` is whether something is still missing before them. |
+| `part` | `messages`, `more`, `gap`, `messageId`, `hold` | A part from further back, in place of any from a jump before, shown at the message with that `messageId`, or at its start without one. `gap` is whether something is missing between it and the newest part, which shows as a loading row until `earlier` fills it in. |
 | `appearance` | `colorScheme`, `properties` | `light` or `dark`, and CSS custom properties for the platform's fonts and colors, such as `--font-body`, `--font-size`, `--text`, `--background`, `--accent`, and `--content-width`, how wide the conversation runs, or `none` for the whole window. `src/transcript.css` lists them all. Only names starting with `--` are applied. |
 | `scrollTo` | `messageId` | Shows the message with that ACP `messageId`, as a search result opens it (`Protocol/spec.md` §8). |
 | `scroll` | `to` | `end`, `top`, `pageUp`, or `pageDown`, for the app's keyboard commands. |
@@ -29,6 +31,8 @@ The app calls `window.trestle.receive(message)` with one object at a time, throu
 | `trustedImageHosts` | `hosts` | The hosts the person trusts on this device, whose Markdown images load without asking. |
 | `imageLoaded` | `requestId`, `data`, `mimeType` | The bytes of an image the transcript asked for, in base64. PNG, JPEG, GIF, and WebP are drawn. |
 | `imageFailed` | `requestId`, `message` | The image couldn't be fetched, with a message to show. |
+| `sessionImage` | `imageId`, `data` | The bytes, in base64, of an image the runner left out of the session. |
+| `sessionImageFailed` | `imageId` | The runner no longer has the image. |
 | `runner` | `name`, `imagesTrusted` | The session's runner, named on the button that trusts it, and whether the person trusts it on this device, so image files on it load without asking. |
 
 ### Out, to the app
@@ -46,6 +50,8 @@ The transcript posts objects to WebKit's `trestle` message handler, or as JSON s
 | `trustRunnerImages` | | Adds the session's runner to the device's trusted runners, listed in settings to remove. |
 | `fileMenu` | `path`, `x`, `y` | Shows a menu of what to do with the file at `path` on the session's runner, such as Quick Look or Save As…, at that point in the page. The file is read only once the person picks one. |
 | `previewImage` | `data`, `mimeType`, `name` | Shows an image the transcript drew larger, such as in Quick Look, from its bytes in base64. A person clicked it, or pressed Return or Space on it. |
+| `loadingNear` | `place` | Which loading row is near the screen, `top`, `gap`, or `null`, so the app asks for that piece before others. |
+| `imagesNear` | `imageIds` | The images left out of the session that are near the screen and haven't arrived, the nearest first, replacing the last list. The app fetches them with `session/image`, and nothing else. |
 | `scrolled` | `atEnd` | Whether the end of the session is in view, such as to show a button that jumps to it. |
 | `painted` | | The page has drawn everything that arrived before `caughtUp`. The app ends its measure of opening the session. |
 

@@ -17,40 +17,28 @@ import UIKit
 final class TranscriptBridge: NSObject {
     /// Whether the end of the session is in view, for the button that jumps to it.
     private(set) var isAtEnd = true
+    /// The page doesn't show what it should yet: the session, or the place a person jumped to.
+    var isWaiting: Bool { updates.isWaiting }
 
     @ObservationIgnored let webView: WKWebView
-    @ObservationIgnored private let follower: SessionFollower
+    private let updates: TranscriptUpdates
     @ObservationIgnored private let files: SessionFiles
-    @ObservationIgnored private var scrollTo: String?
     @ObservationIgnored private var isReady = false
-    @ObservationIgnored private var sentGeneration = -1
-    @ObservationIgnored private var sentCount = 0
-    @ObservationIgnored private var flushScheduled = false
     @ObservationIgnored private var appearance: JSONValue?
     @ObservationIgnored private let images = TranscriptImages()
     @ObservationIgnored private var linkedSessions: LinkedSessionCards?
     private static let logger = Logger(subsystem: AppLog.subsystem, category: "Transcript")
-    private static let signposter = OSSignposter(subsystem: AppLog.subsystem, category: "Transcript")
-    /// From the tab appearing to the page drawing the whole replay, measured once (§10's 300 ms).
-    @ObservationIgnored private var opening: (state: OSSignpostIntervalState, start: ContinuousClock.Instant)?
-    @ObservationIgnored private var askedForPaint = false
-    /// How many events to draw in place of the last turn, once it's on screen.
-    @ObservationIgnored private var swapIn: Int?
-    private static let endFirstLimit = 300
-    /// Events per call into the page, so a long replay never builds one enormous script.
-    private static let batch = 1000
 
     init(follower: SessionFollower, files: SessionFiles, runners: RunnersStore, scrollTo: String?) {
-        self.follower = follower
         self.files = files
-        self.scrollTo = scrollTo
-        opening = (Self.signposter.beginInterval("Open"), .now)
         let page = PreloadedTranscriptPage.take()
         webView = page.webView
+        updates = TranscriptUpdates(follower: follower, target: scrollTo.map { .message($0) }) { [webView = page.webView] in
+            Self.send($0, to: webView)
+        }
         super.init()
         webView.navigationDelegate = self
         page.messages.bridge = self
-        follower.onTranscriptChange = { [weak self] in self?.scheduleFlush() }
         linkedSessions = LinkedSessionCards(runners: runners) { [weak self] message in self?.send(message) }
         if page.messages.wasReady { receive(["type": "ready"]) }
         watchForPageNeverReady()
@@ -69,26 +57,12 @@ final class TranscriptBridge: NSObject {
         }
     }
 
-    /// How long a page has to load before it's loaded again, and to say it painted before the tab
-    /// stops waiting for it. Loading takes about 200 ms.
+    /// How long a page has to load before it's loaded again. Loading takes about 200 ms.
     private static let readyWait = Duration.seconds(4)
-    private static let paintWait = Duration.seconds(2)
-
-    /// Finishes opening when the page hasn't said it painted, so what arrives after isn't held back
-    /// for good. The page says so from its next frame, which a hidden window may not draw.
-    private func stopWaitingForPaint() {
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.paintWait)
-            guard let self, self.opening != nil, self.askedForPaint else { return }
-            Self.logger.notice("The transcript's page didn't say it painted, so the tab stops waiting")
-            self.receive(["type": "painted"])
-        }
-    }
 
     /// Scrolls to a message, as a search result opening a session kept from before does.
     func show(messageId: String) {
-        scrollTo = messageId
-        scheduleFlush()
+        updates.go(to: .message(messageId))
     }
 
     /// The platform's fonts and colors, sent again whenever they change.
@@ -101,98 +75,19 @@ final class TranscriptBridge: NSObject {
 
     /// `end`, `top`, `pageUp`, or `pageDown`.
     func scroll(_ destination: String) {
+        if destination == "top" {
+            updates.go(to: .start)
+            return
+        }
+        if destination == "end" { updates.cancelJump() }
         send(.object(["type": .string("scroll"), "to": .string(destination)]))
     }
 
-    private func scheduleFlush() {
-        guard !flushScheduled else { return }
-        flushScheduled = true
-        // About a frame, so a burst of events crosses the bridge in one call.
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(8)) { [weak self] in
-            self?.flushScheduled = false
-            self?.flush()
-        }
-    }
-
-    private func flush() {
-        guard isReady else { return }
-        // Opening a session draws its last turn first, and the whole of it once that's on screen,
-        // since drawing thousands of events would take most of the 300 ms it has to open in (§10 of
-        // the plan). A search result opens at its message instead, which needs all of it.
-        if opening != nil, scrollTo == nil {
-            if follower.isCaughtUp, !askedForPaint { drawEndFirst() }
-            return
-        }
-        if follower.transcriptGeneration != sentGeneration {
-            send(.object(["type": .string("clear")]))
-            sentGeneration = follower.transcriptGeneration
-            sentCount = 0
-        }
-        let transcript = follower.transcript
-        sendEvents(transcript[sentCount...])
-        sentCount = transcript.count
-        if let messageId = scrollTo, follower.isCaughtUp {
-            scrollTo = nil
-            send(.object(["type": .string("scrollTo"), "messageId": .string(messageId)]))
-        }
-        if opening != nil, !askedForPaint, follower.isCaughtUp {
-            askedForPaint = true
-            send(.object(["type": .string("caughtUp")]))
-            stopWaitingForPaint()
-        }
-    }
-
-    private func drawEndFirst() {
-        askedForPaint = true
-        let transcript = follower.transcript
-        let start = Self.lastTurnStart(in: transcript)
-        // Room above for what comes before, so the end can scroll up before the rest arrives.
-        send(.object(["type": .string("clear"), "reserve": .number(Double(start))]))
-        sendEvents(transcript[start...])
-        sentGeneration = follower.transcriptGeneration
-        sentCount = transcript.count
-        swapIn = start > 0 ? transcript.count : nil
-        send(.object(["type": .string("caughtUp")]))
-        stopWaitingForPaint()
-    }
-
-    /// Once the end is on screen: the whole session in its place, in the same frame, then whatever
-    /// arrived meanwhile.
-    private func finishOpening() {
-        if let count = swapIn {
-            swapIn = nil
-            send(.object(["type": .string("clear"), "deferred": .bool(true)]))
-            sendEvents(follower.transcript[..<count])
-        }
-        flush()
-    }
-
-    /// Where the last turn starts, at its prompt, or a few hundred events from the end when the
-    /// turn is longer than that.
-    private static func lastTurnStart(in transcript: [JSONValue]) -> Int {
-        let earliest = max(0, transcript.count - endFirstLimit)
-        func isPrompt(_ index: Int) -> Bool {
-            transcript[index]["params"]?["update"]?["sessionUpdate"] == .string("user_message_chunk")
-        }
-        guard var start = (earliest ..< transcript.count).last(where: isPrompt) else { return earliest }
-        while start > earliest, isPrompt(start - 1) { start -= 1 }
-        return start
-    }
-
-    /// In calls of at most `batch` events, drawn only after the last, so the page never shows part
-    /// of them.
-    private func sendEvents(_ events: ArraySlice<JSONValue>) {
-        var start = events.startIndex
-        while start < events.endIndex {
-            let end = min(start + Self.batch, events.endIndex)
-            var message: [String: JSONValue] = ["type": .string("events"), "messages": .array(Array(events[start ..< end]))]
-            if end < events.endIndex { message["hold"] = .bool(true) }
-            send(.object(message))
-            start = end
-        }
-    }
-
     private func send(_ message: JSONValue) {
+        Self.send(message, to: webView)
+    }
+
+    private static func send(_ message: JSONValue, to webView: WKWebView) {
         guard let data = try? JSONEncoder().encode(message), let json = String(data: data, encoding: .utf8) else { return }
         webView.evaluateJavaScript("window.trestle.receive(\(json))", completionHandler: nil)
     }
@@ -208,22 +103,17 @@ final class TranscriptBridge: NSObject {
                 "type": .string("runner"), "name": .string(files.link.name),
                 "imagesTrusted": .bool(TrustedImageRunners.contains(files.link.id)),
             ]))
-            sentGeneration = -1
-            flush()
+            updates.pageLoaded()
         case "copy":
             if let text = message["text"] as? String { Self.copy(text) }
         case "painted":
-            guard let opening else { return }
-            self.opening = nil
-            Self.signposter.endInterval("Open", opening.state)
-            let elapsed = ContinuousClock.now - opening.start
-            let milliseconds = Int(elapsed / .milliseconds(1))
-            Self.logger.notice("Opened a transcript of \(self.sentCount) events in \(milliseconds) ms")
-            finishOpening()
+            updates.painted()
         case "scrolled":
             isAtEnd = message["atEnd"] as? Bool ?? true
-            // Scrolling away before a search result showed keeps the person's place.
-            if !isAtEnd, follower.isCaughtUp { scrollTo = nil }
+        case "loadingNear":
+            updates.loadingRowIsNear((message["place"] as? String).flatMap(SessionWants.LoadingRow.init))
+        case "imagesNear":
+            updates.imagesAreNear(message["imageIds"] as? [String] ?? [])
         default:
             receiveOutsideRequest(type, message)
         }
@@ -324,10 +214,7 @@ extension TranscriptBridge: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         Self.logger.error("The transcript's web content process ended, so it loads again")
         isReady = false
-        // The page loaded again draws the whole session at once, since it won't say it painted.
-        if let opening { Self.signposter.endInterval("Open", opening.state) }
-        opening = nil
-        swapIn = nil
+        updates.pageEnded()
         if let url = TranscriptPage.url { webView.load(URLRequest(url: url)) }
         watchForPageNeverReady()
     }

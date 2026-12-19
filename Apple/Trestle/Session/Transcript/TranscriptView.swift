@@ -11,6 +11,7 @@ struct TranscriptView: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
     @AppStorage(CodeBlockWrapping.key) private var wrapsCode = false
+    @State private var showsLoading = false
 
     var body: some View {
         #if os(macOS)
@@ -31,6 +32,19 @@ struct TranscriptView: View {
                         .padding()
                         .padding(.bottom, bottomInset)
                 }
+            }
+            .overlay {
+                if showsLoading {
+                    ProgressView("Loading…")
+                        .padding()
+                        .background(.regularMaterial, in: .rect(cornerRadius: 12))
+                }
+            }
+            // Most sessions show before a person would notice, where a sign would only flicker.
+            .task(id: bridge.isWaiting) {
+                showsLoading = false
+                guard bridge.isWaiting, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                showsLoading = true
             }
             .onAppear(perform: sendAppearance)
             .onChange(of: colorScheme, sendAppearance)

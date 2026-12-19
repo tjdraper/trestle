@@ -62,6 +62,7 @@ public struct RunnerIdentity: Codable, Sendable, Equatable {
 public actor RunnerConnection {
     /// The protocol version this client speaks.
     public static let protocolVersion = 1
+    private static let pieces = "pieces"
 
     /// The notifications that arrived together, together, so a long replay reaches the main
     /// thread in a few hops rather than one per message.
@@ -76,6 +77,10 @@ public actor RunnerConnection {
     public private(set) var runner: RunnerIdentity?
     /// True on the Unix socket from `hello` on, and over TLS once signed in.
     public private(set) var isSignedIn = false
+    /// Whether the runner sends sessions in pieces (spec §9).
+    public private(set) var sendsPieces = false
+    /// When anything last came from the runner, even part of a message.
+    public private(set) var lastArrival = ContinuousClock.now
     /// Why the runner said it closed the connection, from `connection/closing`.
     public private(set) var closingReason: ClosingReason?
     public private(set) var isClosed = false
@@ -149,18 +154,20 @@ public actor RunnerConnection {
         }
         struct Answer: Decodable {
             let protocolVersion: Int
+            let features: [String]?
             let signedIn: Bool
             let runner: RunnerIdentity?
         }
         let answer = try await call("hello", Params(
             protocolVersion: Self.protocolVersion,
-            features: [],
+            features: [Self.pieces],
             client: .init(name: hello.name, version: hello.version, platform: hello.platform),
             interactive: hello.interactive
         ), as: Answer.self)
         guard answer.protocolVersion == Self.protocolVersion else {
             throw ConnectionError.unsupportedVersion(answer.protocolVersion)
         }
+        sendsPieces = answer.features?.contains(Self.pieces) == true
         isSignedIn = answer.signedIn
         runner = answer.runner
     }
@@ -215,6 +222,7 @@ public actor RunnerConnection {
     /// Messages from the runner: answers to requests, and notifications, which go on together.
     /// Anything that isn't one means the other side isn't speaking the protocol.
     private func receive(_ bodies: [Data]) {
+        lastArrival = .now
         for body in bodies where !isClosed {
             receive(body)
         }

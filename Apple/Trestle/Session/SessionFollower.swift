@@ -56,13 +56,21 @@ final class SessionFollower {
     /// Another device answered a request the bar showed, for the bar to say so.
     var answeredElsewhere: String?
 
-    /// The session's notifications as the runner sent them, `{method, params}`, since the session
-    /// last started over, for the transcript's `events` message.
-    private(set) var transcript: [JSONValue] = []
-    /// Changes each time the session starts over, so the page throws away what it drew.
-    private(set) var transcriptGeneration = 0
-    /// Called after `transcript` grows or starts over, for the page to draw it at its next frame.
-    @ObservationIgnored var onTranscriptChange: (() -> Void)?
+    /// What this device has of the session's content.
+    @ObservationIgnored private(set) var transcript = SessionTranscript()
+    /// Called after `transcript` changes, for the page to draw it at its next frame.
+    @ObservationIgnored var onTranscriptChange: ((SessionTranscript.Change) -> Void)?
+
+    /// What the transcript needs next from the runner, for `SessionPieceLoader`.
+    @ObservationIgnored var wants = SessionWants() {
+        didSet { if wants != oldValue { onWant?() } }
+    }
+    @ObservationIgnored var onWant: (() -> Void)?
+    /// An image's bytes, or nil for one the runner no longer has.
+    @ObservationIgnored var onImage: ((_ imageId: String, _ data: Data?) -> Void)?
+    /// The runner refused a piece, as it does once it's sending the session again, so nothing more is
+    /// asked for until it does.
+    @ObservationIgnored private(set) var refusedPieces = false
 
     init(sessionId: String) {
         self.sessionId = sessionId
@@ -78,14 +86,16 @@ final class SessionFollower {
             info = SessionInfo(opened: opened)
             lastPosition = nil
             waiting = []
-            transcript = []
-            transcriptGeneration += 1
-            onTranscriptChange?()
+            for standing in opened.standing ?? [] { receiveStanding(standing.notification) }
+            transcript = SessionTranscript(earlier: opened.earlier)
+            wants = SessionWants()
+            onTranscriptChange?(.startedOver)
         } else if opened.acp != nil {
             // Opening a followed session in its line resumes after what the window has, and its
             // options are the line's answer.
             info.options = SessionOptions(acp: opened.acp)
         }
+        refusedPieces = false
         isCaughtUp = false
     }
 
@@ -97,7 +107,7 @@ final class SessionFollower {
             draw("session/event", params: event.params)
         case .sessionCaughtUp:
             isCaughtUp = true
-            onTranscriptChange?()
+            onTranscriptChange?(.caughtUp)
         case .sessionState(let change):
             state = change.status
             turnStartedAt = change.turnStartedAt
@@ -113,6 +123,17 @@ final class SessionFollower {
             if removed.contains(sessionId) { isGone = true }
         default:
             receivePersonRequest(notification)
+        }
+    }
+
+    /// What came before the part the runner sent. It's drawn with its piece, and its position says
+    /// nothing about how far this device has got.
+    private func receiveStanding(_ notification: RunnerNotification) {
+        switch notification {
+        case .sessionEvent(let event): learn(from: event)
+        case .permissionRequested(let request): waiting.append(.permission(request))
+        case .formRequested(let request): waiting.append(.form(request))
+        default: break
         }
     }
 
@@ -198,8 +219,42 @@ final class SessionFollower {
     }
 
     private func draw(_ method: String, params: JSONValue) {
-        transcript.append(.object(["method": .string(method), "params": params]))
-        onTranscriptChange?()
+        let event = JSONValue.object(["method": .string(method), "params": params])
+        transcript.append(event)
+        onTranscriptChange?(.appended(event))
+    }
+}
+
+/// What `SessionPieceLoader` fetched.
+extension SessionFollower {
+    func receive(_ piece: SessionPiece, for place: SessionTranscript.Place) {
+        onTranscriptChange?(transcript.prepend(piece, before: place))
+    }
+
+    func receiveJump(_ piece: SessionPiece) {
+        wants.jump = nil
+        onTranscriptChange?(transcript.jump(to: piece))
+    }
+
+    /// The runner has no such message before what this device has.
+    func jumpFailed() {
+        wants.jump = nil
+        onTranscriptChange?(.jumpFailed)
+    }
+
+    func piecesRefused() {
+        refusedPieces = true
+        if wants.jump != nil { jumpFailed() }
+    }
+
+    func receiveImage(_ imageId: String, _ data: Data?) {
+        wants.images.removeAll { $0 == imageId }
+        onImage?(imageId, data)
+    }
+
+    /// Goes back to the session's end alone, for a page drawn from the start.
+    func leaveJump() {
+        transcript.leaveJump()
     }
 }
 

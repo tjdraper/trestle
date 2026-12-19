@@ -1,5 +1,6 @@
 import { post } from "./bridge.ts";
 import { h } from "./dom.ts";
+import { asNumber, asRecord, asString, type JsonRecord } from "./json.ts";
 import { pathElement, pathFromFileURL } from "./paths.ts";
 import { longPress } from "./press.ts";
 
@@ -82,6 +83,132 @@ export function acpImage(block: object, data: string, mimeType: string): HTMLEle
     image.decoding = "async";
     previewable(image, data, mimeType, "Image");
     return image;
+}
+
+// An image the runner left out of the session (`Protocol/spec.md` §9, In pieces). A box its size holds
+// its place, and the app is told which are near the screen, so it fetches only those.
+interface LeftOutImage {
+    block: JsonRecord;
+    mimeType: string;
+    size: { width: number; height: number } | undefined;
+    box: HTMLElement;
+    failed: boolean;
+}
+
+const leftOutImages = new Map<string, LeftOutImage>();
+const leftOutIds = new WeakMap<Element, string>();
+const nearImages = new Set<string>();
+let postedNear = "[]";
+let postsNearSoon = false;
+let nearObserver: IntersectionObserver | undefined;
+// How far from the screen an image is asked for, and how long to gather changes while scrolling.
+const nearDistance = 800;
+const nearWait = 60;
+
+function reserveSize(element: HTMLElement, { width, height }: { width: number; height: number }): void {
+    element.style.aspectRatio = `${width} / ${height}`;
+    element.style.width = `min(100%, ${width}px, var(--image-max-height) * ${width / height})`;
+}
+
+export function leftOutImage(block: JsonRecord): HTMLElement | undefined {
+    const about = asRecord(asRecord(block._meta)?.trestle);
+    const imageId = asString(about?.imageId);
+    if (!imageId) {
+        return undefined;
+    }
+    let image = leftOutImages.get(imageId);
+    if (!image) {
+        const width = asNumber(about?.width) ?? 0;
+        const height = asNumber(about?.height) ?? 0;
+        const box = h("div", "left-out-image", h("span", "spinner"));
+        box.setAttribute("role", "img");
+        box.setAttribute("aria-label", "Loading image");
+        image = {
+            block,
+            mimeType: asString(block.mimeType) ?? "",
+            size: width > 0 && height > 0 ? { width, height } : undefined,
+            box,
+            failed: false,
+        };
+        reserveSize(box, image.size ?? { width: 320, height: 200 });
+        leftOutImages.set(imageId, image);
+        leftOutIds.set(box, imageId);
+        observeNear(box);
+    }
+    return image.box;
+}
+
+function observeNear(box: HTMLElement): void {
+    nearObserver ??= new IntersectionObserver(
+        (entries) => {
+            for (const entry of entries) {
+                const imageId = leftOutIds.get(entry.target);
+                if (imageId && entry.isIntersecting) {
+                    nearImages.add(imageId);
+                } else if (imageId) {
+                    nearImages.delete(imageId);
+                }
+            }
+            postNearSoon();
+        },
+        { root: document.getElementById("transcript"), rootMargin: `${nearDistance}px 0px` },
+    );
+    nearObserver.observe(box);
+}
+
+function postNearSoon(): void {
+    if (!postsNearSoon) {
+        postsNearSoon = true;
+        setTimeout(postNear, nearWait);
+    }
+}
+
+// The nearest to the middle of the screen first.
+function postNear(): void {
+    postsNearSoon = false;
+    const middle = window.innerHeight / 2;
+    const distance = (imageId: string) => {
+        const rect = leftOutImages.get(imageId)?.box.getBoundingClientRect();
+        return rect ? Math.max(rect.top - middle, middle - rect.bottom, 0) : 0;
+    };
+    const imageIds = [...nearImages].sort((a, b) => distance(a) - distance(b));
+    if (JSON.stringify(imageIds) !== postedNear) {
+        postedNear = JSON.stringify(imageIds);
+        post({ type: "imagesNear", imageIds });
+    }
+}
+
+function forgetNear(image: LeftOutImage, imageId: string): void {
+    nearObserver?.unobserve(image.box);
+    nearImages.delete(imageId);
+    postNearSoon();
+}
+
+export function sessionImageLoaded(imageId: string, data: string): void {
+    const image = leftOutImages.get(imageId);
+    if (!image) {
+        return;
+    }
+    leftOutImages.delete(imageId);
+    forgetNear(image, imageId);
+    image.block.data = data;
+    const drawn = acpImage(image.block, data, image.mimeType);
+    if (image.size && drawn instanceof HTMLImageElement) {
+        // Holds the box's place until the image has its own size, which can differ, as when it's turned.
+        reserveSize(drawn, image.size);
+        drawn.addEventListener("load", () => drawn.removeAttribute("style"), { once: true });
+    }
+    image.box.replaceWith(drawn);
+}
+
+export function sessionImageFailed(imageId: string): void {
+    const image = leftOutImages.get(imageId);
+    if (image && !image.failed) {
+        image.failed = true;
+        forgetNear(image, imageId);
+        image.box.setAttribute("aria-label", "Image that isn't available anymore");
+        image.box.replaceChildren("This image isn't available anymore.");
+    }
 }
 
 interface RemoteImage {
@@ -282,4 +409,8 @@ export function releaseImages(): void {
     allURLs.clear();
     remoteImages.clear();
     pendingRequests.clear();
+    nearObserver?.disconnect();
+    leftOutImages.clear();
+    nearImages.clear();
+    postedNear = "[]";
 }

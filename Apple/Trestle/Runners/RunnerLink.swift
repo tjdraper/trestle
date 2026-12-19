@@ -49,6 +49,8 @@ final class RunnerLink: Identifiable {
     /// The sessions this device's windows follow, which follow again after reconnecting.
     private var followers: [String: SessionFollower] = [:]
     private var viewers = SessionViewers()
+    /// Fetches the rest of each session, while the connection is to a runner that sends pieces.
+    private var pieceLoader: SessionPieceLoader?
 
     nonisolated let id: String
     private var task: Task<Void, Never>?
@@ -139,6 +141,15 @@ final class RunnerLink: Identifiable {
     /// Loads what the app shows, then applies the runner's notifications until the connection ends.
     private func follow(_ connection: RunnerConnection) async throws {
         self.connection = connection
+        // Until each is opened on this connection, the runner refuses to send any more of it.
+        for follower in followers.values { follower.runnerReads = nil }
+        if await connection.sendsPieces {
+            pieceLoader = SessionPieceLoader(connection: connection) { [weak self] in self.map { Array($0.followers.values) } ?? [] }
+        }
+        defer {
+            pieceLoader?.stop()
+            pieceLoader = nil
+        }
         if let runner = await connection.runner {
             name = runner.name
             version = runner.version
@@ -197,6 +208,7 @@ final class RunnerLink: Identifiable {
             followNew(opened)
         default:
             if let sessionId = notification.sessionId { followers[sessionId]?.receive(notification) }
+            if case .sessionCaughtUp = notification { pieceLoader?.wake() }
         }
     }
 
@@ -223,32 +235,13 @@ final class RunnerLink: Identifiable {
         lines = listed
     }
 
-    func startLogin(_ line: Line) async throws {
-        guard let connection else { throw ConnectionError.closed }
-        let login = LineLogin(lineName: line.name, runnerName: name)
-        self.login = login
-        login.loginId = try await connection.startLogin(lineId: line.lineId)
-    }
-
-    func sendLoginInput(_ text: String) async throws {
-        guard let connection, let loginId = login?.loginId else { throw ConnectionError.closed }
-        try await connection.sendLoginInput(loginId: loginId, text: text)
-    }
-
-    func endLogin() {
-        if let connection, let loginId = login?.loginId, login?.outcome == nil {
-            Task { try? await connection.cancelLogin(loginId: loginId) }
-        }
-        login = nil
-    }
-
     /// Follows a session for a window, reading it without opening it in its line, so a terminal can
     /// still resume it.
     func follow(_ sessionId: String, for viewer: UUID) -> SessionFollower {
         viewers.add(viewer, to: sessionId)
         if let follower = followers[sessionId] { return follower }
         let follower = SessionFollower(sessionId: sessionId)
-        followers[sessionId] = follower
+        add(follower)
         if let connection { Task { await open(follower, on: connection) } }
         return follower
     }
@@ -274,9 +267,11 @@ final class RunnerLink: Identifiable {
             let reading = follower.reads
             // The follower begins from the answer as a notification, in order with its content.
             try await connection.openSession(
-                follower.sessionId, readOnly: !follower.isOpenInLine, after: follower.lastPosition, reading: reading
+                follower.sessionId, readOnly: !follower.isOpenInLine, after: follower.lastPosition, reading: reading,
+                tail: SessionPieceLoader.tail
             )
             follower.runnerReads = reading
+            pieceLoader?.wake()
             await sendReading(follower)
             return nil
         } catch let error as ProtocolError where error.code == ProtocolError.notFound {
@@ -311,8 +306,34 @@ final class RunnerLink: Identifiable {
         follower.reads = true
         follower.runnerReads = true
         follower.isOpenInLine = true
-        followers[follower.sessionId] = follower
+        add(follower)
         return follower
+    }
+
+    private func add(_ follower: SessionFollower) {
+        follower.onWant = { [weak self] in self?.pieceLoader?.wake() }
+        followers[follower.sessionId] = follower
+    }
+}
+
+extension RunnerLink {
+    func startLogin(_ line: Line) async throws {
+        guard let connection else { throw ConnectionError.closed }
+        let login = LineLogin(lineName: line.name, runnerName: name)
+        self.login = login
+        login.loginId = try await connection.startLogin(lineId: line.lineId)
+    }
+
+    func sendLoginInput(_ text: String) async throws {
+        guard let connection, let loginId = login?.loginId else { throw ConnectionError.closed }
+        try await connection.sendLoginInput(loginId: loginId, text: text)
+    }
+
+    func endLogin() {
+        if let connection, let loginId = login?.loginId, login?.outcome == nil {
+            Task { try? await connection.cancelLogin(loginId: loginId) }
+        }
+        login = nil
     }
 }
 
@@ -325,19 +346,26 @@ extension RunnerLink {
             reconnect()
             return
         }
-        let check = AnswerCheck()
         Task {
-            check.answered = (try? await connection.status()) != nil
-            if !check.answered, self.connection === connection { reconnect() }
-        }
-        Task {
-            try? await Task.sleep(for: .seconds(5))
-            if !check.answered, self.connection === connection { reconnect() }
+            if await !Self.isAnswering(connection, wait: .seconds(5)), self.connection === connection { reconnect() }
         }
     }
 
-    private final class AnswerCheck {
-        var answered = false
+    /// Whether the runner answers, or keeps sending something until it does, since on a slow link the
+    /// answer can be behind a piece of a session that takes longer than `wait`.
+    static func isAnswering(_ connection: RunnerConnection, wait: Duration) async -> Bool {
+        let (outcomes, outcome) = AsyncStream.makeStream(of: Bool.self)
+        Task { outcome.yield((try? await connection.status()) != nil) }
+        let silence = Task {
+            while !Task.isCancelled {
+                let start = ContinuousClock.now
+                try? await Task.sleep(for: wait)
+                if await connection.lastArrival <= start { outcome.yield(false) }
+            }
+        }
+        defer { silence.cancel() }
+        for await answered in outcomes { return answered }
+        return false
     }
 }
 

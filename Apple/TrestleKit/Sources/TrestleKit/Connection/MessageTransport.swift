@@ -7,7 +7,7 @@ import Synchronization
 public protocol MessageTransport: Sendable {
     /// The messages the runner sends, in order, ending when the connection closes. Those that arrive
     /// together come together, so a long replay crosses to the main thread in a few hops rather than
-    /// one per message.
+    /// one per message. Nothing comes, as an empty list, when only part of a message has arrived.
     var messages: AsyncThrowingStream<[Data], any Error> { get }
     func send(_ message: Data) async throws
     func close()
@@ -149,7 +149,7 @@ public final class NetworkTransport: MessageTransport {
             if let data, !data.isEmpty {
                 do {
                     let bodies = try reader.withLock { try $0.append(data) }
-                    if !bodies.isEmpty { continuation.yield(bodies) }
+                    continuation.yield(bodies)
                 } catch {
                     // A message too large or empty means the other side isn't speaking the protocol.
                     connection.cancel()

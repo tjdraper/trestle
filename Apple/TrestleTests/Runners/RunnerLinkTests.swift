@@ -22,7 +22,7 @@ struct RunnerLinkTests {
 
         // Assert
         #expect(followers.count { !$0.isCaughtUp } == 0)
-        #expect(followers.count { $0.transcript.count != 2 } == 0)
+        #expect(followers.count { $0.transcript.newest.events.count != 2 } == 0)
         #expect(followers.allSatisfy { $0.lastPosition == "s1:2" })
         link.stop()
     }
@@ -41,17 +41,9 @@ struct RunnerLinkTests {
         try? await waitUntil { followers.allSatisfy { $0.isCaughtUp && $0.lastPosition != nil } }
 
         // Assert
-        #expect(followers.count { $0.transcript.count != 2 } == 0)
+        #expect(followers.count { $0.transcript.newest.events.count != 2 } == 0)
         #expect(followers.allSatisfy { $0.isCaughtUp && $0.reads && $0.isOpenInLine })
         link.stop()
-    }
-
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { throw ConnectionError.closed }
-            try await Task.sleep(for: .milliseconds(5))
-        }
     }
 }
 

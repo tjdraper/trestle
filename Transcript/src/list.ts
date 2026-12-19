@@ -7,10 +7,6 @@ import type { Item } from "./session.ts";
 // plan). Heights of items never drawn are estimates, corrected as each one is measured.
 
 const estimatedHeight = 96;
-// A rough height per event not drawn yet, for the room kept above the end while a session opens.
-// Many events are pieces of one message, so it's well under an item's height.
-const reservedPerEvent = 12;
-const maxReserve = 60000;
 const overscan = 1200;
 const maxCachedViews = 300;
 // How close to the end counts as being at it, so a streaming reply keeps the end in view.
@@ -39,8 +35,6 @@ export class VirtualList {
     private rendered: Item[] = [];
     private stickToEnd = true;
     private pendingAnchor: Anchor | undefined;
-    // How far above the end to put the list at the next render, after the end it showed was replaced.
-    private keepFromEnd: number | undefined;
     private frame = 0;
     private lastAtEnd: boolean | undefined;
     private lastScrollTop = 0;
@@ -48,10 +42,6 @@ export class VirtualList {
     // How far down the list could scroll, and how tall what it drew was, when last looked at.
     private lastEnd = 0;
     private lastContentHeight = 0;
-    // Room above the first item for what's still to come, while a session opens with only its end
-    // drawn, so the list can scroll up from its first frame. A list that can't scroll on a touch
-    // screen hands the swipe to the page, which bounces as if at the top.
-    private reserve = 0;
     // A finger is on the list. While it is, nothing moves the list but the finger.
     private touching = false;
     // On a touch screen, the list only moves up when a finger, a trackpad, or a glide from one moves
@@ -69,6 +59,9 @@ export class VirtualList {
     // Something other than scrolling called for a render while a person's scroll was still moving.
     private changedInMotion = false;
     private settleTimer: number | undefined;
+    private onStill: (() => void) | undefined;
+    // The loading row near the screen, as last told to the app.
+    private loadingNear: "top" | "gap" | undefined;
     // Where the end was when the list was last past it, which is as far up as its bounce goes.
     private bounceEnd: number | undefined;
     // The position this list last set, so its own scroll event isn't taken for a person's.
@@ -115,6 +108,8 @@ export class VirtualList {
             if (this.distanceFromEnd() <= endSlack) {
                 this.stickToEnd = true;
                 this.settleLater();
+            } else if (this.onStill) {
+                this.settleLater();
             }
         };
         scroller.addEventListener("touchend", lifted, { passive: true });
@@ -147,10 +142,7 @@ export class VirtualList {
         this.schedule();
     }
 
-    // `reserveEvents` is how many events come before the ones about to be drawn, for the room to keep
-    // above them until they arrive.
-    clear(reserveEvents = 0): void {
-        this.reserve = Math.min(reserveEvents * reservedPerEvent, maxReserve);
+    clear(): void {
         this.items = [];
         this.heights.clear();
         this.views.clear();
@@ -161,20 +153,47 @@ export class VirtualList {
         this.stickToEnd = true;
         this.mustPlace = true;
         this.pendingAnchor = undefined;
+        // The app forgets it too, so it hears again.
+        this.loadingNear = undefined;
         this.schedule();
     }
 
-    // The whole session in place of its end, keeping what's on screen where it is: the end, or as
-    // far above it as the person had scrolled, since the end drawn first is the same as the end of
-    // the whole.
-    replaceEnd(): void {
-        const stuck = this.stickToEnd;
-        const fromEnd = this.distanceFromEnd();
-        this.clear();
-        this.stickToEnd = stuck;
-        if (!stuck) {
-            this.keepFromEnd = fromEnd;
+    // Draws items that came in above the ones already there, now rather than at the next frame, so
+    // no scroll event comes between finding what's being read and holding it where it is.
+    insertAbove(items: Item[], changed: Iterable<Item>): void {
+        if (!this.stickToEnd) {
+            this.computeOffsets();
+            this.pendingAnchor = this.anchorAmong(new Set(items.map((item) => item.key)));
         }
+        this.setItems(items, changed, true);
+        this.flush();
+    }
+
+    // The anchor to keep once only `keys` are left, since an item can merge into one further up.
+    private anchorAmong(keys: Set<number>): Anchor | undefined {
+        const anchor = this.currentAnchor();
+        const index = this.items.findIndex((item) => item.key === anchor?.key);
+        if (!anchor || index < 0) {
+            return anchor;
+        }
+        const left = (item: Item) => item.kind !== "loading" && keys.has(item.key);
+        let next = this.items.findIndex((item, at) => at >= index && left(item));
+        if (next < 0) {
+            next = this.items.findLastIndex((item, at) => at < index && left(item));
+        }
+        const item = this.items[next];
+        return item ? { key: item.key, offset: anchor.offset + this.offsetOf(next) - this.offsetOf(index) } : undefined;
+    }
+
+    // Calls `then` once no person's scroll is moving the list, since setting the position stops a
+    // glide where it is. At once when nothing moves.
+    whenStill(then: () => void): void {
+        if (!this.inMotion()) {
+            then();
+            return;
+        }
+        this.onStill = then;
+        this.settleLater();
     }
 
     scrollToItem(index: number): void {
@@ -331,6 +350,9 @@ export class VirtualList {
                 return;
             }
             this.bounceEnd = undefined;
+            const then = this.onStill;
+            this.onStill = undefined;
+            then?.();
             // With nothing new to show, a glide that stopped just short of the end stays there.
             if (this.changedInMotion || this.isPastEitherEnd()) {
                 this.renderSoon();
@@ -387,8 +409,12 @@ export class VirtualList {
         if (this.pendingAnchor) {
             return this.pendingAnchor;
         }
-        const top = this.scroller.scrollTop - this.reserve;
-        const index = this.indexAt(top);
+        const top = this.scroller.scrollTop;
+        let index = this.indexAt(top);
+        // What loads takes a loading row's place, so the message after it is what's being read.
+        if (this.items[index]?.kind === "loading" && index + 1 < this.items.length) {
+            index++;
+        }
         const item = this.items[index];
         return item ? { key: item.key, offset: this.offsetOf(index) - top } : undefined;
     }
@@ -401,7 +427,6 @@ export class VirtualList {
             }
         }
         this.pendingAnchor = undefined;
-        this.keepFromEnd = undefined;
         this.mustPlace = false;
         if (!this.inMotion()) {
             this.changedInMotion = false;
@@ -414,29 +439,44 @@ export class VirtualList {
             this.lastAtEnd = atEnd;
             post({ type: "scrolled", atEnd });
         }
+        const near = this.nearestLoadingRow();
+        if (near !== this.loadingNear) {
+            this.loadingNear = near;
+            post({ type: "loadingNear", place: near ?? null });
+        }
+    }
+
+    // Among what's drawn, which reaches past the screen, so a piece is asked for before its row shows.
+    private nearestLoadingRow(): "top" | "gap" | undefined {
+        const middle = this.scroller.scrollTop + this.scroller.clientHeight / 2;
+        let nearest: { place: "top" | "gap"; distance: number } | undefined;
+        for (const item of this.rendered) {
+            if (item.kind === "loading") {
+                const distance = Math.abs(this.offsetOf(this.items.indexOf(item)) - middle);
+                if (!nearest || distance < nearest.distance) {
+                    nearest = { place: item.place, distance };
+                }
+            }
+        }
+        return nearest?.place;
     }
 
     // Returns whether a measured height changed, so another pass is needed.
     private renderPass(): boolean {
-        const keepFromEnd = this.stickToEnd ? undefined : this.keepFromEnd;
-        const anchor = this.stickToEnd || keepFromEnd !== undefined ? undefined : this.currentAnchor();
+        const anchor = this.stickToEnd ? undefined : this.currentAnchor();
         this.computeOffsets();
         const count = this.items.length;
         const total = this.offsetOf(count);
         const viewport = this.scroller.clientHeight;
-        const reserve = this.reserve;
 
-        // From the first item's top, below the room reserved above it.
         let top: number;
         if (this.stickToEnd) {
             top = Math.max(0, total - viewport);
-        } else if (keepFromEnd !== undefined) {
-            top = Math.max(0, total - viewport - keepFromEnd);
         } else if (anchor) {
             const index = this.items.findIndex((item) => item.key === anchor.key);
-            top = index < 0 ? this.scroller.scrollTop - reserve : this.offsetOf(index) - anchor.offset;
+            top = index < 0 ? this.scroller.scrollTop : this.offsetOf(index) - anchor.offset;
         } else {
-            top = this.scroller.scrollTop - reserve;
+            top = this.scroller.scrollTop;
         }
 
         const start = count === 0 ? 0 : this.indexAt(Math.max(0, top - overscan));
@@ -445,7 +485,7 @@ export class VirtualList {
             end++;
         }
         this.drawRange(start, end);
-        this.topSpacer.style.height = `${reserve + this.offsetOf(start)}px`;
+        this.topSpacer.style.height = `${this.offsetOf(start)}px`;
         this.bottomSpacer.style.height = `${total - this.offsetOf(end)}px`;
 
         let changed = false;
@@ -466,13 +506,11 @@ export class VirtualList {
         let target: number;
         if (this.stickToEnd) {
             target = this.scroller.scrollHeight - viewport;
-        } else if (keepFromEnd !== undefined) {
-            target = this.scroller.scrollHeight - viewport - keepFromEnd;
         } else if (anchor) {
             const index = this.items.findIndex((item) => item.key === anchor.key);
-            target = reserve + (index < 0 ? top : this.offsetOf(index) - anchor.offset);
+            target = index < 0 ? top : this.offsetOf(index) - anchor.offset;
         } else {
-            target = reserve + top;
+            target = top;
         }
         target = Math.max(0, Math.min(target, this.scroller.scrollHeight - viewport));
         if (!this.leavesPositionAlone() && Math.abs(this.scroller.scrollTop - target) >= 1) {

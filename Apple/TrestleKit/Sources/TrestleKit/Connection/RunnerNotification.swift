@@ -80,7 +80,12 @@ public enum RunnerNotification: Sendable {
         struct Changed: Decodable { let changed: [SessionSummary]; let removed: [String] }
         struct Projects: Decodable { let projects: [Project] }
         struct CaughtUp: Decodable { let sessionId: String }
-        struct Reset: Decodable { let session: SessionSummary; let acp: JSONValue? }
+        struct Reset: Decodable {
+            let session: SessionSummary
+            let acp: JSONValue?
+            let earlier: String?
+            let standing: [StandingNotification]?
+        }
 
         return switch method {
         case "projects/changed": (try? params.decode(as: Projects.self)).map { .projectsChanged($0.projects) }
@@ -89,7 +94,11 @@ public enum RunnerNotification: Sendable {
         case "session/caughtUp": (try? params.decode(as: CaughtUp.self)).map { .sessionCaughtUp(sessionId: $0.sessionId) }
         case "session/state": (try? params.decode(as: SessionStateChange.self)).map { .sessionState($0) }
         case "session/reset":
-            (try? params.decode(as: Reset.self)).map { .sessionReset(OpenedSession(session: $0.session, replay: "full", acp: $0.acp)) }
+            (try? params.decode(as: Reset.self)).map {
+                .sessionReset(OpenedSession(
+                    session: $0.session, replay: "full", acp: $0.acp, earlier: $0.earlier, standing: $0.standing
+                ))
+            }
         default: personRequest(method: method, params: params)
         }
     }
