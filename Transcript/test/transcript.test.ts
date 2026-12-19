@@ -1213,6 +1213,97 @@ describe("following the end", () => {
         assert.equal(page.root.scrollTop, 100);
     });
 
+    // Lines of two heights, laid out as a browser does: what's drawn between the two spacers.
+    async function glideThroughLines() {
+        const page = openTranscript((window) => {
+            (window as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: true });
+        });
+        const { root, window } = page;
+        const heightOf = (element: Element) => (element.classList.contains("item-message") ? 130 : 40);
+        const spacer = (end: "first" | "last") =>
+            Number.parseFloat(
+                (end === "first" ? root.firstElementChild : root.lastElementChild)?.getAttribute("style")?.match(/([\d.]+)px/)?.[1] ?? "0",
+            );
+        const drawn = () => [...root.querySelectorAll("article")];
+        const contentHeight = () => drawn().reduce((sum, article) => sum + heightOf(article), 0);
+        Object.defineProperty(root, "clientHeight", { get: () => 600 });
+        Object.defineProperty(root, "scrollHeight", { get: () => spacer("first") + contentHeight() + spacer("last") });
+        window.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+            return new window.DOMRect(0, 0, 600, this.tagName === "ARTICLE" ? heightOf(this) : contentHeight());
+        } as never;
+        page.events(
+            Array.from({ length: 400 }, (_, index) =>
+                index % 10 === 0
+                    ? agentText(`m${index}`, `Message ${index}.`)
+                    : update({ sessionUpdate: "tool_call", toolCallId: `t${index}`, title: `Step ${index}.`, status: "completed" }),
+            ),
+        );
+        // Where each drawn line is on the screen.
+        const places = () => {
+            let top = spacer("first") - root.scrollTop;
+            return new Map(
+                drawn().map((article) => {
+                    const place: [string, number] = [/(Message|Step) \d+\./.exec(article.textContent ?? "")?.[0] ?? "", top];
+                    top += heightOf(article);
+                    return place;
+                }),
+            );
+        };
+        const nextFrame = () => new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
+        return { ...page, places, spacer, nextFrame };
+    }
+
+    test("lines drawn at another height than guessed don't move the ones on screen during a glide, or once it ends", async () => {
+        // Arrange
+        const page = await glideThroughLines();
+        const { root, window } = page;
+        const worstMove = { while: 0, after: 0 };
+        const compare = (before: Map<string, number>, after: Map<string, number>, by: number) =>
+            Math.max(
+                ...[...before]
+                    .filter(([name, top]) => after.has(name) && top > -100 && top < 600)
+                    .map(([name, top]) => Math.abs((after.get(name) ?? 0) - top - by)),
+            );
+
+        // Act
+        root.dispatchEvent(new window.Event("touchstart"));
+        root.dispatchEvent(new window.Event("touchend"));
+        for (let step = 0; step < 60; step++) {
+            const before = page.places();
+            const position = root.scrollTop - 90;
+            root.scrollTop = position;
+            root.dispatchEvent(new window.Event("scroll"));
+            await page.nextFrame();
+            assert.equal(root.scrollTop, position, "the list set the position during the glide");
+            worstMove.while = Math.max(worstMove.while, compare(before, page.places(), 90));
+        }
+        const gliding = page.places();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await page.nextFrame();
+        worstMove.after = compare(gliding, page.places(), 0);
+
+        // Assert
+        assert.ok(worstMove.while < 1, `a line jumped ${worstMove.while} px during the glide`);
+        assert.ok(worstMove.after < 1, `a line jumped ${worstMove.after} px once the list was at rest`);
+    });
+
+    test("the first line is at the top after gliding all the way up", async () => {
+        const page = await glideThroughLines();
+        const { root, window } = page;
+        root.dispatchEvent(new window.Event("touchstart"));
+        root.dispatchEvent(new window.Event("touchend"));
+        while (root.scrollTop > 0) {
+            root.scrollTop = Math.max(0, root.scrollTop - 250);
+            root.dispatchEvent(new window.Event("scroll"));
+            await page.nextFrame();
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await page.nextFrame();
+        assert.equal(root.scrollTop, 0);
+        assert.equal(page.spacer("first"), 0);
+        assert.equal(page.places().get("Message 0."), 0);
+    });
+
     test("a bounce past the end is left to finish", () => {
         const page = openWithLayout({ touch: true });
         const end = page.end();
