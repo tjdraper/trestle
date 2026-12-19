@@ -3,6 +3,25 @@
     <channel>
         <title>Trestle</title>
         <item>
+            <title>2026.7</title>
+            <pubDate>Sat, 19 Dec 2026 12:26:36 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle</link>
+            <sparkle:version>2026.7</sparkle:version>
+            <sparkle:shortVersionString>2026.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## [2026.7] - 2026-12-19
+
+### Fixed
+
+- Opening a search result always shows the message it found, also when the session already has a tab. It could open at the latest messages instead.
+- The loading sign no longer stays over a session that has already loaded.
+- A session opened again within a couple of seconds of leaving it no longer starts out empty, in the app or with `trestle show`.
+
+The last fix comes from the runner, so update every computer running sessions to get it there.
+]]></description>
+            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.7/Trestle-2026.7.zip" length="113999926" type="application/octet-stream" sparkle:edSignature="yndSWJaElfPMdObBSQK4A557iMzzqb8N2ZvPNLkze0gXS+nyx5Vl7ZEUaubOLxccVveM9ViP4KH+8Cx92LL/CA=="/>
+        </item>
+        <item>
             <title>2026.6</title>
             <pubDate>Sat, 19 Dec 2026 10:18:23 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle</link>
@@ -52,42 +71,6 @@ Opening long sessions quickly needs the update on both ends, so update every com
 Keeping a session’s model, effort, and mode comes from the runner, so every computer running sessions needs this update.
 ]]></description>
             <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.5/Trestle-2026.5.zip" length="113504934" type="application/octet-stream" sparkle:edSignature="/fL5JmINBumquvf3NIED6oDGDyXTa/TUbAqXlfCDfUKR9JIg1Asdv9HWtmthbMB27OujVsrtBOpLVu498DrrAw=="/>
-        </item>
-        <item>
-            <title>2026.4</title>
-            <pubDate>Fri, 18 Dec 2026 13:44:09 -0600</pubDate>
-            <link>https://github.com/tjdraper/trestle</link>
-            <sparkle:version>2026.4</sparkle:version>
-            <sparkle:shortVersionString>2026.4</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## [2026.4] - 2026-12-18
-
-### Added
-
-- Session links. Every session has a `trestle://session/…` link that opens it in a tab, or brings its tab forward, from the transcript, a terminal, or a note. Copy Link (⌥⌘C) in the Session menu copies one, and `trestle new` and `trestle self` print one. A link only ever opens a session.
-- A session link in a reply shows as a card with the session’s title, its runner, and its status, which stays current.
-- Any Sessions that Trestle starts know how to use Trestle: they can find past sessions, start a session on this computer or another, and have it report back. `"enabledPlugins": {"trestle@inline": false}` in Claude Code’s settings turns this off.
-- `trestle new` takes `--model`, `--effort`, and `--mode`, and `trestle self` shows a session’s own, with the command that starts one like it. Each command’s `--help` now describes its flags.
-- When a turn ends while something the agent started is still running, such as a command in the background, the line above the prompt box says what it’s waiting on, and “Working on its own” once the agent picks it back up.
-- Line numbers in code blocks, and a Wrap button on each that wraps long lines, marking where each one continues. Settings › Sessions › Wrap lines in code blocks starts them wrapped. Copying never takes the numbers along.
-- Copy Chunk on each paragraph, list, quote, and table in a reply, beside Copy Response for the whole reply and Copy Code for a code block.
-- Dropping files on a session offers Attach, or Insert Path, which puts their paths in the prompt.
-- A place in each runner’s settings for its push key, for notifications on iPhone and iPad, and a setting to warn before an iPhone or iPad build expires.
-
-### Changed
-
-- Text pasted over 10,000 characters attaches to the prompt as Pasted Text.txt rather than filling the prompt box.
-- Send is grey when there’s nothing to send or the window isn’t in front, and shows a spinner while a message goes out.
-- The context popover leaves out the cost when Claude is logged in with a subscription, which isn’t billed per token.
-
-### Fixed
-
-- The prompt box stays quick with very long text, such as a pasted log.
-- Subagents Claude starts show as one line that follows their progress, rather than as unknown content.
-
-Session links, the skill sessions use, and what a session waits on come from the runner, so every computer running sessions needs this update.
-]]></description>
-            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.4/Trestle-2026.4.zip" length="113501720" type="application/octet-stream" sparkle:edSignature="lxmLs1VOsQuHIh0bipdFokNH66Nl4QuDNlk9SZe4nYon9RYQTjCXYNCkZZ5nI2TBr+2gCcGNPAgU3DSyCCIbCQ=="/>
         </item>
     </channel>
 </rss>
