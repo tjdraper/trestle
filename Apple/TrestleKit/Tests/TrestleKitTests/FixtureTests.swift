@@ -84,6 +84,7 @@ struct FixtureTests {
         var notifications = connection.notifications.makeAsyncIterator()
         let changed = await notifications.next()
         let opened = try await connection.openSession(sessions[0].sessionId)
+        let openedInOrder = await notifications.next()
         var events: [SessionEvent] = []
         while case .sessionEvent(let event) = await notifications.next() { events.append(event) }
 
@@ -109,6 +110,7 @@ struct FixtureTests {
         #expect(changedSessions.first?.folderId == "f_1")
         #expect(changedSessions.first?.pinned == true)
         #expect(opened.session.status == .idle)
+        #expect(openedInOrder?.sessionId == opened.session.sessionId)
         #expect(events.map(\.kind) == ["user_message_chunk", "agent_message_chunk"])
     }
 

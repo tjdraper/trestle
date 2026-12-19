@@ -193,6 +193,8 @@ final class RunnerLink: Identifiable {
                 try? await sessions.reloadProjects(from: connection)
             }
             for follower in followers.values { follower.receive(notification) }
+        case .sessionStarted(let opened):
+            followNew(opened)
         default:
             if let sessionId = notification.sessionId { followers[sessionId]?.receive(notification) }
         }
@@ -270,9 +272,10 @@ final class RunnerLink: Identifiable {
             // unread, which only opening the session clears.
             follower.runnerReads = nil
             let reading = follower.reads
-            follower.begin(try await connection.openSession(
+            // The follower begins from the answer as a notification, in order with its content.
+            try await connection.openSession(
                 follower.sessionId, readOnly: !follower.isOpenInLine, after: follower.lastPosition, reading: reading
-            ))
+            )
             follower.runnerReads = reading
             await sendReading(follower)
             return nil
@@ -290,18 +293,25 @@ final class RunnerLink: Identifiable {
     func startSession(lineId: String, cwd: String) async throws -> SessionFollower {
         guard let connection else { throw ConnectionError.closed }
         let opened = try await connection.newSession(lineId: lineId, cwd: cwd)
+        let follower = followNew(opened)
+        if sessions.project(opened.session.projectId) == nil {
+            try? await sessions.reloadProjects(from: connection)
+        }
+        return follower
+    }
+
+    /// The answer to starting a session arrives both here as a notification and in `startSession`,
+    /// in either order, and the first of them begins the follower.
+    @discardableResult
+    private func followNew(_ opened: OpenedSession) -> SessionFollower {
+        if let follower = followers[opened.session.sessionId] { return follower }
         let follower = SessionFollower(sessionId: opened.session.sessionId)
         follower.begin(opened)
         // The runner follows a new session reading it, for the connection that started it.
         follower.reads = true
         follower.runnerReads = true
         follower.isOpenInLine = true
-        // A new session has nothing to replay, and its `session/caughtUp` can arrive before this.
-        follower.receive(.sessionCaughtUp(sessionId: follower.sessionId))
         followers[follower.sessionId] = follower
-        if sessions.project(opened.session.projectId) == nil {
-            try? await sessions.reloadProjects(from: connection)
-        }
         return follower
     }
 }
@@ -356,37 +366,5 @@ extension RunnerLink {
     /// Whether a window on this device is the one a person is looking at for the session.
     func isRead(_ sessionId: String) -> Bool {
         followers[sessionId]?.reads == true
-    }
-}
-
-extension RunnerLink.Status {
-    private static let logger = Logger(subsystem: AppLog.subsystem, category: "Runners")
-
-    var lastsBetweenAttempts: Bool {
-        switch self {
-        case .unreachable, .incompatible: true
-        case .connecting, .connected, .refused: false
-        }
-    }
-
-    /// What connecting to or following a runner failing with `error` means. A refusal isn't tried again.
-    static func after(_ error: any Error) -> Self {
-        switch error {
-        case let error as ProtocolError where error.code == ProtocolError.signInFailed:
-            return .refused("This runner doesn't know this device anymore. Pair with it again.")
-        case ConnectionError.wrongKey:
-            logger.error("Refused a runner whose key changed")
-            return .refused("This runner's key changed, so it isn't the runner you paired with. Pair with it again.")
-        case ConnectionError.unsupportedVersion(let runnerVersion):
-            logger.error("A runner speaks another protocol version: \(runnerVersion, privacy: .public)")
-            return .incompatible(runnerIsNewer: runnerVersion > RunnerConnection.protocolVersion)
-        case let error as ProtocolError where error.code == ProtocolError.unsupportedVersion:
-            // Only a runner newer than every version this app speaks refuses it.
-            logger.error("A runner refused this app's protocol version")
-            return .incompatible(runnerIsNewer: true)
-        default:
-            logger.info("Couldn't reach a runner: \(String(describing: type(of: error)), privacy: .public)")
-            return .unreachable
-        }
     }
 }

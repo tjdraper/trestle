@@ -39,6 +39,10 @@ public enum RunnerNotification: Sendable {
     /// The runner's whole project list, favorites first, after a project or the favorites changed.
     case projectsChanged([Project])
     case sessionsChanged(changed: [SessionSummary], removed: [String])
+    /// The answer to this connection's `session/new`, in its place before the session's content.
+    case sessionStarted(OpenedSession)
+    /// The answer to this connection's `session/open`, in its place before the session's content.
+    case sessionOpened(OpenedSession)
     case sessionEvent(SessionEvent)
     case sessionCaughtUp(sessionId: String)
     case sessionState(SessionStateChange)
@@ -107,7 +111,7 @@ public enum RunnerNotification: Sendable {
         case .sessionEvent(let event): event.sessionId
         case .sessionCaughtUp(let sessionId): sessionId
         case .sessionState(let change): change.sessionId
-        case .sessionReset(let opened): opened.session.sessionId
+        case .sessionStarted(let opened), .sessionOpened(let opened), .sessionReset(let opened): opened.session.sessionId
         case .permissionRequested(let request): request.sessionId
         case .permissionResolved(let resolution): resolution.sessionId
         case .formRequested(let request): request.sessionId

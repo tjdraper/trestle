@@ -106,7 +106,7 @@ final class SessionFollower {
             background = change.background ?? []
             if change.error != nil || change.stopReason != nil { turnError = change.error }
             if change.deleted == true { isGone = true }
-        case .sessionReset(let opened):
+        case .sessionOpened(let opened), .sessionReset(let opened):
             begin(opened)
         case let .sessionsChanged(changed, removed):
             if let mine = changed.first(where: { $0.sessionId == sessionId }) { summary = mine }

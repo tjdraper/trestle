@@ -66,15 +66,20 @@ public struct SessionStateChange: Decodable, Sendable, Equatable {
 }
 
 extension RunnerConnection {
-    /// Starts a session in `cwd` and follows it.
+    /// Starts a session in `cwd` and follows it. The answer also comes as `sessionStarted`, ahead of
+    /// the session's notifications.
     public func newSession(lineId: String, cwd: String) async throws -> OpenedSession {
-        try await call("session/new", ["lineId": lineId, "cwd": cwd], as: OpenedSession.self)
+        try await call("session/new", ["lineId": lineId, "cwd": cwd], asNotification: { answer in
+            (try? answer.decode(as: OpenedSession.self)).map { .sessionStarted($0) }
+        }).decode(as: OpenedSession.self)
     }
 
     /// Follows a session. `readOnly` follows it without opening it in its line, so a terminal can
     /// still resume it. `after` is the last position a follower has, when it follows again after
     /// reconnecting, which sends only what it missed and leaves a mark as unread. `reading` is false
-    /// while nobody looks at the session, such as in a tab behind another, so it stays unread.
+    /// while nobody looks at the session, such as in a tab behind another, so it stays unread. The
+    /// answer also comes as `sessionOpened`, ahead of the session's content.
+    @discardableResult
     public func openSession(
         _ sessionId: String, readOnly: Bool = false, after: String? = nil, reading: Bool = true
     ) async throws -> OpenedSession {
@@ -82,7 +87,9 @@ extension RunnerConnection {
         if readOnly { params["readOnly"] = .bool(true) }
         if !reading { params["reading"] = .bool(false) }
         if let after { params["after"] = .string(after) }
-        return try await call("session/open", params, as: OpenedSession.self)
+        return try await call("session/open", params, asNotification: { answer in
+            (try? answer.decode(as: OpenedSession.self)).map { .sessionOpened($0) }
+        }).decode(as: OpenedSession.self)
     }
 
     /// Opens a session a terminal had, once its state says `canTakeOver`. The runner then sends the

@@ -81,7 +81,7 @@ public actor RunnerConnection {
     public private(set) var isClosed = false
 
     private var nextID = 0
-    private var pending: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
+    private var pending: [Int: PendingCall] = [:]
     /// Notifications read from the current batch, not yet passed on.
     private var arrived: [RunnerNotification] = []
     private var keepAlive: Task<Void, Never>?
@@ -175,15 +175,20 @@ public actor RunnerConnection {
         try await call(method, params).decode(as: Answer.self)
     }
 
-    /// Sends a request and waits for its answer.
+    /// Sends a request and waits for its answer. `asNotification` also puts the answer in its place
+    /// among the notifications, for a reader that has to handle it before the ones it causes, since
+    /// nothing orders the caller getting the answer with the notifications.
     @discardableResult
-    public func call(_ method: String, _ params: some Encodable = EmptyParams()) async throws -> JSONValue {
+    public func call(
+        _ method: String, _ params: some Encodable = EmptyParams(),
+        asNotification: (@Sendable (JSONValue) -> RunnerNotification?)? = nil
+    ) async throws -> JSONValue {
         guard !isClosed else { throw ConnectionError.closed }
         nextID += 1
         let id = nextID
         let body = try ProtocolCoding.encoder.encode(Request(id: id, method: method, params: params))
         return try await withCheckedThrowingContinuation { answered in
-            pending[id] = answered
+            pending[id] = PendingCall(answered: answered, asNotification: asNotification)
             outbox.yield((id, body))
         }
     }
@@ -194,7 +199,7 @@ public actor RunnerConnection {
     }
 
     private func fail(_ id: Int) {
-        pending.removeValue(forKey: id)?.resume(throwing: ConnectionError.closed)
+        pending.removeValue(forKey: id)?.answered.resume(throwing: ConnectionError.closed)
     }
 
     private func finish() {
@@ -202,7 +207,7 @@ public actor RunnerConnection {
         isClosed = true
         keepAlive?.cancel()
         outbox.finish()
-        for answered in pending.values { answered.resume(throwing: ConnectionError.closed) }
+        for call in pending.values { call.answered.resume(throwing: ConnectionError.closed) }
         pending.removeAll()
         notify.finish()
     }
@@ -238,11 +243,13 @@ public actor RunnerConnection {
                 }
                 error = decoded
             }
-            guard case .number(let number) = message["id"], let answered = pending.removeValue(forKey: Int(number)) else { return }
+            guard case .number(let number) = message["id"], let call = pending.removeValue(forKey: Int(number)) else { return }
             if let error {
-                answered.resume(throwing: error)
+                call.answered.resume(throwing: error)
             } else {
-                answered.resume(returning: message["result"] ?? .null)
+                let result = message["result"] ?? .null
+                if let notification = call.asNotification?(result) { arrived.append(notification) }
+                call.answered.resume(returning: result)
             }
         default:
             flushNotifications()
@@ -272,6 +279,11 @@ public actor RunnerConnection {
 /// The parameters of a request that takes none.
 public struct EmptyParams: Codable, Sendable, Equatable {
     public init() {}
+}
+
+private struct PendingCall {
+    let answered: CheckedContinuation<JSONValue, any Error>
+    let asNotification: (@Sendable (JSONValue) -> RunnerNotification?)?
 }
 
 private struct HelloClient: Encodable {
