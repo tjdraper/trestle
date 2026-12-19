@@ -228,7 +228,11 @@ final class SessionFollower {
 /// What `SessionPieceLoader` fetched.
 extension SessionFollower {
     func receive(_ piece: SessionPiece, for place: SessionTranscript.Place) {
-        onTranscriptChange?(transcript.prepend(piece, before: place))
+        let change = transcript.prepend(piece, before: place)
+        // A piece already on its way can hold what a person jumped to, and the runner, asked for what's
+        // before that piece, would say there's no such message.
+        if let jump = wants.jump, transcript.reaches(jump) { wants.jump = nil }
+        onTranscriptChange?(change)
     }
 
     func receiveJump(_ piece: SessionPiece) {

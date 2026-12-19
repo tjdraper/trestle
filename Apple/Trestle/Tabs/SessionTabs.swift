@@ -24,6 +24,10 @@ final class SessionTabs {
     /// The window the next draft opened from the app joins the tabs of.
     private var draftHost: WindowBox?
     #endif
+    /// The message to show in each session a search opened, by its tab, until the tab shows it. Apart
+    /// from the tab, so one that's open already goes to it too, and coming back to a tab later
+    /// doesn't go there again.
+    private(set) var jumps: [String: String] = [:]
     /// Where the next draft opened from the app starts, for its window to take as it appears. A
     /// draft from the tab bar's + has none, and joins its tabs already.
     private var draftPlace: DraftPlace?
@@ -68,6 +72,7 @@ final class SessionTabs {
 
     /// Opens a session's tab, or brings its tab forward when it's open already.
     func open(_ reference: SessionReference, with openWindow: OpenWindowAction) {
+        let reference = keepJump(of: reference)
         #if os(macOS)
         if let window = windows[reference.tabKey]?.window {
             window.makeKeyAndOrderFront(nil)
@@ -78,6 +83,18 @@ final class SessionTabs {
         #else
         window.open(reference)
         #endif
+    }
+
+    /// Keeps the reference's message for its tab to take, and answers the reference without it.
+    func keepJump(of reference: SessionReference) -> SessionReference {
+        if let messageId = reference.messageId { jumps[reference.tabKey] = messageId }
+        return SessionReference(runnerID: reference.runnerID, sessionId: reference.sessionId)
+    }
+
+    /// The tab shows the message. Not before, since a tab whose view appears twice while it opens, as
+    /// one joining the tabs of another window can, makes its transcript again.
+    func finishJump(for reference: SessionReference) {
+        jumps[reference.tabKey] = nil
     }
 
     /// Opens a draft tab, which starts a session on its first send.

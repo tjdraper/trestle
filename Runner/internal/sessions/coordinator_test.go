@@ -858,6 +858,32 @@ func TestSessionATerminalHoldsIsFollowedThenTakenOver(t *testing.T) {
 	f.waitFor(t, "idle", isState(sessionC, StateIdle))
 }
 
+// The runner frees what it read once nobody follows a session, and reads it again for the next one,
+// also before the polling for the last one has noticed and stopped.
+func TestASessionReadAgainRightAfterItsLastFollowerLeftHasItsContent(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "read-twice.json")
+	ctx := context.Background()
+	first, second := newFollower("mac", true), newFollower("phone", true)
+	p := OpenParams{SessionID: sessionC, ReadOnly: true}
+	if _, err := call(func(a Answer) { m.Open(ctx, first, p, a) }); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	m.Unfollow(first, sessionC)
+	_, err := call(func(a Answer) { m.Open(ctx, second, p, a) })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("opening it again answered %v", err)
+	}
+	want := first.texts(sessionC, "user_message_chunk")
+	if got := second.texts(sessionC, "user_message_chunk"); len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("the second follower got %q, want %q", got, want)
+	}
+}
+
 func TestLoweringOversightOrChangingSettingsNeedsAPerson(t *testing.T) {
 	// Arrange
 	m := startCoordinator(t, "set-mode.json")

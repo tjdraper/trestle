@@ -78,6 +78,27 @@ struct SessionPiecesTests {
         link.stop()
     }
 
+    @Test func aJumpToAMessageInAPieceAlreadyOnItsWayIsFoundThere() async throws {
+        // Arrange
+        let runner = PiecesRunner()
+        runner.hold()
+        let (link, follower) = try await open(runner)
+        try await waitUntil { runner.asked.count == 1 }
+        var failed = false
+        follower.onTranscriptChange = { if case .jumpFailed = $0 { failed = true } }
+
+        // Act
+        follower.wants.jump = .message("m_80")
+        runner.release()
+        try await waitUntil { follower.transcript.newest.earlier == nil }
+
+        // Assert
+        #expect(!failed)
+        #expect(follower.wants.jump == nil)
+        #expect(!runner.asked.contains { $0.method == "session/part" })
+        link.stop()
+    }
+
     @Test func aMessageTheSessionDoesntHaveEndsTheJumpAndTheRestStillLoads() async throws {
         // Arrange
         let runner = PiecesRunner()

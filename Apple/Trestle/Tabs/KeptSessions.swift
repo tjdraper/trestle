@@ -17,11 +17,11 @@ final class KeptSessions {
         let files: SessionFiles
         let bridge: TranscriptBridge
 
-        init(reference: SessionReference, link: RunnerLink, runners: RunnersStore, downloads: FileDownloads) {
+        init(reference: SessionReference, messageId: String?, link: RunnerLink, runners: RunnersStore, downloads: FileDownloads) {
             self.link = link
             follower = link.follow(reference.sessionId, for: viewer)
             files = SessionFiles(link: link, follower: follower, downloads: downloads)
-            bridge = TranscriptBridge(follower: follower, files: files, runners: runners, scrollTo: reference.messageId)
+            bridge = TranscriptBridge(follower: follower, files: files, runners: runners, scrollTo: messageId)
         }
 
         func release() {
@@ -36,16 +36,19 @@ final class KeptSessions {
     /// An iPad keeps every tab's screen alive behind the one in front, so it keeps them all.
     private let screensKept = UIDevice.current.userInterfaceIdiom == .phone ? 4 : Int.max
 
-    func screen(for reference: SessionReference, on link: RunnerLink, runners: RunnersStore, downloads: FileDownloads) -> Screen {
+    /// The session's screen, at a message when a search just opened it there.
+    func screen(
+        for reference: SessionReference, at messageId: String?, on link: RunnerLink, runners: RunnersStore, downloads: FileDownloads
+    ) -> Screen {
         let key = reference.tabKey
         recent.removeAll { $0 == key }
         recent.insert(key, at: 0)
         if let screen = screens[key], screen.link === link {
-            if let messageId = reference.messageId { screen.bridge.show(messageId: messageId) }
+            if let messageId { screen.bridge.show(messageId: messageId) }
             return screen
         }
         screens[key]?.release()
-        let screen = Screen(reference: reference, link: link, runners: runners, downloads: downloads)
+        let screen = Screen(reference: reference, messageId: messageId, link: link, runners: runners, downloads: downloads)
         screens[key] = screen
         for old in recent.dropFirst(screensKept) {
             screens.removeValue(forKey: old)?.release()

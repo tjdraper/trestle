@@ -133,6 +133,13 @@ struct SessionWindow: View {
         .focusedSceneValueInFront(\.newSessionPlace, DraftPlace(runnerID: reference.runnerID, path: follower?.summary?.cwd))
         // The runner counts a session read only while a person can see it.
         .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen, in: viewer) }
+        // A search opened the session while its tab was open already.
+        .onChange(of: tabs.jumps[reference.tabKey]) { _, messageId in
+            if let messageId { bridge?.show(messageId: messageId) }
+        }
+        .onChange(of: bridge?.isWaiting) { _, waiting in
+            if waiting == false { tabs.finishJump(for: reference) }
+        }
         .onChange(of: follower?.isGone) { _, gone in
             guard gone == true else { return }
             #if os(macOS)
@@ -146,12 +153,13 @@ struct SessionWindow: View {
             #if os(macOS)
             let follower = link.follow(reference.sessionId, for: viewer)
             let files = SessionFiles(link: link, follower: follower, downloads: downloads)
-            bridge = TranscriptBridge(follower: follower, files: files, runners: runners, scrollTo: reference.messageId)
+            bridge = TranscriptBridge(follower: follower, files: files, runners: runners, scrollTo: tabs.jumps[reference.tabKey])
             self.files = files
             self.follower = follower
             #else
             // The window keeps the session followed while its tab is open, so it comes back as it was.
-            let screen = tabs.kept.screen(for: reference, on: link, runners: runners, downloads: downloads)
+            let messageId = tabs.jumps[reference.tabKey]
+            let screen = tabs.kept.screen(for: reference, at: messageId, on: link, runners: runners, downloads: downloads)
             viewer = screen.viewer
             bridge = screen.bridge
             files = screen.files

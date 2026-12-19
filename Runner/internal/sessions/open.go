@@ -91,7 +91,8 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 	defer s.op.Unlock()
 
 	s.mu.Lock()
-	inLine, attached, held := s.inLine, s.inLine || s.polling, s.held
+	// Polling goes on for a moment after the last follower left, when what it read was freed.
+	inLine, attached, held := s.inLine, s.inLine || s.polling && len(s.followers) > 0, s.held
 	before := s.followers[f]
 	delete(s.followers, f)
 	s.mu.Unlock()

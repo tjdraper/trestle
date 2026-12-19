@@ -34,7 +34,8 @@ struct TranscriptView: View {
                 }
             }
             .overlay {
-                if showsLoading {
+                // The delay below can end just as the wait does, and turn the sign on after it.
+                if showsLoading, bridge.isWaiting {
                     ProgressView("Loading…")
                         .padding()
                         .background(.regularMaterial, in: .rect(cornerRadius: 12))

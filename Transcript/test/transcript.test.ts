@@ -1094,10 +1094,11 @@ describe("following the end", () => {
             resized.get("items")?.();
             await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
         };
+        const viewResized = () => resized.get("transcript")?.();
         const touch = (kind: "touchstart" | "touchend") => root.dispatchEvent(new window.Event(kind));
         // Long enough without a scroll event for the list to count as at rest, and to draw again.
         const settled = () => new Promise((resolve) => setTimeout(resolve, 250));
-        return { ...page, size, say, end, scrollTo, contentResized, touch, settled };
+        return { ...page, size, say, end, scrollTo, contentResized, viewResized, touch, settled };
     }
 
     test("an image that loads late keeps the end in view", async () => {
@@ -1108,6 +1109,18 @@ describe("following the end", () => {
         await page.contentResized();
 
         assert.equal(page.root.scrollTop, page.end());
+    });
+
+    test("the composer coming up just after a jump doesn't take the list back to the end", async () => {
+        const page = openWithLayout();
+        assert.equal(page.root.scrollTop, page.end());
+
+        page.window.trestle.receive({ type: "scrollTo", messageId: "two" });
+        page.size.viewport = 250;
+        page.viewResized();
+        await page.settled();
+
+        assert.equal(page.root.scrollTop, 100);
     });
 
     test("the keyboard going away isn't taken for scrolling up", () => {

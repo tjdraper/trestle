@@ -128,6 +128,24 @@ struct TranscriptUpdatesTests {
         #expect(!updates.isWaiting)
     }
 
+    @Test func goingToAMessageAlreadyThereWaitsOnlyUntilItsShown() async throws {
+        // Arrange
+        let updates = updates()
+        updates.pageLoaded()
+        try receive(events: 91...100, earlier: nil)
+        try await waitUntil { page.types.contains("caughtUp") }
+        updates.painted()
+
+        // Act
+        updates.go(to: .message("m_95"))
+        let waitsAtFirst = updates.isWaiting
+        try await waitUntil { !updates.isWaiting }
+
+        // Assert
+        #expect(waitsAtFirst)
+        #expect(page.last("scrollTo")?.text("messageId") == "m_95")
+    }
+
     private func updates(target: SessionTranscript.Target? = nil) -> TranscriptUpdates {
         TranscriptUpdates(follower: follower, target: target) { [page] in page.messages.append($0) }
     }

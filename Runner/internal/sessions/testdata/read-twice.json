@@ -1,0 +1,224 @@
+{
+ "description": "A client reads a session without opening it in its line, leaves it, and reads it again.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "cccccccc-0000-4000-8000-000000000003",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:10:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "running"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "_session/read",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "user_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Dates should show as 11 Dec 2026."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "cursor_update",
+       "cursorId": "c1"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "cursorId": "c1"
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "cccccccc-0000-4000-8000-000000000003",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:10:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "running"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "method": "_session/read",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "user_message_chunk",
+       "content": {
+        "type": "text",
+        "text": "Dates should show as 11 Dec 2026."
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "cccccccc-0000-4000-8000-000000000003",
+      "update": {
+       "sessionUpdate": "cursor_update",
+       "cursorId": "c1"
+      }
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "cursorId": "c1"
+     }
+    }
+   }
+  ]
+ ]
+}

@@ -85,6 +85,7 @@ final class TranscriptUpdates {
 
     func go(to target: SessionTranscript.Target) {
         self.target = target
+        isWaiting = true
         scheduleFlush()
     }
 

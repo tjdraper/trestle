@@ -277,7 +277,7 @@ export class VirtualList {
     // in view when it showed before, whatever scroll events came with the change.
     private resized(): void {
         const height = this.scroller.clientHeight;
-        if (height < this.lastClientHeight && this.lastAtEnd) {
+        if (height < this.lastClientHeight && this.lastAtEnd && !this.mustPlace) {
             this.stickToEnd = true;
             this.pendingAnchor = undefined;
         }
