@@ -95,9 +95,9 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F8:** With the runner updated, opening a long session on the iPhone, over cellular or Tailscale, shows its last messages within a few seconds, with a loading sign until then. Earlier messages go on loading above without moving what's being read, also while flicking up, and scrolling up past what has loaded stops at "Loading earlier messages…".
 - [x] **F8:** Another session opened while a long one still loads shows within a few seconds, and a prompt sent then goes at once.
 - [x] **F8:** An image in a session shows as a box its size with a loading sign, then the image, without anything jumping. Tapping it opens it larger, and holding it shows its menu.
-- [ ] **F8 (failed on 2026.6 (16), fixed since):** Opening a search result from early in a long session shows that message, with "Loading messages…" between it and the newest part until the history between has loaded.
+- [x] **F8:** Opening a search result from early in a long session shows that message, with "Loading messages…" between it and the newest part until the history between has loaded.
 - [x] **F8:** A session waiting on a permission request shows it at once when opened, also when the request is far from the end.
 - [x] **F8:** Coming back to the app while a long session loads over a slow connection goes on loading it rather than starting it over.
 - [x] **F8:** On the home network with Tailscale on, the iPhone app chooses the runner's LAN address. Tailscale still carries it when the tailnet has a route to that address, as Ivy's does.
-- [ ] **F6:** Flicking up through a long session, with many collapsed tool calls, glides smoothly on the iPhone and the iPad, with nothing jumping back during the glide or as it stops.
+- [x] **F6:** Flicking up through a long session, with many collapsed tool calls, glides smoothly on the iPhone and the iPad, with nothing jumping back during the glide or as it stops.
 - [ ] **F6:** Photo Library in the + menu offers videos beside photos, on the iPhone and the iPad. A chosen video attaches under its own name and reaches the agent as a file.

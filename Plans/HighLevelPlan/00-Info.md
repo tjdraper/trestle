@@ -59,7 +59,7 @@ Check off a slice here when its "done when" is true.
 
 - [ ] [F6. Fixes from use](30-F6-FixesFromUse.md): UI, 2 sessions, TestFlight
 - [x] [F7. A Trestle skill for agents](31-F7-ATrestleSkillForAgents.md): Mixed, 1–2 sessions
-- [ ] [F8. Opening sessions in pieces](32-F8-OpeningSessionsInPieces.md): Mixed, 2–3 sessions, TestFlight
+- [x] [F8. Opening sessions in pieces](32-F8-OpeningSessionsInPieces.md): Mixed, 2–3 sessions, TestFlight
 
 ### Phase G: The Linux app
 

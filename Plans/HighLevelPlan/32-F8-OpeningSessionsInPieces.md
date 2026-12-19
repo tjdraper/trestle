@@ -52,7 +52,8 @@ All settled on 2026-12-18. The messages are in `Protocol/spec.md` §9, In pieces
   - A session with a tab already ignored the message, on every platform and since before F8. The message now waits in `SessionTabs` until the tab shows it.
   - The loading sign could stay over a session that opened just as the sign's delay ended.
   - In the runner, since before F8: a session closed in its line, left by its last follower, and opened again within 2 seconds came back empty, since the polling for the last one hadn't stopped. The app mended itself at the next poll. `trestle show` printed an empty session.
-- **Left:** a release with those fixes, for the apps and the runners, and the search check on the iPhone. The address: with 2026.6 and Tailscale on, the iPhone chose Ivy's LAN address, but the connection reached the runner from Ivy's own address. Ivy's Tailscale advertises that one address as a route, so a device with Tailscale on sends it through Tailscale even at home, relay and all, and no choice between addresses can avoid that. Left as it is, decided 2026-12-19: that's the network's own setup, and opening in pieces keeps a relay usable.
+- **Done on 2026-12-19:** 2026.7 shipped with those fixes, and TJ's last check, the search result, passed in its TestFlight build. A stored session of 5,000 messages opens in 246 to 285 ms in the installed app on Ivy, and took 373 ms the first time, against §10's 300 ms.
+- **The address:** with 2026.6 and Tailscale on, the iPhone chose Ivy's LAN address, but the connection reached the runner from Ivy's own address. Ivy's Tailscale advertises that one address as a route, so a device with Tailscale on sends it through Tailscale even at home, relay and all, and no choice between addresses can avoid that. Left as it is, decided 2026-12-19: that's the network's own setup, and opening in pieces keeps a relay usable.
 
 ## The work
 
