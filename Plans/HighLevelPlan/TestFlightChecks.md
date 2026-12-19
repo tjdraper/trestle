@@ -98,3 +98,4 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [ ] **F8:** Opening a search result from early in a long session shows that message, with "Loading messages…" between it and the newest part until the history between has loaded.
 - [ ] **F8:** A session waiting on a permission request shows it at once when opened, also when the request is far from the end.
 - [ ] **F8:** Coming back to the app while a long session loads over a slow connection goes on loading it rather than starting it over.
+- [ ] **F8:** On the home network with Tailscale on, opening the iPhone app connects over the LAN, as `netstat` on the runner's computer shows. Away from home, it connects over Tailscale.
