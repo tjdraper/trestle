@@ -12,6 +12,7 @@ Item {
 
     property string name
     property color tint: Theme.secondaryText
+    property real strokeWidth: 1.3
     readonly property var solid: ["dot", "warning", "stop"]
     readonly property var paths: ({
             tray: "M2 9 L4 3 H12 L14 9 V13 H2 Z M2 9 H5.5 L6.5 11 H9.5 L10.5 9 H14",
@@ -42,6 +43,15 @@ Item {
             paperclip: "M12.5 7 L7.4 12.1 A2.9 2.9 0 0 1 3.3 8 L8.8 2.6 A2 2 0 0 1 11.6 5.4 L6.4 10.6 A0.9 0.9 0 0 1 5.1 9.3 L9.6 4.8",
             cursor: "M6 2.5 H7 A1 1 0 0 1 8 3.5 A1 1 0 0 1 9 2.5 H10 M8 3.5 V12.5 M6 13.5 H7 A1 1 0 0 0 8 12.5 A1 1 0 0 0 9 13.5 H10",
             letters: "M1.8 12 L5 4 L8.2 12 M2.9 9.3 H7.1 M11.7 7.5 A2.2 2.2 0 1 1 11.69 7.5 M13.9 7.4 V12",
+            bold: "M4.8 3 H8.6 A2.4 2.4 0 0 1 8.6 7.8 H4.8 Z M4.8 7.8 H9.2 A2.6 2.6 0 0 1 9.2 13 H4.8 Z",
+            italic: "M7 3 H11.5 M4.5 13 H9 M9.3 3 L6.7 13",
+            code: "M4.5 5 L1.5 8 L4.5 11 M11.5 5 L14.5 8 L11.5 11 M9.3 3.5 L6.7 12.5",
+            codeBlock: "M2 4 A2 2 0 0 1 4 2 H12 A2 2 0 0 1 14 4 V12 A2 2 0 0 1 12 14 H4 A2 2 0 0 1 2 12 Z M7 4.8 C5.6 4.8 6.6 8 4.8 8 C6.6 8 5.6 11.2 7 11.2 M9 4.8 C10.4 4.8 9.4 8 11.2 8 C9.4 8 10.4 11.2 9 11.2",
+            bullets: "M6 3.5 H14 M6 8 H14 M6 12.5 H14 M2.5 3.2 A0.3 0.3 0 1 1 2.49 3.2 M2.5 7.7 A0.3 0.3 0 1 1 2.49 7.7 M2.5 12.2 A0.3 0.3 0 1 1 2.49 12.2",
+            numbers: "M6.5 3.5 H14 M6.5 8 H14 M6.5 12.5 H14 M1.8 2.6 L2.9 1.9 V5 M1.7 6.9 A1 1 0 0 1 3.7 7 C3.7 7.8 1.7 8.6 1.7 9.5 H3.8 M1.8 11.2 H3.6 L2.6 12.4 A1 1 0 1 1 1.7 14",
+            quote: "M2.5 3 V13 M6 3.5 H14 M6 8 H14 M6 12.5 H11",
+            link: "M6.6 9.4 L9.4 6.6 M7.3 4.9 L9 3.2 A2.7 2.7 0 0 1 12.8 7 L11.1 8.7 M8.7 11.1 L7 12.8 A2.7 2.7 0 0 1 3.2 9 L4.9 7.3",
+            disclose: "M4 6 L8 10 L12 6",
             minus: "M3 8 H13",
             plus: "M8 3 V13 M3 8 H13",
             cross: "M4 4 L12 12 M12 4 L4 12",
@@ -64,7 +74,7 @@ Item {
 
         ShapePath {
             strokeColor: symbol.tint
-            strokeWidth: 1.3
+            strokeWidth: symbol.strokeWidth
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             fillColor: symbol.solid.includes(symbol.name) ? symbol.tint : "transparent"

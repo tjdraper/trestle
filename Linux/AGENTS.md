@@ -31,6 +31,8 @@ The transcript is a `WebEngineView` (§10 of the plan). A4 ran one in a throwawa
 - **Clu** builds against Arch's `qt6-webengine`. **The Ubuntu container** downloads WebEngine's archive in its Dockerfile, pinned by checksum. WebEngine's sandbox starts in the container as `bin/build` runs it, so `TranscriptPageTests` runs there with the sandbox on.
 - **The page** comes from `Session/Transcript/TranscriptSource.cpp`, which serves the bundle's three files under their own scheme, sends the content security policy, and blocks every other request. Messages go in through `runJavaScript` and come out through `TranscriptPort`, the one object on its web channel, whose one method takes a message and answers nothing.
 - **A page waits, loaded,** for the next tab (`TranscriptPages.qml`), since loading one takes most of the 300 ms a session has to open in. A tab's `TranscriptBridge` then keeps the page, so it moves between windows with its tab.
+- **The page is always behind its view** by a few frames while a window resizes, and Chromium paints nothing past its last frame. `UnpaintedEdges.qml` covers that part, and `WholePixels` keeps the page on the screen's own pixels, without which its text blurs at a scale such as 1.5.
+- **To check resizing without the screen,** run Sway with `WLR_BACKENDS=headless`, a temporary `XDG_RUNTIME_DIR`, and an output scaled to 1.5, then resize the window with `swaymsg` and capture it with `grim`. It has no pointer of its own. For clicks, run a second `agent-pointerd` on it, with its own FIFO.
 - **To measure in the page,** start a Debug build with Qt's `QTWEBENGINE_REMOTE_DEBUGGING=127.0.0.1:<port>` and drive it over Chromium's protocol, with only scratch sessions open, since any program on the computer can read the page through that port.
 
 ## Tests
@@ -53,6 +55,7 @@ Everything runs on the main thread, as the Apple app's code runs on the main act
 
 - Every command is an `Action` in `App/AppActions.qml`, with its title, shortcut, and when it's enabled. The menu bar, context menus, and palette all use it from there.
 - Menus are `FittedMenu`s of `CommandItem`s. To leave an item out, set `isOffered`. Never size one by its `visible`, which is false for every item while its menu is closed, so the menu would open with no height.
+- A button's menu is a `ButtonMenu`, opened with `toggle()`. Any other popup a button opens sets `Popup.CloseOnPressOutsideParent`. Otherwise the press on the button closes it, and the click opens it again.
 - Show a sheet in a window of tabs with `TabWindow.present`, which keeps the window's commands from running behind it.
 
 - A session's tab holds what outlasts its view: its `SessionFollower`, `TranscriptBridge`, `SessionBar`, `SessionFiles`, and `Composer`. The composer's text is a `QTextDocument` the editor is given, so its undo history outlasts the view too.

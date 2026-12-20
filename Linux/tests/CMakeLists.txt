@@ -96,7 +96,8 @@ set(PALETTE_SOURCES
 # each file as it compiles.
 qt_add_library(SessionTabSources STATIC ${SESSION_SOURCES}
     ${APP}/Composer/Composer.cpp ${APP}/Composer/ContextFullness.cpp ${APP}/Composer/MarkdownFence.cpp
-    ${APP}/Composer/MarkdownFormatting.cpp ${APP}/Composer/MarkdownHighlighter.cpp ${APP}/Composer/PromptAttachment.cpp
+    ${APP}/Composer/MarkdownFormatting.cpp ${APP}/Composer/MarkdownHighlighter.cpp ${APP}/Composer/MarkdownQuote.cpp
+    ${APP}/Composer/PromptAttachment.cpp
     ${APP}/Composer/PromptCompleter.cpp ${APP}/Composer/PromptCompletion.cpp ${APP}/Composer/PromptDocument.cpp
     ${APP}/Composer/SessionPickers.cpp ${APP}/NewSession/SessionDraft.cpp
     ${APP}/Session/Bar/FormAnswers.cpp ${APP}/Session/Bar/FormQuestion.cpp ${APP}/Session/Bar/SessionBar.cpp
@@ -137,6 +138,11 @@ trestle_test(SessionBarTests
 trestle_test(ComposerTests
     SOURCES Composer/ComposerTests.cpp Session/LongSession.h Runners/EmptyKeyring.h Runners/FakeRunner.h
     LIBRARIES SessionTabSources
+)
+
+trestle_test(WholePixelsTests
+    SOURCES Session/WholePixelsTests.cpp ${APP}/Session/Transcript/WholePixels.cpp ${APP}/Session/Transcript/WholePixels.h
+    LIBRARIES Qt6::Quick
 )
 
 trestle_test(TranscriptPageTests

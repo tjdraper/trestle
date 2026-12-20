@@ -73,6 +73,8 @@ AbstractButton {
     Popup {
         id: details
 
+        // A press on the button leaves it open for the click to close.
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         y: -height - 6
         width: 320
         padding: 16

@@ -60,6 +60,10 @@ Item {
         target: view.bridge
 
         function onFileMenuRequested(path: string, x: real, y: real) {
+            // The click that closed this path's menu doesn't open it again.
+            if (path === press.closedPath) {
+                return;
+            }
             fileMenu.path = path;
             fileMenu.popup(holder, x, y);
         }
@@ -75,16 +79,54 @@ Item {
         }
     }
 
+    WholePixels {
+        id: pixels
+
+        anchors.fill: parent
+    }
+
     Item {
         id: holder
 
-        anchors.fill: parent
+        x: pixels.area.x
+        y: pixels.area.y
+        width: pixels.area.width
+        height: pixels.area.height
+    }
+
+    UnpaintedEdges {
+        anchors.fill: holder
+        page: view.page
+    }
+
+    // Over the page, which takes every press, and only watching. The page hears of a press only after the
+    // press has closed an open menu.
+    Item {
+        id: press
+
+        property string closingPath
+        property string closedPath
+
+        anchors.fill: holder
+
+        PointHandler {
+            acceptedButtons: Qt.LeftButton
+            onActiveChanged: {
+                if (active) {
+                    press.closedPath = press.closingPath;
+                }
+            }
+        }
     }
 
     FileMenu {
         id: fileMenu
 
         files: view.tab.files
+        onAboutToHide: {
+            press.closingPath = path;
+            Qt.callLater(() => press.closingPath = "");
+        }
     }
 
     FittedMenu {

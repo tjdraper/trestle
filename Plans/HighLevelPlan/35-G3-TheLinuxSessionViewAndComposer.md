@@ -35,8 +35,20 @@ TJ then checked dropping files on a session and on a new one, Save As…, files 
 
 - **Open takes Quick Look's place** until G4 gives images a window of their own. A file or an image opens in the desktop's own app for it, and Show in File Manager asks the desktop's file manager. A file from another runner is downloaded to `~/.cache/trestle-app/downloads` for a day, readable only by you and never executable.
 - **Dictation is left out,** since Linux has none to start.
-- **The width pills and the text size** sit at the right of the tab bar, in a window wide enough for them, and are always in the View menu.
+- **The width pills and the text size** sit at the right of the tab bar, and in the View menu. In a window too narrow for the pills, one button with a menu takes their place, as on iPad.
 - **Return and Escape answer a request** only while the prompt box is empty, and Return in the box never does.
+
+**Session 2 (2026-12-19):** worked through TJ's feedback:
+
+- The width and the text size stay in the tab bar at any window size.
+- The formatting buttons have drawn icons that match the Mac's, and the mode, model, and effort have arrows.
+- A code block's box in the composer scrolls with its text, and the composer's text takes the text size setting when it opens, which it didn't before.
+- Resizing showed the desktop and pieces of older frames past the page's last frame, since Chromium leaves that part of its view unpainted. `UnpaintedEdges.qml` covers it until the page has drawn there.
+- Text blurred toward the bottom at a scale of 1.5 when the page's height wasn't a whole number of pixels. `WholePixels` keeps the page on whole ones.
+- Quoted lines in the composer have a bar beside them and a light fill, since their softer color alone was hard to tell from other text. The composer on the Mac, iPad, and iPhone draws them the same way, in `MarkdownBackground.swift`, with the code blocks.
+- A click on a button whose menu is open closes it, where it closed and opened again. `ButtonMenu.qml` is the menu for such a button.
+
+TJ confirmed the fixes on Clu, apart from the menus and the Apple composer's quotes, which came after.
 
 **Left for later:**
 

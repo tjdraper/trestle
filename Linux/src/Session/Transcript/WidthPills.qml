@@ -10,25 +10,13 @@ Row {
     id: pills
 
     required property string current
-    readonly property var titles: ({
-            narrow: qsTr("Narrow"),
-            medium: qsTr("Medium"),
-            wide: qsTr("Wide"),
-            full: qsTr("Full Width")
-        })
-    readonly property var fractions: ({
-            narrow: 0.3,
-            medium: 0.55,
-            wide: 0.78,
-            full: 1
-        })
 
     signal chosen(string width)
 
     spacing: 1
 
     Repeater {
-        model: ["narrow", "medium", "wide", "full"]
+        model: SessionWidths.choices
 
         delegate: AbstractButton {
             id: pill
@@ -40,10 +28,10 @@ Row {
             width: 28
             height: 24
             focusPolicy: Qt.TabFocus
-            Accessible.name: pills.titles[modelData]
+            Accessible.name: SessionWidths.titles[modelData]
             Accessible.role: Accessible.RadioButton
             Accessible.checked: isCurrent
-            ToolTip.text: pills.titles[modelData]
+            ToolTip.text: SessionWidths.titles[modelData]
             ToolTip.visible: hovered
             ToolTip.delay: 600
             onClicked: pills.chosen(modelData)
@@ -54,29 +42,10 @@ Row {
             }
 
             contentItem: Item {
-                Rectangle {
-                    id: sheet
-
+                WidthIcon {
                     anchors.centerIn: parent
-                    width: 18
-                    height: 14
-                    radius: 2
-                    color: "transparent"
-                    border.color: pill.tint
-
-                    Repeater {
-                        model: 3
-
-                        delegate: Rectangle {
-                            required property int index
-
-                            x: (sheet.width - width) / 2
-                            y: 3 + index * 3
-                            width: (sheet.width - 6) * pills.fractions[pill.modelData]
-                            height: 1
-                            color: pill.tint
-                        }
-                    }
+                    choice: pill.modelData
+                    tint: pill.tint
                 }
             }
         }

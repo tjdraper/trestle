@@ -20,10 +20,17 @@ PromptDocument::PromptDocument(QObject* parent) : QObject(parent), m_highlighter
             m_hadCodeBlocks = hasCodeBlocks;
             emit codeBlocksChanged();
         }
+        const bool hadQuotes = !m_quotes.isEmpty();
+        m_quotes = MarkdownQuote::all(m_document, m_highlighter->fences());
+        // Their lines can be the same while the text above them grows.
+        if (hadQuotes || !m_quotes.isEmpty()) {
+            emit quotesChanged();
+        }
     });
 }
 
-void PromptDocument::attach(QQuickTextDocument* editor) {
+void PromptDocument::attach(QQuickTextDocument* editor, const QFont& font) {
+    m_document.setDefaultFont(font);
     editor->setTextDocument(&m_document);
 }
 
@@ -56,12 +63,24 @@ QVariantList PromptDocument::codeBlocks() const {
     QVariantList blocks;
     for (const MarkdownFence& fence : m_highlighter->fences()) {
         if (fence.isComplete()) {
-            const QTextBlock last = m_document.findBlockByNumber(fence.closer);
-            blocks.append(QVariantMap{{QStringLiteral("start"), m_document.findBlockByNumber(fence.opener).position()},
-                                      {QStringLiteral("end"), last.position() + last.length() - 1}});
+            blocks.append(range(fence.opener, fence.closer));
         }
     }
     return blocks;
+}
+
+QVariantList PromptDocument::quotes() const {
+    QVariantList blocks;
+    for (const MarkdownQuote& quote : m_quotes) {
+        blocks.append(range(quote.first, quote.last));
+    }
+    return blocks;
+}
+
+QVariantMap PromptDocument::range(int firstLine, int lastLine) const {
+    const QTextBlock last = m_document.findBlockByNumber(lastLine);
+    return {{QStringLiteral("start"), m_document.findBlockByNumber(firstLine).position()},
+            {QStringLiteral("end"), last.position() + last.length() - 1}};
 }
 
 void PromptDocument::edit(qsizetype start, qsizetype length, const QString& replacement) {

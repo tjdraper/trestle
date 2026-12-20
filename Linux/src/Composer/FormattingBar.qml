@@ -13,35 +13,35 @@ Row {
     // By their number in `MarkdownFormatting::Style`.
     readonly property var styles: [
         {
-            glyph: "B",
+            symbol: "bold",
             title: qsTr("Bold (Ctrl+B)")
         },
         {
-            glyph: "I",
+            symbol: "italic",
             title: qsTr("Italic (Ctrl+I)")
         },
         {
-            glyph: "`a`",
+            symbol: "code",
             title: qsTr("Code (Ctrl+E)")
         },
         {
-            glyph: "{ }",
+            symbol: "codeBlock",
             title: qsTr("Code Block")
         },
         {
-            glyph: "•",
+            symbol: "bullets",
             title: qsTr("Bulleted List")
         },
         {
-            glyph: "1.",
+            symbol: "numbers",
             title: qsTr("Numbered List")
         },
         {
-            glyph: "❝",
+            symbol: "quote",
             title: qsTr("Quote")
         },
         {
-            glyph: "[ ]",
+            symbol: "link",
             title: qsTr("Link")
         }
     ]
@@ -59,7 +59,7 @@ Row {
             required property int index
             required property var modelData
 
-            width: 30
+            width: 26
             height: 24
             focusPolicy: Qt.NoFocus
             Accessible.name: modelData.title
@@ -73,14 +73,13 @@ Row {
                 color: button.hovered ? Theme.fill : "transparent"
             }
 
-            contentItem: Label {
-                text: button.modelData.glyph
-                textFormat: Text.PlainText
-                color: Theme.secondaryText
-                font.bold: button.index === 0
-                font.italic: button.index === 1
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+            contentItem: Item {
+                SymbolIcon {
+                    anchors.centerIn: parent
+                    name: button.modelData.symbol
+                    strokeWidth: button.modelData.symbol === "bold" ? 2 : 1.3
+                    tint: button.enabled ? Theme.secondaryText : Theme.tertiaryText
+                }
             }
         }
     }

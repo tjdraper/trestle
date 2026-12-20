@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 import Trestle
 
@@ -23,21 +24,33 @@ AbstractButton {
     ToolTip.text: menu.title
     ToolTip.visible: hovered && !choices.visible
     ToolTip.delay: 600
-    onClicked: choices.visible ? choices.close() : choices.open()
+    onClicked: choices.toggle()
 
     background: Rectangle {
         radius: Math.min(6, Theme.radius)
         color: button.hovered || button.visualFocus || choices.visible ? Theme.fill : "transparent"
     }
 
-    contentItem: Label {
-        text: button.text
-        textFormat: Text.PlainText
-        color: Theme.secondaryText
-        elide: Text.ElideRight
+    contentItem: RowLayout {
+        spacing: 4
+
+        Label {
+            Layout.fillWidth: true
+            text: button.text
+            textFormat: Text.PlainText
+            color: Theme.secondaryText
+            elide: Text.ElideRight
+        }
+
+        SymbolIcon {
+            Layout.preferredWidth: 10
+            Layout.preferredHeight: 10
+            name: "disclose"
+            strokeWidth: 2
+        }
     }
 
-    FittedMenu {
+    ButtonMenu {
         id: choices
 
         y: -height - 4

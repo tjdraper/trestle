@@ -14,8 +14,24 @@ ScrollView {
     required property int textSize
     readonly property PromptDocument prompt: composer.prompt
     property alias textArea: editor
+    // Room each side of the text for the box behind a code block or a quote.
+    readonly property int boxInset: 8
     readonly property int smallest: 2
     readonly property int tallest: 12
+
+    // Goes behind the lines from `start` to `end` in the text.
+    component LinesBox: Rectangle {
+        required property var modelData
+        // Read so a change of width or text places it again.
+        readonly property real laidOut: editor.width + editor.contentHeight
+        readonly property rect first: laidOut >= 0 ? editor.positionToRectangle(modelData.start) : Qt.rect(0, 0, 0, 0)
+        readonly property rect last: laidOut >= 0 ? editor.positionToRectangle(modelData.end) : Qt.rect(0, 0, 0, 0)
+
+        y: first.y - 2
+        width: editor.width
+        height: last.y + last.height - first.y + 4
+        color: Theme.fill
+    }
 
     function focusEditor() {
         editor.forceActiveFocus();
@@ -86,7 +102,8 @@ ScrollView {
         id: editor
 
         padding: 0
-        leftPadding: 0
+        leftPadding: view.boxInset
+        rightPadding: view.boxInset
         color: Theme.text
         selectionColor: Theme.accent
         selectedTextColor: Theme.accentText
@@ -98,7 +115,7 @@ ScrollView {
         readOnly: view.composer.isHeld
         Accessible.name: qsTr("Prompt")
         Component.onCompleted: {
-            view.prompt.attach(textDocument);
+            view.prompt.attach(textDocument, font);
             view.prompt.setColors(Theme.roles);
             cursorPosition = view.prompt.caret;
         }
@@ -107,24 +124,31 @@ ScrollView {
         // Tab goes to the next control only when the box has no use for it.
         KeyNavigation.priority: KeyNavigation.AfterItem
 
-        background: Item {
+        background: null
+
+        // Behind the text. Not the background, which a scroll view holds still while the text scrolls.
+        Item {
+            anchors.fill: parent
+            z: -1
+
             Repeater {
                 model: view.prompt.codeBlocks
 
-                delegate: Rectangle {
-                    required property var modelData
-                    // Read so a change of width or text places it again.
-                    readonly property real laidOut: editor.width + editor.contentHeight
-                    readonly property rect first: laidOut >= 0 ? editor.positionToRectangle(modelData.start) : Qt.rect(0, 0, 0, 0)
-                    readonly property rect last: laidOut >= 0 ? editor.positionToRectangle(modelData.end) : Qt.rect(0, 0, 0, 0)
-
-                    x: -4
-                    y: first.y - 2
-                    width: editor.width + 4
-                    height: last.y + last.height - first.y + 4
-                    color: Theme.fill
+                delegate: LinesBox {
                     border.color: Theme.separator
                     radius: 5
+                }
+            }
+
+            Repeater {
+                model: view.prompt.quotes
+
+                delegate: LinesBox {
+                    Rectangle {
+                        width: 3
+                        height: parent.height
+                        color: Theme.accent
+                    }
                 }
             }
         }
@@ -153,8 +177,8 @@ ScrollView {
         // The suggested prompt or the placeholder while the box is empty, and a completed command's hint
         // after its name.
         Row {
-            x: view.composer.commandHint === "" ? 0 : editor.cursorRectangle.x
-            width: editor.width - x
+            x: view.composer.commandHint === "" ? view.boxInset : editor.cursorRectangle.x
+            width: editor.width - x - view.boxInset
             spacing: 8
             visible: view.composer.isEmpty && editor.preeditText === "" || view.composer.commandHint !== ""
 

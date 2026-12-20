@@ -33,7 +33,7 @@ SymbolButton {
     symbol: "filter"
     text: qsTr("Filter")
     isOn: filters.isFiltering
-    onClicked: menu.popup(button, 0, button.height + 4)
+    onClicked: menu.toggle()
 
     component Choice: CommandItem {
         id: choice
@@ -65,8 +65,10 @@ SymbolButton {
         onChosen: button.filters.days = days
     }
 
-    FittedMenu {
+    ButtonMenu {
         id: menu
+
+        y: button.height + 4
 
         StatusChoice {
             text: qsTr("Any Status")

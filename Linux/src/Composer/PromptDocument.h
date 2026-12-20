@@ -2,7 +2,9 @@
 
 #include "Composer/MarkdownFormatting.h"
 #include "Composer/MarkdownHighlighter.h"
+#include "Composer/MarkdownQuote.h"
 
+#include <QFont>
 #include <QObject>
 #include <QQuickTextDocument>
 #include <QTextDocument>
@@ -18,13 +20,16 @@ class PromptDocument : public QObject {
 
     // Where each complete code block starts and ends, for the editor to draw behind it.
     Q_PROPERTY(QVariantList codeBlocks READ codeBlocks NOTIFY codeBlocksChanged)
+    // The same for each run of quoted lines.
+    Q_PROPERTY(QVariantList quotes READ quotes NOTIFY quotesChanged)
     // The insertion point, as the editor reports it.
     Q_PROPERTY(int caret READ caret WRITE setCaret NOTIFY caretChanged)
 
 public:
     explicit PromptDocument(QObject* parent = nullptr);
 
-    Q_INVOKABLE void attach(QQuickTextDocument* editor);
+    // `font` is the editor's, which it gives only the document it made for itself.
+    Q_INVOKABLE void attach(QQuickTextDocument* editor, const QFont& font);
     // The theme's roles, by name.
     Q_INVOKABLE void setColors(const QVariantMap& colors) { m_highlighter->setColors(colors); }
     void setMentions(const QSet<QString>& mentions) { m_highlighter->setMentions(mentions); }
@@ -41,6 +46,7 @@ public:
     // Whether Return adds a line there rather than sending.
     [[nodiscard]] bool isInFence() const;
     [[nodiscard]] QVariantList codeBlocks() const;
+    [[nodiscard]] QVariantList quotes() const;
 
     // Replaces a range as one edit, so Undo takes it back, and leaves the insertion point after it.
     void replace(int start, int length, const QString& replacement);
@@ -52,14 +58,17 @@ signals:
     void textChanged();
     void caretChanged();
     void codeBlocksChanged();
+    void quotesChanged();
     // For the editor to select, or to put the insertion point at when both are the same.
     void selectionRequested(int start, int end);
 
 private:
+    [[nodiscard]] QVariantMap range(int firstLine, int lastLine) const;
     void edit(qsizetype start, qsizetype length, const QString& replacement);
 
     QTextDocument m_document;
     MarkdownHighlighter* m_highlighter;
     int m_caret = 0;
     bool m_hadCodeBlocks = false;
+    QList<MarkdownQuote> m_quotes;
 };

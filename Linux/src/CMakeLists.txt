@@ -35,6 +35,7 @@ qt_add_executable(trestle-app
     Composer/MarkdownFence.cpp Composer/MarkdownFence.h
     Composer/MarkdownFormatting.cpp Composer/MarkdownFormatting.h
     Composer/MarkdownHighlighter.cpp Composer/MarkdownHighlighter.h
+    Composer/MarkdownQuote.cpp Composer/MarkdownQuote.h
     Dashboard/DashboardSearch.cpp Dashboard/DashboardSearch.h
     Dashboard/DashboardSelection.cpp Dashboard/DashboardSelection.h
     Dashboard/DayRange.cpp Dashboard/DayRange.h
@@ -65,7 +66,7 @@ qt_add_executable(trestle-app
 )
 
 # A transcript's page waits, loaded, for the next tab, so there's one of these for the app.
-set_source_files_properties(Session/Transcript/TranscriptPages.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Session/Transcript/SessionWidths.qml Session/Transcript/TranscriptPages.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(trestle-app
     URI Trestle
@@ -122,13 +123,18 @@ qt_add_qml_module(trestle-app
         Session/SessionSettingsView.qml
         Session/SessionStatusIcon.qml
         Session/SessionView.qml
+        Session/Transcript/SessionWidths.qml
         Session/Transcript/TextSizeControl.qml
         Session/Transcript/TranscriptPage.qml
         Session/Transcript/TranscriptPages.qml
         Session/Transcript/TranscriptView.qml
+        Session/Transcript/UnpaintedEdges.qml
+        Session/Transcript/WidthIcon.qml
+        Session/Transcript/WidthMenuButton.qml
         Session/Transcript/WidthPills.qml
         Session/WorkingLine.qml
         Shared/Alert.qml
+        Shared/ButtonMenu.qml
         Shared/CommandItem.qml
         Shared/FailureLabel.qml
         Shared/FittedMenu.qml
@@ -180,6 +186,7 @@ qt_add_qml_module(trestle-app
         Session/Transcript/TranscriptBridge.cpp Session/Transcript/TranscriptBridge.h
         Session/Transcript/TranscriptPort.h
         Session/Transcript/TranscriptSource.cpp Session/Transcript/TranscriptSource.h
+        Session/Transcript/WholePixels.cpp Session/Transcript/WholePixels.h
         Tabs/SessionTab.cpp Tabs/SessionTab.h
         Tabs/SessionTabs.cpp Tabs/SessionTabs.h
         Tabs/WindowTabs.cpp Tabs/WindowTabs.h

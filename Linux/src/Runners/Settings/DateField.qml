@@ -17,6 +17,10 @@ Button {
 
     text: field.date.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
     onClicked: {
+        if (calendar.visible) {
+            calendar.close();
+            return;
+        }
         grid.month = field.date.getMonth();
         grid.year = field.date.getFullYear();
         calendar.open();
@@ -33,6 +37,8 @@ Button {
 
         y: field.height + 4
         x: field.width - width
+        // A press on the button leaves it open for the click to close.
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         padding: 10
         palette.windowText: Theme.text
         palette.text: Theme.text

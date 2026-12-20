@@ -73,6 +73,23 @@ struct MarkdownHighlighterTests {
         #expect(storage.attribute(.codeBlock, at: 5, effectiveRange: nil) != nil)
     }
 
+    @Test func quotedLinesAfterAnotherAreOneQuoteOutsideCode() {
+        // Arrange
+        let quote = "> one\n  > two\n"
+        let storage = NSTextStorage(string: "a > b\n" + quote + "    > too deep\n```\n> code\n```\n> three")
+        var highlighter = MarkdownHighlighter(fontSize: 13)
+
+        // Act
+        highlighter.highlight(storage)
+
+        // Assert
+        var quotes: [NSRange] = []
+        storage.enumerateAttribute(.quote, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            if value != nil { quotes.append(range) }
+        }
+        #expect(quotes == [NSRange(location: 6, length: (quote as NSString).length), NSRange(location: storage.length - 7, length: 7)])
+    }
+
     @Test func onlyALoneEditIsKept() {
         // Arrange
         var edits = TextEdits()

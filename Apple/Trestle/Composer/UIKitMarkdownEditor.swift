@@ -42,9 +42,9 @@ struct MarkdownEditor: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> ComposerTextView {
-        // TextKit 1, built by hand, so the layout manager can draw code blocks behind the text.
+        // TextKit 1, built by hand, so the layout manager can draw code blocks and quotes behind the text.
         let storage = NSTextStorage()
-        let layoutManager = CodeBlockLayoutManager()
+        let layoutManager = MarkdownLayoutManager()
         storage.addLayoutManager(layoutManager)
         let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
@@ -363,35 +363,13 @@ final class ComposerTextView: UITextView {
     }
 }
 
-/// Draws each complete fenced code block as one rounded block across the editor's width, behind
-/// the text, as the transcript draws one.
-private nonisolated final class CodeBlockLayoutManager: NSLayoutManager {
+/// Draws code blocks and quotes behind the text.
+private nonisolated final class MarkdownLayoutManager: NSLayoutManager {
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
         guard let storage = textStorage, let container = textContainers.first else { return }
-        let padding = MarkdownHighlighter.codeBlockPadding
-        let shown = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
-        storage.enumerateAttribute(.codeBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard value != nil, NSIntersectionRange(range, shown).length > 0 else { return }
-            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            var used = CGRect.null
-            enumerateLineFragments(forGlyphRange: glyphs) { _, usedRect, _, _, _ in
-                used = used.union(usedRect)
-            }
-            guard !used.isNull else { return }
-            // The last line's used rect includes the spacing after the closing fence, which belongs
-            // outside the block.
-            let style = storage.attribute(.paragraphStyle, at: NSMaxRange(range) - 1, effectiveRange: nil) as? NSParagraphStyle
-            let height = used.height - (style?.paragraphSpacing ?? 0)
-            let block = CGRect(
-                x: origin.x, y: origin.y + used.minY - padding, width: container.size.width, height: height + padding * 2
-            )
-            let path = UIBezierPath(roundedRect: block.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 6)
-            MarkdownColors.codeFill.setFill()
-            path.fill()
-            MarkdownColors.codeStroke.setStroke()
-            path.stroke()
-        }
+        MarkdownBackground(storage: storage, layoutManager: self, container: container, origin: origin)
+            .draw(in: characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil))
     }
 }
 #endif

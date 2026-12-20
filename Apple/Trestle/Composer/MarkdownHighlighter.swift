@@ -11,6 +11,8 @@ typealias PlatformFont = UIFont
 extension NSAttributedString.Key {
     /// Marks the text of a complete fenced code block, which the editor draws as one block.
     nonisolated static let codeBlock = NSAttributedString.Key("trestle.codeBlock")
+    /// Marks quoted lines, line breaks included, so ones after another are drawn as one quote.
+    nonisolated static let quote = NSAttributedString.Key("trestle.quote")
 }
 
 /// Colors a prompt's Markdown as it's typed: headings, emphasis, code, lists, quotes, and links,
@@ -97,7 +99,7 @@ struct MarkdownHighlighter {
         var lineStart = range.location
         while lineStart < NSMaxRange(range) {
             let lineRange = string.lineRange(for: NSRange(location: lineStart, length: 0))
-            highlightLine(storage, string, MarkdownFence.contentRange(string, lineRange))
+            highlightLine(storage, string, lineRange)
             lineStart = NSMaxRange(lineRange)
         }
     }
@@ -145,8 +147,19 @@ struct MarkdownHighlighter {
     /// The room between a code block's edge and its text.
     nonisolated static let codeBlockPadding: CGFloat = 5
 
-    private func highlightLine(_ storage: NSTextStorage, _ nsString: NSString, _ line: NSRange) {
+    /// Room for the bar beside a quote, and as far in as the text of a code block.
+    private static let quoteStyle: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.firstLineHeadIndent = codeBlockPadding * 2
+        style.headIndent = codeBlockPadding * 2
+        style.tailIndent = -codeBlockPadding * 2
+        return style
+    }()
+
+    /// `lineRange` includes the line's break.
+    private func highlightLine(_ storage: NSTextStorage, _ nsString: NSString, _ lineRange: NSRange) {
         let string = nsString as String
+        let line = MarkdownFence.contentRange(nsString, lineRange)
         var inline = line
         if let match = Self.heading.firstMatch(in: string, range: line) {
             addTrait(.bold, storage, line)
@@ -154,6 +167,7 @@ struct MarkdownHighlighter {
             inline = NSRange(location: NSMaxRange(match.range), length: NSMaxRange(line) - NSMaxRange(match.range))
         } else if let match = Self.quote.firstMatch(in: string, range: line) {
             storage.addAttribute(.foregroundColor, value: MarkdownColors.secondary, range: line)
+            storage.addAttributes([.quote: true, .paragraphStyle: Self.quoteStyle], range: lineRange)
             markup(storage, match.range(at: 1))
         } else if let match = Self.listItem.firstMatch(in: string, range: line) {
             storage.addAttribute(.foregroundColor, value: MarkdownColors.secondary, range: match.range(at: 1))
@@ -200,7 +214,7 @@ struct MarkdownHighlighter {
         guard range.length > 0 else { return }
         storage.addAttributes([
             .font: PlatformFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: .regular),
-            .backgroundColor: MarkdownColors.codeFill,
+            .backgroundColor: MarkdownColors.blockFill,
         ], range: range)
     }
 
@@ -250,7 +264,7 @@ nonisolated enum MarkdownColors {
     static var markup: NSColor { .tertiaryLabelColor }
     static var accent: NSColor { .controlAccentColor }
     static var link: NSColor { .linkColor }
-    static var codeFill: NSColor { .quaternarySystemFill }
+    static var blockFill: NSColor { .quaternarySystemFill }
     static var codeStroke: NSColor { .separatorColor }
     #else
     static var text: UIColor { .label }
@@ -258,7 +272,7 @@ nonisolated enum MarkdownColors {
     static var markup: UIColor { .tertiaryLabel }
     static var accent: UIColor { .tintColor }
     static var link: UIColor { .link }
-    static var codeFill: UIColor { .quaternarySystemFill }
+    static var blockFill: UIColor { .quaternarySystemFill }
     static var codeStroke: UIColor { .separator }
     #endif
 }

@@ -175,18 +175,28 @@ Rectangle {
         id: controls
 
         readonly property SessionSettings settings: tabBar.session.sessionSettings
+        readonly property string sessionWidth: tabBar.tabs.sessionWidth || settings.width
+        readonly property bool fitsPills: tabBar.width > 760
 
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: visible ? implicitWidth : 0
-        visible: tabBar.tabs.current !== null && !tabBar.tabs.current.isDashboard && tabBar.width > 760
+        visible: tabBar.tabs.current !== null && !tabBar.tabs.current.isDashboard
         leftPadding: 6
         rightPadding: 8
         spacing: 10
 
         WidthPills {
             anchors.verticalCenter: parent.verticalCenter
-            current: tabBar.tabs.sessionWidth || controls.settings.width
+            visible: controls.fitsPills
+            current: controls.sessionWidth
+            onChosen: width => tabBar.tabs.sessionWidth = width
+        }
+
+        WidthMenuButton {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !controls.fitsPills
+            current: controls.sessionWidth
             onChosen: width => tabBar.tabs.sessionWidth = width
         }
 

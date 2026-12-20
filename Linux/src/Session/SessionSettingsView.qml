@@ -46,13 +46,11 @@ ScrollView {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Conversation width: %1").arg(pills.titles[view.settings.width])
+                        text: qsTr("Conversation width: %1").arg(SessionWidths.titles[view.settings.width])
                         color: Theme.text
                     }
 
                     WidthPills {
-                        id: pills
-
                         current: view.settings.width
                         onChosen: width => view.settings.width = width
                     }

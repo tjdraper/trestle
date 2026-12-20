@@ -2,6 +2,8 @@
 #include "Composer/Composer.h"
 
 #include <QElapsedTimer>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBlock>
@@ -369,6 +371,45 @@ private slots:
         const QList<QTextLayout::FormatRange> inside = prompt.document().findBlockByNumber(2).layout()->formats();
         QVERIFY(inside.constFirst().format.fontFixedPitch());
         QVERIFY(inside.constFirst().format.fontWeight() != QFont::Bold);
+    }
+
+    void quotedLinesAreDrawnAsOneQuoteOutsideCode() {
+        // Arrange
+        PromptDocument prompt;
+        const QString before = QStringLiteral("a > b\n");
+        const QString quote = QStringLiteral("> one\n  > two");
+        const QString after = QStringLiteral("\n    > too deep\n```\n> code\n```\n> three");
+
+        // Act
+        prompt.insert(0, 0, before + quote + after);
+
+        // Assert
+        const QVariantList quotes = prompt.quotes();
+        QCOMPARE(quotes.size(), 2);
+        QCOMPARE(quotes.constFirst().toMap().value(QStringLiteral("start")).toInt(), before.size());
+        QCOMPARE(quotes.constFirst().toMap().value(QStringLiteral("end")).toInt(), before.size() + quote.size());
+        prompt.clear();
+        QVERIFY(prompt.quotes().isEmpty());
+    }
+
+    void thePromptTakesItsEditorsTextSize() {
+        // Arrange
+        PromptDocument prompt;
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nTextEdit { font.pixelSize: 22 }", QUrl());
+        const std::unique_ptr<QObject> editor(component.create());
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        auto font = editor->property("font").value<QFont>();
+
+        // Act
+        prompt.attach(editor->property("textDocument").value<QQuickTextDocument*>(), font);
+
+        // Assert
+        QCOMPARE(prompt.document().defaultFont().pixelSize(), 22);
+        font.setPixelSize(30);
+        editor->setProperty("font", font);
+        QCOMPARE(prompt.document().defaultFont().pixelSize(), 30);
     }
 
     void typingInALongPromptStaysQuick() {

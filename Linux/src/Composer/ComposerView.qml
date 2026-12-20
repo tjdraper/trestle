@@ -112,12 +112,15 @@ SessionColumn {
                 id: editor
 
                 Layout.fillWidth: true
-                Layout.rightMargin: 6
+                Layout.leftMargin: -boxInset
+                Layout.rightMargin: 6 - boxInset
                 composer: view.composer
                 textSize: view.settings.textSize
             }
 
             FormattingBar {
+                // In line with the buttons under it.
+                Layout.leftMargin: -6
                 visible: view.settings.showsFormatting
                 enabled: !view.composer.isHeld
                 onChosen: style => view.format(style)

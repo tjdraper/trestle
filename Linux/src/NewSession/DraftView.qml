@@ -75,10 +75,12 @@ FocusScope {
 
                         Layout.fillWidth: true
                         text: view.link?.name ?? qsTr("Choose a Runner")
-                        onClicked: runnerMenu.popup(runnerButton, 0, runnerButton.height)
+                        onClicked: runnerMenu.toggle()
 
-                        FittedMenu {
+                        ButtonMenu {
                             id: runnerMenu
+
+                            y: runnerButton.height
 
                             Instantiator {
                                 model: view.draft?.runners ?? []
@@ -112,10 +114,12 @@ FocusScope {
                         Layout.fillWidth: true
                         visible: (view.link?.lines.length ?? 0) > 1
                         text: view.link?.lines.find(line => line.lineId === view.draft.lineId)?.name ?? qsTr("Choose an Agent")
-                        onClicked: agentMenu.popup(agentButton, 0, agentButton.height)
+                        onClicked: agentMenu.toggle()
 
-                        FittedMenu {
+                        ButtonMenu {
                             id: agentMenu
+
+                            y: agentButton.height
 
                             Instantiator {
                                 model: view.link?.lines ?? []
@@ -148,10 +152,12 @@ FocusScope {
                         ToolTip.text: view.draft?.folder ?? ""
                         ToolTip.visible: hovered && ToolTip.text !== ""
                         ToolTip.delay: 600
-                        onClicked: folderMenu.popup(folderButton, 0, folderButton.height)
+                        onClicked: folderMenu.toggle()
 
-                        FittedMenu {
+                        ButtonMenu {
                             id: folderMenu
+
+                            y: folderButton.height
 
                             CommandItem {
                                 text: qsTr("Other Folder…")
