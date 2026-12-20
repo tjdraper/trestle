@@ -48,7 +48,7 @@ TJ then checked dropping files on a session and on a new one, Save As…, files 
 - Quoted lines in the composer have a bar beside them and a light fill, since their softer color alone was hard to tell from other text. The composer on the Mac, iPad, and iPhone draws them the same way, in `MarkdownBackground.swift`, with the code blocks.
 - A click on a button whose menu is open closes it, where it closed and opened again. `ButtonMenu.qml` is the menu for such a button.
 
-TJ confirmed the fixes on Clu, apart from the menus and the Apple composer's quotes, which came after.
+TJ confirmed the fixes on Clu, and the quotes on the Mac.
 
 **Left for later:**
 
