@@ -13,6 +13,8 @@ Window {
     required property AppSession session
     readonly property RunnersStore runners: session.runners
     readonly property RunnerLink chosen: runners.chosen
+    // The sessions' page shows in place of a runner's.
+    property bool showsSessions: false
 
     width: 900
     height: 640
@@ -56,6 +58,14 @@ Window {
             Layout.fillHeight: true
             spacing: 0
 
+            ItemDelegate {
+                Layout.fillWidth: true
+                Layout.topMargin: 10
+                text: qsTr("Sessions")
+                highlighted: window.showsSessions
+                onClicked: window.showsSessions = true
+            }
+
             Label {
                 Layout.margins: 14
                 Layout.bottomMargin: 8
@@ -76,6 +86,11 @@ Window {
                 keyNavigationEnabled: false
                 Accessible.role: Accessible.List
                 Accessible.name: qsTr("Runners")
+                onActiveFocusChanged: {
+                    if (activeFocus) {
+                        window.showsSessions = false;
+                    }
+                }
                 Keys.onUpPressed: window.runners.chosenIndex = list.currentIndex - 1
                 Keys.onDownPressed: window.runners.chosenIndex = list.currentIndex + 1
 
@@ -85,10 +100,11 @@ Window {
 
                     width: list.width
                     link: modelData
-                    isChosen: modelData === window.chosen
+                    isChosen: modelData === window.chosen && !window.showsSessions
                     hasFocus: isChosen && list.activeFocus
                     onClicked: {
                         list.forceActiveFocus();
+                        window.showsSessions = false;
                         window.runners.chosenIndex = index;
                     }
                 }
@@ -128,9 +144,17 @@ Window {
             color: Theme.separator
         }
 
+        SessionSettingsView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: window.showsSessions
+            settings: window.session.sessionSettings
+        }
+
         RunnerDetailView {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: !window.showsSessions
             link: window.chosen
             localRunner: window.session.localRunner
             onForgetRequested: linkId => window.runners.forget(linkId)

@@ -62,4 +62,4 @@ Follow-ups:
 - `socket/network.go` logs the address of a refused pairing attempt, which predates this slice.
 
 - The Claude line compares with the `latest` channel. A Mac set to Claude's `stable` channel (`autoUpdatesChannel`) would be offered a release `claude update` doesn't install.
-- `Scripts/build-runner-linux.sh` doesn't set the runner's build yet (G5).
+- `Scripts/build-runner-linux.sh` doesn't set the runner's build yet (G6).

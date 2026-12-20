@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Runners/RunnersStore.h"
+#include "Session/SessionContext.h"
 #include "Tabs/OpenWindows.h"
 #include "Tabs/WindowTabs.h"
 
@@ -26,7 +26,7 @@ public:
     enum Role : quint16 { TabsRole = Qt::UserRole + 1 };
 
     // `file` keeps the open windows between launches.
-    SessionTabs(RunnersStore& runners, QString file, QObject* parent = nullptr);
+    SessionTabs(const SessionContext& context, QString file, QObject* parent = nullptr);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -78,6 +78,8 @@ public:
 signals:
     // A tab or a window opened, closed, or moved, or a tab was selected.
     void changed();
+    // A person followed a link to a session on a runner this device hasn't paired with.
+    void linkRefused();
 
 private:
     struct DroppedTab {
@@ -91,14 +93,16 @@ private:
     WindowTabs* addWindow(const QList<SessionTab*>& tabs, QSize size);
     void removeWindow(WindowTabs* window);
     void watch(SessionTab* tab) const;
+    void openLink(const SessionLink& link);
     void addToFront(SessionTab* tab);
     void closeNow(SessionTab* tab);
+    static void discard(SessionTab* tab);
     [[nodiscard]] WindowTabs* windowOf(const SessionTab* tab) const;
     // Takes it from the window it's in, closing that window when it was its last.
     void take(SessionTab* tab);
     void applyDrop();
 
-    RunnersStore& m_runners;
+    SessionContext m_context;
     QString m_file;
     QList<WindowTabs*> m_windows;
     // In the order they were last in front, the one in front last.

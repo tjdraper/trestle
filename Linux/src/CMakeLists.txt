@@ -1,19 +1,25 @@
 # The protocol's client.
 set(PROTOCOL_SOURCES
     Protocol/AddressRace.cpp Protocol/AddressRace.h
+    Protocol/AttachmentUpload.cpp Protocol/AttachmentUpload.h
     Protocol/DeviceKey.cpp Protocol/DeviceKey.h
+    Protocol/FileReading.cpp Protocol/FileReading.h
     Protocol/Frame.cpp Protocol/Frame.h
     Protocol/JsonReading.cpp Protocol/JsonReading.h
     Protocol/Line.cpp Protocol/Line.h
     Protocol/MessageTransport.cpp Protocol/MessageTransport.h
     Protocol/Outcome.h
     Protocol/PairingCode.cpp Protocol/PairingCode.h
+    Protocol/PersonRequests.cpp Protocol/PersonRequests.h
     Protocol/PinnedKey.cpp Protocol/PinnedKey.h
     Protocol/RunnerConnection.cpp Protocol/RunnerConnection.h
     Protocol/RunnerDial.cpp Protocol/RunnerDial.h
     Protocol/RunnerNotification.cpp Protocol/RunnerNotification.h
     Protocol/RunnerSettings.cpp Protocol/RunnerSettings.h
+    Protocol/SessionFollowing.cpp Protocol/SessionFollowing.h
+    Protocol/SessionInfo.cpp Protocol/SessionInfo.h
     Protocol/SessionLink.cpp Protocol/SessionLink.h
+    Protocol/SessionOptions.cpp Protocol/SessionOptions.h
     Protocol/SessionSummary.cpp Protocol/SessionSummary.h
 )
 
@@ -26,6 +32,9 @@ qt_add_executable(trestle-app
     CommandPalette/CommandPaletteSearch.cpp CommandPalette/CommandPaletteSearch.h
     CommandPalette/FuzzyMatcher.cpp CommandPalette/FuzzyMatcher.h
     CommandPalette/SearchPickHistory.cpp CommandPalette/SearchPickHistory.h
+    Composer/MarkdownFence.cpp Composer/MarkdownFence.h
+    Composer/MarkdownFormatting.cpp Composer/MarkdownFormatting.h
+    Composer/MarkdownHighlighter.cpp Composer/MarkdownHighlighter.h
     Dashboard/DashboardSearch.cpp Dashboard/DashboardSearch.h
     Dashboard/DashboardSelection.cpp Dashboard/DashboardSelection.h
     Dashboard/DayRange.cpp Dashboard/DayRange.h
@@ -38,12 +47,25 @@ qt_add_executable(trestle-app
     Pairing/PresenceKey.cpp Pairing/PresenceKey.h
     Runners/FailureText.cpp Runners/FailureText.h
     Runners/ThisDevice.cpp Runners/ThisDevice.h
+    Session/Files/ShowInFiles.cpp Session/Files/ShowInFiles.h
+    Session/SessionContext.h
     Session/SessionItem.cpp Session/SessionItem.h
     Session/SessionReference.h
+    Session/SessionSending.cpp Session/SessionSending.h
+    Session/Transcript/SessionPieceLoader.cpp Session/Transcript/SessionPieceLoader.h
+    Session/Transcript/SessionTranscript.cpp Session/Transcript/SessionTranscript.h
+    Session/Transcript/TranscriptAppearance.cpp Session/Transcript/TranscriptAppearance.h
+    Session/Transcript/TranscriptImages.cpp Session/Transcript/TranscriptImages.h
+    Session/Transcript/TranscriptUpdates.cpp Session/Transcript/TranscriptUpdates.h
+    SessionLinks/LinkedSessionCards.cpp SessionLinks/LinkedSessionCards.h
+    SessionLinks/SessionLinkTarget.cpp SessionLinks/SessionLinkTarget.h
     Shared/JsonFile.cpp Shared/JsonFile.h
     Shared/PortalFileChooser.cpp Shared/PortalFileChooser.h
     Tabs/OpenWindows.cpp Tabs/OpenWindows.h
 )
+
+# A transcript's page waits, loaded, for the next tab, so there's one of these for the app.
+set_source_files_properties(Session/Transcript/TranscriptPages.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(trestle-app
     URI Trestle
@@ -52,6 +74,16 @@ qt_add_qml_module(trestle-app
         App/AppMenuBar.qml
         App/Main.qml
         CommandPalette/CommandPaletteView.qml
+        Composer/AttachmentChips.qml
+        Composer/CompletionList.qml
+        Composer/ComposerView.qml
+        Composer/ContextRing.qml
+        Composer/FileDropOverlay.qml
+        Composer/FormattingBar.qml
+        Composer/OptionMenuButton.qml
+        Composer/PromptEditor.qml
+        Composer/SendButton.qml
+        Composer/SessionPlace.qml
         Dashboard/ChooseDaysSheet.qml
         Dashboard/DashboardSidebarView.qml
         Dashboard/DashboardView.qml
@@ -79,8 +111,23 @@ qt_add_qml_module(trestle-app
         Runners/Settings/DateField.qml
         Runners/Settings/RunnerSettingsSection.qml
         Runners/ThisComputer/ThisComputerSection.qml
+        Session/Bar/FormRequestView.qml
+        Session/Bar/PermissionRequestView.qml
+        Session/Bar/QuestionCard.qml
+        Session/Bar/QuestionCards.qml
+        Session/Bar/SessionBarView.qml
+        Session/Files/FileDownloadsBar.qml
+        Session/Files/FileMenu.qml
+        Session/SessionColumn.qml
+        Session/SessionSettingsView.qml
         Session/SessionStatusIcon.qml
         Session/SessionView.qml
+        Session/Transcript/TextSizeControl.qml
+        Session/Transcript/TranscriptPage.qml
+        Session/Transcript/TranscriptPages.qml
+        Session/Transcript/TranscriptView.qml
+        Session/Transcript/WidthPills.qml
+        Session/WorkingLine.qml
         Shared/Alert.qml
         Shared/CommandItem.qml
         Shared/FailureLabel.qml
@@ -95,6 +142,13 @@ qt_add_qml_module(trestle-app
     SOURCES
         App/AppSession.cpp App/AppSession.h
         CommandPalette/CommandPalette.cpp CommandPalette/CommandPalette.h
+        Composer/Composer.cpp Composer/Composer.h
+        Composer/ContextFullness.cpp Composer/ContextFullness.h
+        Composer/PromptAttachment.cpp Composer/PromptAttachment.h
+        Composer/PromptCompleter.cpp Composer/PromptCompleter.h
+        Composer/PromptCompletion.cpp Composer/PromptCompletion.h
+        Composer/PromptDocument.cpp Composer/PromptDocument.h
+        Composer/SessionPickers.cpp Composer/SessionPickers.h
         Dashboard/DashboardFilters.cpp Dashboard/DashboardFilters.h
         Dashboard/DashboardModel.cpp Dashboard/DashboardModel.h
         Dashboard/DashboardSidebar.cpp Dashboard/DashboardSidebar.h
@@ -115,9 +169,17 @@ qt_add_qml_module(trestle-app
         Runners/RunnersStore.cpp Runners/RunnersStore.h
         Runners/Settings/RunnerSettingsForm.cpp Runners/Settings/RunnerSettingsForm.h
         Runners/ThisComputer/LocalRunnerService.cpp Runners/ThisComputer/LocalRunnerService.h
+        Session/Bar/FormAnswers.cpp Session/Bar/FormAnswers.h
+        Session/Bar/FormQuestion.cpp Session/Bar/FormQuestion.h
+        Session/Bar/SessionBar.cpp Session/Bar/SessionBar.h
+        Session/Files/FileDownloads.cpp Session/Files/FileDownloads.h
+        Session/Files/SessionFiles.cpp Session/Files/SessionFiles.h
         Session/SessionFollower.cpp Session/SessionFollower.h
-        Session/SessionMessages.cpp Session/SessionMessages.h
+        Session/SessionSettings.cpp Session/SessionSettings.h
         Session/SessionStatus.cpp Session/SessionStatus.h
+        Session/Transcript/TranscriptBridge.cpp Session/Transcript/TranscriptBridge.h
+        Session/Transcript/TranscriptPort.h
+        Session/Transcript/TranscriptSource.cpp Session/Transcript/TranscriptSource.h
         Tabs/SessionTab.cpp Tabs/SessionTab.h
         Tabs/SessionTabs.cpp Tabs/SessionTabs.h
         Tabs/WindowTabs.cpp Tabs/WindowTabs.h
@@ -136,6 +198,13 @@ qt_add_resources(trestle-app packaging
     FILES ../packaging/trestle.svg ../packaging/trestle.desktop
 )
 
+# The transcript's bundle (Transcript/), which `bin/build` builds first.
+qt_add_resources(trestle-app transcript
+    PREFIX /transcript
+    BASE ${TRESTLE_TRANSCRIPT}
+    FILES ${TRESTLE_TRANSCRIPT}/index.html ${TRESTLE_TRANSCRIPT}/transcript.css ${TRESTLE_TRANSCRIPT}/transcript.js
+)
+
 # QML compiled to C++ calls Qt's private API, which can change in any Qt minor. The
 # Arch package runs on the system's Qt, which can move a minor before the package
 # is rebuilt, so QML is compiled to bytecode only, which Qt checks at load and
@@ -145,10 +214,11 @@ set_target_properties(trestle-app PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-by
 target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSION}")
 # QML type registration includes each QML_ELEMENT's header by its bare name, so every
 # folder with one is on the include path.
-target_include_directories(trestle-app PRIVATE . App CommandPalette Dashboard FirstRun NewSession Pairing Runners
-    Runners/Login Runners/Settings Runners/ThisComputer Session Tabs Theme)
+target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Pairing Runners
+    Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme)
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent
+    Qt6::WebChannel Qt6::WebEngineQuick
     QCoro6::Core QCoro6::Network QCoro6::DBus qt6keychain ZXing::ZXing OpenSSL::Crypto
 )
 trestle_strict(trestle-app)

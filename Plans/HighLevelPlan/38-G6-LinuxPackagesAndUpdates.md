@@ -1,4 +1,4 @@
-# G5. Linux packages and updates
+# G6. Linux packages and updates
 
 **Phase G: The Linux app** · Engine, 1–2 sessions, needs you
 

@@ -12,7 +12,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # The oldest Qt the code supports is the one the Ubuntu 22.04 container builds with.
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network DBus Svg Concurrent Test)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network DBus Svg Concurrent Test WebChannel WebEngineQuick)
 find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
 qt_standard_project_setup(REQUIRES 6.12)
 
@@ -28,6 +28,12 @@ function(trestle_strict target)
 endfunction()
 
 include(cmake/Dependencies.cmake)
+
+# A copy `bin/build` refreshes only when the bundle changed, so the app isn't linked again for nothing.
+set(TRESTLE_TRANSCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/build/transcript)
+if(NOT EXISTS ${TRESTLE_TRANSCRIPT}/transcript.js)
+    message(FATAL_ERROR "The transcript isn't built. Build with bin/build, which builds it first.")
+endif()
 
 add_subdirectory(src)
 

@@ -3,10 +3,12 @@
 #include <QClipboard>
 #include <QGuiApplication>
 
-AppSession::AppSession(QSettings& settings, const QString& stateFolder)
+AppSession::AppSession(QSettings& settings, const QString& stateFolder, const QString& downloadsFolder)
     : m_runners(m_keyring, RunnerLink::local()), m_localRunner(LocalRunnerService::Programs::find()), m_firstRun(settings),
       m_dashboard(m_runners, settings), m_commands(m_dashboard, [](const QString& text) { QGuiApplication::clipboard()->setText(text); }),
-      m_tabs(m_runners, stateFolder + QStringLiteral("/open-windows.json")),
+      m_sessionSettings(settings), m_downloads(downloadsFolder),
+      m_tabs({.runners = m_runners, .settings = m_sessionSettings, .downloads = m_downloads},
+             stateFolder + QStringLiteral("/open-windows.json")),
       m_palette(m_runners, m_tabs, stateFolder + QStringLiteral("/command-palette.json")) {
     connect(&m_localRunner, &LocalRunnerService::installed, m_runners.local(), &RunnerLink::reconnect);
     connect(&m_commands, &SessionCommands::openRequested, &m_tabs, &SessionTabs::open);

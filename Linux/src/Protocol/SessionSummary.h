@@ -10,6 +10,20 @@
 // A session's state (spec §9). A value this client doesn't know reads as Unknown.
 enum class SessionState : quint8 { Closed, Idle, Running, WaitingOnPerson, HeldByTerminal, Unknown };
 
+// Something an agent started that goes on after its turn and will wake it (spec §9, States).
+struct BackgroundWork {
+    QString name;
+    // The harness's own, such as `shell`, and `turn` while the agent works on a turn it started itself.
+    QString taskType;
+
+    [[nodiscard]] bool isOwnTurn() const { return taskType == u"turn"; }
+    [[nodiscard]] static QList<BackgroundWork> readList(const QJsonValue& value);
+
+    bool operator==(const BackgroundWork&) const = default;
+};
+
+[[nodiscard]] SessionState readSessionState(const QJsonValue& value);
+
 // A session as lists show it, from `sessions/list`, `sessions/changed`, and search (spec §8).
 struct SessionSummary {
     QString sessionId;
@@ -20,6 +34,9 @@ struct SessionSummary {
     QString title;
     QDateTime updatedAt;
     SessionState state = SessionState::Unknown;
+    // When the turn under way started, by the runner's clock.
+    QDateTime turnStartedAt;
+    QList<BackgroundWork> background;
     // How its last turn ended, when it has ended one since the runner opened it.
     QString stopReason;
     // The code its last turn failed with instead, when it did.

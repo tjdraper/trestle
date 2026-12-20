@@ -12,7 +12,7 @@ Item {
 
     property string name
     property color tint: Theme.secondaryText
-    readonly property var solid: ["dot", "warning"]
+    readonly property var solid: ["dot", "warning", "stop"]
     readonly property var paths: ({
             tray: "M2 9 L4 3 H12 L14 9 V13 H2 Z M2 9 H5.5 L6.5 11 H9.5 L10.5 9 H14",
             bell: "M3 12 H13 L11.8 10.2 V7 A3.8 3.8 0 0 0 4.2 7 V10.2 Z M6.8 14 H9.2 M8 3.2 V2",
@@ -27,6 +27,22 @@ Item {
             compose: "M8 3 H3 V13 H13 V8 M6.5 9.5 L7 7.5 L12.5 2 L14 3.5 L8.5 9 Z",
             chevron: "M6 3.5 L10.5 8 L6 12.5",
             up: "M8 13 V4 M4 7.5 L8 3.5 L12 7.5",
+            down: "M8 3 V12 M4 8.5 L8 12.5 L12 8.5",
+            file: "M4 1.8 H9.5 L12.5 5 V14.2 H4 Z M9.2 2 V5.3 H12.3",
+            stop: "M4.5 4.5 H11.5 V11.5 H4.5 Z",
+            instead: "M3 10 A4.5 4.5 0 0 1 11.8 8.6 M12.8 5.2 L12 8.9 L8.4 8.2",
+            check: "M3 8.5 L6.5 12 L13 4.5",
+            circle: "M8 2 A6 6 0 1 1 7.99 2 Z",
+            picked: "M8 2 A6 6 0 1 1 7.99 2 Z M8 6 A2 2 0 1 1 7.99 6 Z M8 7.5 V8.5",
+            square: "M3 3 H13 V13 H3 Z",
+            checked: "M3 3 H13 V13 H3 Z M5 8.2 L7.2 10.4 L11 5.8",
+            hourglass: "M4 2 H12 M4 14 H12 M5 2 C5 6 11 10 11 14 M11 2 C11 6 5 10 5 14",
+            question: "M2 3 H14 V11.5 H8.5 L5.5 14.2 V11.5 H2 Z M6.4 6 A1.7 1.7 0 1 1 8 7.9 V8.4 M8 9.9 V10",
+            person: "M8 2.2 A2.7 2.7 0 1 1 7.99 2.2 M2.8 13.8 A5.2 5.2 0 0 1 13.2 13.8",
+            paperclip: "M12.5 7 L7.4 12.1 A2.9 2.9 0 0 1 3.3 8 L8.8 2.6 A2 2 0 0 1 11.6 5.4 L6.4 10.6 A0.9 0.9 0 0 1 5.1 9.3 L9.6 4.8",
+            cursor: "M6 2.5 H7 A1 1 0 0 1 8 3.5 A1 1 0 0 1 9 2.5 H10 M8 3.5 V12.5 M6 13.5 H7 A1 1 0 0 0 8 12.5 A1 1 0 0 0 9 13.5 H10",
+            letters: "M1.8 12 L5 4 L8.2 12 M2.9 9.3 H7.1 M11.7 7.5 A2.2 2.2 0 1 1 11.69 7.5 M13.9 7.4 V12",
+            minus: "M3 8 H13",
             plus: "M8 3 V13 M3 8 H13",
             cross: "M4 4 L12 12 M12 4 L4 12",
             working: "M8 1.8 A6.2 6.2 0 1 1 7.99 1.8 M5 8 H5.2 M7.9 8 H8.1 M10.8 8 H11",

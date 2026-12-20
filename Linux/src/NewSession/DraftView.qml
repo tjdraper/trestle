@@ -6,14 +6,23 @@ import QtQuick.Layouts
 
 import Trestle
 
-// A new session in a tab of its own: the runner, the agent when the runner has more than one, the
-// folder, and its first prompt, which starts it. The composer takes the prompt's place (G3).
+// A new session in a tab of its own: the runner, the agent when the runner has more than one, and the
+// folder in the middle of the empty transcript, and the composer below them, whose first send starts it.
 FocusScope {
     id: view
 
-    required property SessionDraft draft
+    required property SessionTab tab
+    required property AppSession session
+    required property TabWindow window
+    readonly property SessionDraft draft: tab.draft
     readonly property RunnerLink link: draft?.link ?? null
     property bool isBrowsing: false
+
+    onActiveFocusChanged: {
+        if (activeFocus && window.activeFocusItem === view) {
+            composerView.focusEditor();
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -23,10 +32,13 @@ FocusScope {
     ScrollView {
         id: scroll
 
-        anchors.fill: parent
-        focus: true
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: composerView.top
+        enabled: !view.tab.composer.isSending
         contentWidth: availableWidth
-        contentHeight: Math.max(view.height, form.implicitHeight + 48)
+        contentHeight: Math.max(view.height - composerView.height, form.implicitHeight + 48)
 
         Item {
             width: scroll.availableWidth
@@ -193,76 +205,34 @@ FocusScope {
                         onChosen: folder => {
                             view.draft.folder = folder;
                             view.isBrowsing = false;
-                            prompt.forceActiveFocus();
+                            composerView.focusEditor();
                         }
                         onCancelled: {
                             view.isBrowsing = false;
-                            prompt.forceActiveFocus();
+                            composerView.focusEditor();
                         }
-                    }
-                }
-
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 140
-                    focus: true
-
-                    TextArea {
-                        id: prompt
-
-                        focus: true
-                        placeholderText: qsTr("What should it do?")
-                        placeholderTextColor: Theme.tertiaryText
-                        color: Theme.text
-                        selectionColor: Theme.accent
-                        selectedTextColor: Theme.accentText
-                        wrapMode: TextEdit.Wrap
-                        textFormat: TextEdit.PlainText
-                        enabled: !(view.draft?.isStarting ?? false)
-                        onTextChanged: view.draft.prompt = text
-                        Keys.onReturnPressed: event => {
-                            if (event.modifiers === Qt.ControlModifier) {
-                                view.draft.start();
-                            } else {
-                                event.accepted = false;
-                            }
-                        }
-                        // The draft outlasts this view, which is made again when its tab moves to another window.
-                        Component.onCompleted: text = view.draft.prompt
-
-                        background: Rectangle {
-                            color: Theme.window
-                            border.color: prompt.activeFocus ? Theme.accent : Theme.separator
-                            radius: Math.min(6, Theme.radius)
-                        }
-                    }
-                }
-
-                FailureLabel {
-                    text: view.draft?.failure ?? ""
-                }
-
-                RowLayout {
-                    Layout.alignment: Qt.AlignRight
-                    spacing: 8
-
-                    BusyIndicator {
-                        Layout.preferredWidth: 24
-                        Layout.preferredHeight: 24
-                        visible: view.draft?.isStarting ?? false
-                    }
-
-                    Button {
-                        text: qsTr("Start")
-                        highlighted: true
-                        enabled: view.draft?.canStart ?? false
-                        ToolTip.text: qsTr("Start (Ctrl+Return)")
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 600
-                        onClicked: view.draft.start()
                     }
                 }
             }
         }
+    }
+
+    ComposerView {
+        id: composerView
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        composer: view.tab.composer
+        settings: view.session.sessionSettings
+        window: view.window
+        isFront: view.tab.isSeen && view.window.sheetCount === 0
+        pixels: view.session.sessionSettings.pixels(view.window.tabs.sessionWidth || view.session.sessionSettings.width)
+    }
+
+    FileDropOverlay {
+        anchors.fill: parent
+        composer: view.tab.composer
+        editor: composerView.promptEditor
     }
 }

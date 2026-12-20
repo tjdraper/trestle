@@ -11,28 +11,39 @@ SessionTab::SessionTab(QObject* parent) : QObject(parent), m_key(dashboardKey) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
 }
 
-SessionTab::SessionTab(RunnersStore& runners, const SessionReference& reference, QObject* parent) : QObject(parent) {
+SessionTab::SessionTab(const SessionContext& context, const SessionReference& reference, QObject* parent)
+    : QObject(parent), m_composer(new Composer(context.downloads, this)) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-    showSession(runners, reference);
+    showSession(context, new SessionFollower(context.runners, reference));
 }
 
-SessionTab::SessionTab(RunnersStore& runners, const QString& runnerId, const QString& folder, QObject* parent)
+SessionTab::SessionTab(const SessionContext& context, const QString& runnerId, const QString& folder, QObject* parent)
     : QObject(parent), m_key(QStringLiteral("draft|") + QUuid::createUuid().toString(QUuid::WithoutBraces)),
-      m_draft(new SessionDraft(runners, runnerId, folder, this)) {
+      m_draft(new SessionDraft(context.runners, runnerId, folder, this)), m_composer(new Composer(context.downloads, this)) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-    connect(m_draft, &SessionDraft::started, this, [this, &runners](const SessionReference& reference) {
+    m_composer->sendTo(m_draft);
+    connect(m_draft, &SessionDraft::started, this, [this, context](SessionFollower* follower) {
         std::exchange(m_draft, nullptr)->deleteLater();
-        showSession(runners, reference);
+        showSession(context, follower);
         emit changed();
         emit becameSession();
     });
 }
 
-void SessionTab::showSession(RunnersStore& runners, const SessionReference& reference) {
-    m_key = reference.key();
-    m_follower = new SessionFollower(runners, reference, this);
-    m_follower->setReading(m_isSeen);
-    connect(m_follower, &SessionFollower::changed, this, &SessionTab::changed);
+void SessionTab::showSession(const SessionContext& context, SessionFollower* follower) {
+    follower->setParent(this);
+    m_key = follower->reference().key();
+    m_follower = follower;
+    m_files = new SessionFiles(*follower, context.downloads, this);
+    m_transcript = new TranscriptBridge(*follower, *m_files, context.settings, context.runners, this);
+    m_bar = new SessionBar(*follower, this);
+    for (QObject* shown : QObjectList{follower, m_files, m_transcript, m_bar}) {
+        QQmlEngine::setObjectOwnership(shown, QQmlEngine::CppOwnership);
+    }
+    m_composer->sendTo(follower);
+    follower->setReading(m_isSeen);
+    connect(follower, &SessionFollower::changed, this, &SessionTab::changed);
+    connect(m_transcript, &TranscriptBridge::sessionLinkOpened, this, &SessionTab::sessionLinkOpened);
 }
 
 QString SessionTab::title() const {

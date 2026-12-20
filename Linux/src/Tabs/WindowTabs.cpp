@@ -3,6 +3,7 @@
 #include <QQmlEngine>
 
 #include <algorithm>
+#include <utility>
 
 WindowTabs::WindowTabs(QObject* parent) : QAbstractListModel(parent) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
@@ -27,6 +28,13 @@ void WindowTabs::setSize(QSize size) {
     if (size != m_size) {
         m_size = size;
         emit sizeChanged();
+    }
+}
+
+void WindowTabs::setSessionWidth(const QString& width) {
+    if (width != m_sessionWidth) {
+        m_sessionWidth = width;
+        emit sessionWidthChanged();
     }
 }
 
@@ -57,6 +65,13 @@ void WindowTabs::remove(const SessionTab* tab) {
         m_current = m_tabs.at(std::min(index, count() - 1));
     }
     emit currentChanged();
+}
+
+QList<SessionTab*> WindowTabs::takeAll() {
+    beginResetModel();
+    const QList<SessionTab*> tabs = std::exchange(m_tabs, {});
+    endResetModel();
+    return tabs;
 }
 
 void WindowTabs::move(const SessionTab* tab, int index) {

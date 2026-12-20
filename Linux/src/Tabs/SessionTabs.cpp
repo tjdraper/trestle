@@ -1,5 +1,7 @@
 #include "Tabs/SessionTabs.h"
 
+#include "Runners/RunnersStore.h"
+#include "SessionLinks/SessionLinkTarget.h"
 #include "Shared/JsonFile.h"
 
 #include <QCoreApplication>
@@ -18,8 +20,8 @@ namespace {
 Q_LOGGING_CATEGORY(lcTabs, "trestle.tabs")
 }
 
-SessionTabs::SessionTabs(RunnersStore& runners, QString file, QObject* parent)
-    : QAbstractListModel(parent), m_runners(runners), m_file(std::move(file)) {
+SessionTabs::SessionTabs(const SessionContext& context, QString file, QObject* parent)
+    : QAbstractListModel(parent), m_context(context), m_file(std::move(file)) {
     m_save.setSingleShot(true);
     m_save.setInterval(500ms);
     connect(&m_save, &QTimer::timeout, this, &SessionTabs::save);
@@ -46,7 +48,7 @@ void SessionTabs::restore() {
     for (const OpenWindows::Window& window : last.windows) {
         QList<SessionTab*> tabs;
         for (const OpenWindows::Tab& saved : window.tabs) {
-            auto* tab = saved.session ? new SessionTab(m_runners, *saved.session, this) : new SessionTab(this);
+            auto* tab = saved.session ? new SessionTab(m_context, *saved.session, this) : new SessionTab(this);
             watch(tab);
             if (SessionFollower* follower = tab->follower()) {
                 // A session that's gone since the last launch stays closed. One deleted while it's
@@ -59,7 +61,9 @@ void SessionTabs::restore() {
             }
             tabs.append(tab);
         }
-        addWindow(tabs, window.size)->select(static_cast<int>(window.selectedTab));
+        WindowTabs* added = addWindow(tabs, window.size);
+        added->setSessionWidth(window.sessionWidth);
+        added->select(static_cast<int>(window.selectedTab));
     }
     if (m_windows.isEmpty()) {
         showDashboard();
@@ -72,7 +76,7 @@ void SessionTabs::restore() {
 OpenWindows SessionTabs::openWindows() const {
     OpenWindows open;
     for (const WindowTabs* window : m_order) {
-        OpenWindows::Window saved{.tabs = {}, .selectedTab = 0, .size = window->size()};
+        OpenWindows::Window saved{.tabs = {}, .selectedTab = 0, .size = window->size(), .sessionWidth = window->sessionWidth()};
         for (const SessionTab* tab : window->tabs()) {
             // A session not started yet isn't kept, since no session holds it.
             if (tab->follower() == nullptr && !tab->isDashboard()) {
@@ -113,6 +117,17 @@ void SessionTabs::bringForward(const QString& activationToken) {
 
 void SessionTabs::watch(SessionTab* tab) const {
     connect(tab, &SessionTab::becameSession, this, &SessionTabs::changed);
+    connect(tab, &SessionTab::sessionLinkOpened, this, &SessionTabs::openLink);
+}
+
+// A link only ever opens or brings forward a session's tab, since agent output can carry any link.
+void SessionTabs::openLink(const SessionLink& link) {
+    if (const std::optional<SessionReference> target = sessionLinkTarget(link, m_context.runners.links())) {
+        open(*target);
+    } else {
+        qCInfo(lcTabs) << "Refused a link for a runner this device doesn't know";
+        emit linkRefused();
+    }
 }
 
 WindowTabs* SessionTabs::addWindow(const QList<SessionTab*>& tabs, QSize size) {
@@ -127,7 +142,8 @@ WindowTabs* SessionTabs::addWindow(const QList<SessionTab*>& tabs, QSize size) {
     beginInsertRows({}, row, row);
     m_windows.append(window);
     endInsertRows();
-    for (const auto signal : {&WindowTabs::countChanged, &WindowTabs::currentChanged, &WindowTabs::sizeChanged}) {
+    for (const auto signal :
+         {&WindowTabs::countChanged, &WindowTabs::currentChanged, &WindowTabs::sizeChanged, &WindowTabs::sessionWidthChanged}) {
         connect(window, signal, this, &SessionTabs::changed);
     }
     emit changed();
@@ -155,7 +171,7 @@ void SessionTabs::open(const SessionReference& reference) {
         existing->follower()->show(reference.messageId);
         return;
     }
-    addToFront(new SessionTab(m_runners, reference, this));
+    addToFront(new SessionTab(m_context, reference, this));
 }
 
 void SessionTabs::showDashboard() {
@@ -169,7 +185,7 @@ void SessionTabs::showDashboard() {
 }
 
 void SessionTabs::newSession(const QString& runnerId, const QString& folder) {
-    addToFront(new SessionTab(m_runners, runnerId, folder, this));
+    addToFront(new SessionTab(m_context, runnerId, folder, this));
 }
 
 void SessionTabs::select(SessionTab* tab) {
@@ -198,7 +214,7 @@ void SessionTabs::closeNow(SessionTab* tab) {
         return;
     }
     take(tab);
-    tab->deleteLater();
+    discard(tab);
     qCInfo(lcTabs) << "Closed a tab;" << tabs().size() << "open";
 }
 
@@ -209,8 +225,11 @@ void SessionTabs::moveToNewWindow(SessionTab* tab) {
     }
     // As big as the window it came from. Wayland puts it where the compositor chooses.
     const QSize size = window->size();
+    const QString sessionWidth = window->sessionWidth();
     take(tab);
-    emit addWindow({tab}, size)->forwardRequested({});
+    WindowTabs* added = addWindow({tab}, size);
+    added->setSessionWidth(sessionWidth);
+    emit added->forwardRequested({});
 }
 
 void SessionTabs::mergeAllWindows(WindowTabs* window) {
@@ -328,16 +347,24 @@ void SessionTabs::removeWindow(WindowTabs* window) {
         return;
     }
     m_order.removeAll(window);
+    // Its pages go before the window they read from does.
+    const QList<SessionTab*> tabs = window->takeAll();
     beginRemoveRows({}, row, row);
     m_windows.removeAt(row);
     endRemoveRows();
-    for (SessionTab* tab : window->tabs()) {
-        tab->deleteLater();
+    for (SessionTab* tab : tabs) {
+        discard(tab);
     }
     window->disconnect(this);
     window->deleteLater();
     qCInfo(lcTabs) << "Closed a window;" << m_windows.size() << "open";
     emit changed();
+}
+
+// Once the event loop has come round, since QML deletes a view's own views a step after it, and their
+// bindings read the tab until then.
+void SessionTabs::discard(SessionTab* tab) {
+    QTimer::singleShot(0, tab, &QObject::deleteLater);
 }
 
 WindowTabs* SessionTabs::windowOf(const SessionTab* tab) const {

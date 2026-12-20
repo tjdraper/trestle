@@ -7,6 +7,7 @@
 
 #include <QColor>
 #include <QObject>
+#include <QVariantMap>
 #include <QtQmlIntegration>
 
 #include <memory>
@@ -36,6 +37,8 @@ class Theme : public QObject {
     Q_PROPERTY(QColor orange READ orange NOTIFY changed)
     Q_PROPERTY(QColor blue READ blue NOTIFY changed)
     Q_PROPERTY(QColor purple READ purple NOTIFY changed)
+    // Every role by name, for what draws with them outside QML.
+    Q_PROPERTY(QVariantMap roles READ roles NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
 
 public:
@@ -63,6 +66,7 @@ public:
     [[nodiscard]] QColor orange() const { return m_palette.orange; }
     [[nodiscard]] QColor blue() const { return m_palette.blue; }
     [[nodiscard]] QColor purple() const { return m_palette.purple; }
+    [[nodiscard]] QVariantMap roles() const;
     [[nodiscard]] int radius() const { return m_rounding ? m_rounding->radius() : 0; }
 
 signals:

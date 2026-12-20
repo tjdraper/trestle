@@ -213,16 +213,20 @@ private slots:
     void everyRunnerMessageInEveryFixtureDecodes() {
         // Arrange
         const QStringList decoded{
-            QStringLiteral("connection/closing"), QStringLiteral("line/changed"),        QStringLiteral("settings/changed"),
-            QStringLiteral("line/login/prompt"),  QStringLiteral("line/login/finished"), QStringLiteral("pairing/completed"),
-            QStringLiteral("projects/changed"),   QStringLiteral("sessions/changed"),    QStringLiteral("session/event"),
-            QStringLiteral("session/caughtUp"),   QStringLiteral("session/reset"),       QStringLiteral("session/state")};
+            QStringLiteral("connection/closing"),   QStringLiteral("line/changed"),        QStringLiteral("settings/changed"),
+            QStringLiteral("line/login/prompt"),    QStringLiteral("line/login/finished"), QStringLiteral("pairing/completed"),
+            QStringLiteral("projects/changed"),     QStringLiteral("sessions/changed"),    QStringLiteral("session/event"),
+            QStringLiteral("session/caughtUp"),     QStringLiteral("session/reset"),       QStringLiteral("session/state"),
+            QStringLiteral("permission/requested"), QStringLiteral("permission/resolved"), QStringLiteral("form/requested"),
+            QStringLiteral("form/resolved")};
         QSet<QString> seen;
 
         for (const QString& name : Fixture::names()) {
             for (const Fixture::Step& step : Fixture::load(name).exchange) {
                 const QString method = step.message.value(u"method").toString();
-                if (!step.isFromRunner || !decoded.contains(method)) {
+                // A form outside any session, such as an MCP server's login, shows nowhere yet (G5).
+                const bool isOutside = step.message.value(u"params").toObject().contains(u"lineId");
+                if (!step.isFromRunner || !decoded.contains(method) || (method.startsWith(u"form/") && isOutside)) {
                     continue;
                 }
                 // Act
@@ -292,7 +296,8 @@ private slots:
         // Arrange
         QFile file(QStringLiteral(FIXTURES "/../session-links.json"));
         QVERIFY(file.open(QIODevice::ReadOnly));
-        const QJsonArray links = QJsonDocument::fromJson(file.readAll()).object().value(u"valid").toArray();
+        const QJsonObject shared = QJsonDocument::fromJson(file.readAll()).object();
+        const QJsonArray links = shared.value(u"valid").toArray();
         QVERIFY(!links.isEmpty());
 
         for (const auto& value : links) {
@@ -304,8 +309,58 @@ private slots:
 
             // Assert
             QCOMPARE(text, link.value(u"link").toString());
+            QCOMPARE(SessionLink::read(text), std::optional(SessionLink{.pin = pin, .sessionId = link.value(u"sessionId").toString()}));
+        }
+        for (const auto& value : shared.value(u"validWithExtras").toArray()) {
+            const std::optional<SessionLink> read = SessionLink::read(value.toObject().value(u"link").toString());
+            QVERIFY(read.has_value());
+            QCOMPARE(read->sessionId, value.toObject().value(u"sessionId").toString());
+        }
+        const QJsonArray invalid = shared.value(u"invalid").toArray();
+        QVERIFY(!invalid.isEmpty());
+        for (const auto& value : invalid) {
+            QVERIFY2(!SessionLink::read(value.toString()), qPrintable(value.toString()));
         }
         QVERIFY(SessionLink::text({}, QStringLiteral("claude:1")).isEmpty());
+    }
+
+    void aPieceSaysWhereItStartsAndWhatsMissing() {
+        // Arrange
+        QList<SessionPiece> pieces;
+        std::optional<OpenedSession> opened;
+        for (const Fixture::Step& step : Fixture::load(QStringLiteral("23-opening-in-pieces.json")).exchange) {
+            const QJsonObject result = step.message.value(u"result").toObject();
+            if (const auto piece = SessionPiece::read(result)) {
+                pieces.append(*piece);
+            } else if (result.contains(u"replay")) {
+                opened = OpenedSession::read(result);
+            }
+        }
+
+        // Assert
+        QVERIFY(opened && opened->isFull && opened->session);
+        QCOMPARE(opened->earlier, QStringLiteral("s7:8"));
+        QVERIFY(!opened->standing.isEmpty());
+        QCOMPARE(pieces.size(), 2);
+        QVERIFY(!pieces.constFirst().reachesBefore);
+        QVERIFY(pieces.constFirst().earlier.isEmpty());
+        QVERIFY(!pieces.constLast().events.isEmpty());
+    }
+
+    void loweringOversightFollowsTheManifestsOrder() {
+        // Arrange
+        const Oversight oversight{.modes = {QStringLiteral("plan"), QStringLiteral("default"), QStringLiteral("bypass")},
+                                  .configOptions = {{QStringLiteral("mode"), {QStringLiteral("plan"), QStringLiteral("default")}}}};
+        const auto lowers = [&oversight](const QString& option, const QString& from, const QString& next) {
+            return oversight.isLoweredBy({.configId = option, .value = next}, from);
+        };
+
+        // Assert
+        QVERIFY(lowers({}, QStringLiteral("plan"), QStringLiteral("default")));
+        QVERIFY(!lowers({}, QStringLiteral("bypass"), QStringLiteral("plan")));
+        QVERIFY(lowers(QStringLiteral("mode"), QStringLiteral("default"), QStringLiteral("brandNew")));
+        QVERIFY(lowers(QStringLiteral("mode"), QStringLiteral("unknown"), QStringLiteral("default")));
+        QVERIFY(!lowers(QStringLiteral("model"), QStringLiteral("haiku"), QStringLiteral("opus")));
     }
 
     void aLocalConnectionIsSignedInFromHello() {

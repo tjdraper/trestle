@@ -6,45 +6,45 @@ import QtQuick.Layouts
 
 import Trestle
 
-// A session's tab: what was said in it, as plain text, until the transcript and the composer take its
-// place (G3).
+// A session in its tab: the transcript, then what needs a person, then the composer, one above the other.
 FocusScope {
     id: view
 
     required property SessionTab tab
-    readonly property SessionFollower follower: tab.follower
+    required property AppSession session
+    required property TabWindow window
+    readonly property string conversationWidth: window.tabs.sessionWidth || session.sessionSettings.width
+    readonly property int pixels: session.sessionSettings.pixels(conversationWidth)
+    // The tab in front of a window in front, with no sheet over it.
+    readonly property bool isFront: tab.isSeen && window.sheetCount === 0
 
-    // At the message a search matched, or its end, where the newest is.
-    function settle() {
-        if (!(follower?.isLoaded ?? false)) {
-            return;
-        }
-        const row = follower.takeJump();
-        if (row >= 0) {
-            list.positionViewAtIndex(row, ListView.Beginning);
-        } else {
-            list.positionViewAtEnd();
+    onActiveFocusChanged: {
+        if (activeFocus && window.activeFocusItem === view) {
+            composerView.focusEditor();
         }
     }
 
     Connections {
-        target: view.follower
-        property bool wasLoaded: false
+        target: view.tab.composer
 
-        function onChanged() {
-            const isLoaded = view.follower.isLoaded;
-            if (isLoaded && !wasLoaded) {
-                Qt.callLater(view.settle);
-            }
-            wasLoaded = isLoaded;
-        }
-
-        function onJumpRequested() {
-            Qt.callLater(view.settle);
+        function onSending() {
+            view.tab.transcript?.scroll("end");
         }
     }
 
-    Component.onCompleted: Qt.callLater(settle)
+    Connections {
+        target: view.tab.bar
+
+        // The button that answered a request goes with it, and the keyboard would be left nowhere.
+        function onRequestChanged() {
+            Qt.callLater(() => {
+                const focused = view.window.activeFocusItem;
+                if (view.visible && (focused === null || focused === view || focused === view.window.contentItem)) {
+                    composerView.focusEditor();
+                }
+            });
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -59,7 +59,7 @@ FocusScope {
             Layout.fillWidth: true
             padding: 10
             visible: text !== ""
-            text: view.follower?.note ?? ""
+            text: view.tab.follower?.note ?? ""
             textFormat: Text.PlainText
             color: Theme.secondaryText
             horizontalAlignment: Text.AlignHCenter
@@ -70,86 +70,49 @@ FocusScope {
             }
         }
 
-        ListView {
-            id: list
-
-            // Follows what comes in only while its end is showing.
-            property bool isAtEnd: true
-
+        TranscriptView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            focus: true
-            clip: true
-            spacing: 14
-            topMargin: 16
-            bottomMargin: 16
-            boundsBehavior: Flickable.StopAtBounds
-            model: view.follower?.messages ?? null
-            ScrollBar.vertical: ScrollBar {}
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Messages")
-            Keys.onUpPressed: flick(0, 900)
-            Keys.onDownPressed: flick(0, -900)
-            onMovementEnded: isAtEnd = atYEnd
-            onContentHeightChanged: stayAtEnd()
-            onHeightChanged: stayAtEnd()
-
-            function stayAtEnd() {
-                if (isAtEnd && !moving) {
-                    Qt.callLater(positionViewAtEnd);
-                }
-            }
-
-            delegate: Item {
-                id: message
-
-                required property string text
-                required property bool isPerson
-
-                width: list.width
-                height: bubble.height
-
-                Rectangle {
-                    id: bubble
-
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width - 32, 760)
-                    height: words.implicitHeight + (message.isPerson ? 20 : 0)
-                    color: message.isPerson ? Theme.fill : "transparent"
-                    radius: Math.min(8, Theme.radius)
-
-                    TextEdit {
-                        id: words
-
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: message.isPerson ? 12 : 0
-                        anchors.rightMargin: message.isPerson ? 12 : 0
-                        text: message.text
-                        textFormat: TextEdit.PlainText
-                        color: Theme.text
-                        selectionColor: Theme.accent
-                        selectedTextColor: Theme.accentText
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.Wrap
-                    }
-                }
-            }
+            tab: view.tab
+            settings: view.session.sessionSettings
+            conversationWidth: view.conversationWidth
         }
 
-        Label {
+        FileDownloadsBar {
             Layout.fillWidth: true
-            padding: 10
-            text: qsTr("Trestle for Linux can only show a session’s messages for now. Reply from another device, or with the trestle command.")
-            color: Theme.secondaryText
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-
-            background: Rectangle {
-                color: Theme.window
-            }
+            downloads: view.session.downloads
+            sessionId: view.tab.follower?.sessionId ?? ""
+            pixels: view.pixels
         }
+
+        SessionBarView {
+            Layout.fillWidth: true
+            bar: view.tab.bar
+            pixels: view.pixels
+            takesKeys: view.isFront && view.tab.composer.isEmpty
+        }
+
+        WorkingLine {
+            Layout.fillWidth: true
+            follower: view.tab.follower
+            pixels: view.pixels
+        }
+
+        ComposerView {
+            id: composerView
+
+            Layout.fillWidth: true
+            composer: view.tab.composer
+            settings: view.session.sessionSettings
+            window: view.window
+            isFront: view.isFront
+            pixels: view.pixels
+        }
+    }
+
+    FileDropOverlay {
+        anchors.fill: parent
+        composer: view.tab.composer
+        editor: composerView.promptEditor
     }
 }

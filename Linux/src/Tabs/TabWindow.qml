@@ -129,6 +129,27 @@ ApplicationWindow {
         }
     }
 
+    Component {
+        id: refusedLink
+
+        Alert {
+            message: qsTr("Can’t Open This Session")
+            informative: qsTr("The link is for a runner this computer hasn’t paired with, or one that hasn’t connected.")
+            confirm: qsTr("OK")
+            canCancel: false
+        }
+    }
+
+    Connections {
+        target: tabWindow.session.tabs
+
+        function onLinkRefused() {
+            if (tabWindow.active) {
+                tabWindow.present(refusedLink, {});
+            }
+        }
+    }
+
     CommandPaletteView {
         id: paletteView
 
@@ -179,6 +200,8 @@ ApplicationWindow {
 
                 SessionView {
                     tab: page.tab
+                    session: tabWindow.session
+                    window: tabWindow
                 }
             }
 
@@ -186,13 +209,15 @@ ApplicationWindow {
                 id: draftView
 
                 DraftView {
-                    draft: page.tab.draft
+                    tab: page.tab
+                    session: tabWindow.session
+                    window: tabWindow
                 }
             }
         }
     }
 
-    // A tab dropped below the tab bar. Under the views, which take no drops of tabs themselves.
+    // A tab dropped below the tab bar. Over the views, since a transcript's page would take it.
     DropArea {
         anchors.fill: parent
         keys: [tabWindow.tabFormat]

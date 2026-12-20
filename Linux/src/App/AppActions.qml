@@ -18,6 +18,12 @@ Item {
     readonly property SessionCommands commands: session.commands
     readonly property DashboardModel dashboard: session.dashboard
     readonly property bool isDashboard: tabs.current?.isDashboard ?? false
+    readonly property SessionSettings sessionSettings: session.sessionSettings
+    readonly property TranscriptBridge transcript: tabs.current?.transcript ?? null
+    readonly property Composer composer: tabs.current?.composer ?? null
+    readonly property string sessionWidth: tabs.sessionWidth || sessionSettings.width
+    readonly property bool canScroll: !isBlocked && transcript !== null
+    readonly property bool canWiden: !isBlocked && composer !== null
     readonly property bool canAct: !isBlocked && isDashboard && !isEditingText && commands.count > 0
 
     signal paletteRequested
@@ -42,6 +48,19 @@ Item {
     property alias copyLinks: copyLinks
     property alias deleteSessions: deleteSessions
     property alias favorite: favorite
+    property alias stopTurn: stopTurn
+    property alias scrollTop: scrollTop
+    property alias scrollEnd: scrollEnd
+    property alias pageUp: pageUp
+    property alias pageDown: pageDown
+    property alias bigger: bigger
+    property alias smaller: smaller
+    property alias actualSize: actualSize
+    property alias narrow: narrow
+    property alias medium: medium
+    property alias wide: wide
+    property alias fullWidth: fullWidth
+    property alias defaultWidth: defaultWidth
     property alias showDashboard: showDashboard
     property alias welcome: welcome
     property alias nextTab: nextTab
@@ -220,6 +239,123 @@ Item {
         shortcut: "Ctrl+D"
         enabled: !actions.isBlocked && actions.isDashboard && actions.commands.hasProject
         onTriggered: actions.commands.favorite()
+    }
+
+    Action {
+        id: stopTurn
+
+        text: qsTr("Stop Turn")
+        shortcut: "Ctrl+."
+        enabled: !actions.isBlocked && (actions.composer?.isTurnRunning ?? false)
+        onTriggered: actions.composer.stopTurn()
+    }
+
+    Action {
+        id: scrollTop
+
+        text: qsTr("Scroll to Top")
+        shortcut: "Ctrl+Up"
+        enabled: actions.canScroll
+        onTriggered: actions.transcript.scroll("top")
+    }
+
+    Action {
+        id: scrollEnd
+
+        text: qsTr("Scroll to End")
+        shortcut: "Ctrl+Down"
+        enabled: actions.canScroll
+        onTriggered: actions.transcript.scroll("end")
+    }
+
+    Action {
+        id: pageUp
+
+        text: qsTr("Page Up")
+        shortcut: "PgUp"
+        enabled: actions.canScroll
+        onTriggered: actions.transcript.scroll("pageUp")
+    }
+
+    Action {
+        id: pageDown
+
+        text: qsTr("Page Down")
+        shortcut: "PgDown"
+        enabled: actions.canScroll
+        onTriggered: actions.transcript.scroll("pageDown")
+    }
+
+    Action {
+        id: bigger
+
+        text: qsTr("Bigger")
+        shortcut: "Ctrl+="
+        enabled: !actions.isBlocked && actions.sessionSettings.textSize < actions.sessionSettings.biggestTextSize
+        onTriggered: actions.sessionSettings.textSize += 1
+    }
+
+    Action {
+        id: smaller
+
+        text: qsTr("Smaller")
+        shortcut: "Ctrl+-"
+        enabled: !actions.isBlocked && actions.sessionSettings.textSize > actions.sessionSettings.smallestTextSize
+        onTriggered: actions.sessionSettings.textSize -= 1
+    }
+
+    Action {
+        id: actualSize
+
+        text: qsTr("Actual Size")
+        shortcut: "Ctrl+Shift+0"
+        enabled: !actions.isBlocked && actions.sessionSettings.textSize !== actions.sessionSettings.standardTextSize
+        onTriggered: actions.sessionSettings.textSize = actions.sessionSettings.standardTextSize
+    }
+
+    Action {
+        id: narrow
+
+        text: qsTr("Narrow")
+        shortcut: "Ctrl+Alt+1"
+        enabled: actions.canWiden && actions.sessionWidth !== "narrow"
+        onTriggered: actions.tabs.sessionWidth = "narrow"
+    }
+
+    Action {
+        id: medium
+
+        text: qsTr("Medium")
+        shortcut: "Ctrl+Alt+2"
+        enabled: actions.canWiden && actions.sessionWidth !== "medium"
+        onTriggered: actions.tabs.sessionWidth = "medium"
+    }
+
+    Action {
+        id: wide
+
+        text: qsTr("Wide")
+        shortcut: "Ctrl+Alt+3"
+        enabled: actions.canWiden && actions.sessionWidth !== "wide"
+        onTriggered: actions.tabs.sessionWidth = "wide"
+    }
+
+    Action {
+        id: fullWidth
+
+        text: qsTr("Full Width")
+        shortcut: "Ctrl+Alt+4"
+        enabled: actions.canWiden && actions.sessionWidth !== "full"
+        onTriggered: actions.tabs.sessionWidth = "full"
+    }
+
+    Action {
+        id: defaultWidth
+
+        text: qsTr("Use Default Width")
+        shortcut: "Ctrl+Alt+0"
+        enabled: actions.canWiden && actions.tabs.sessionWidth !== ""
+        onTriggered: actions.tabs.sessionWidth = ""
     }
 
     Action {

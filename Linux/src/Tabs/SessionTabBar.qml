@@ -17,7 +17,7 @@ Rectangle {
     required property string tabFormat
     // Where a tab being dragged over the bar would go, or -1.
     property int dropSlot: -1
-    readonly property real tabWidth: (width - newTabButton.width) / Math.max(1, tabs.count)
+    readonly property real tabWidth: (width - newTabButton.width - controls.width) / Math.max(1, tabs.count)
 
     signal newTabRequested
 
@@ -170,10 +170,36 @@ Rectangle {
         }
     }
 
+    // How this window's sessions show, while one is in front.
+    Row {
+        id: controls
+
+        readonly property SessionSettings settings: tabBar.session.sessionSettings
+
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: visible ? implicitWidth : 0
+        visible: tabBar.tabs.current !== null && !tabBar.tabs.current.isDashboard && tabBar.width > 760
+        leftPadding: 6
+        rightPadding: 8
+        spacing: 10
+
+        WidthPills {
+            anchors.verticalCenter: parent.verticalCenter
+            current: tabBar.tabs.sessionWidth || controls.settings.width
+            onChosen: width => tabBar.tabs.sessionWidth = width
+        }
+
+        TextSizeControl {
+            anchors.verticalCenter: parent.verticalCenter
+            settings: controls.settings
+        }
+    }
+
     AbstractButton {
         id: newTabButton
 
-        anchors.right: parent.right
+        anchors.right: controls.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: 32
@@ -200,7 +226,7 @@ Rectangle {
     }
 
     Rectangle {
-        x: Math.min(tabBar.dropSlot * tabBar.tabWidth, tabBar.width - newTabButton.width - width)
+        x: Math.min(tabBar.dropSlot * tabBar.tabWidth, tabBar.width - controls.width - newTabButton.width - width)
         width: 2
         height: parent.height
         color: Theme.accent

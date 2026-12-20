@@ -18,6 +18,8 @@ QtObject {
         }
     }
 
+    Component.onCompleted: TranscriptPages.preload()
+
     property RunnersWindow settings: RunnersWindow {
         session: root.session
     }

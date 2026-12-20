@@ -6,7 +6,21 @@
 set -eu
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
-IMAGE=trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5-ssl
+IMAGE=trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5-ssl-webengine
+
+# The transcript's bundle, which the app embeds. The container has no Node, and sees this copy.
+if command -v npm >/dev/null; then
+    (
+        cd "$ROOT/../Transcript"
+        [ -d node_modules ] || npm ci --no-audit --no-fund
+        npm run build --silent
+    )
+    mkdir -p "$ROOT/build/transcript"
+    for FILE in index.html transcript.css transcript.js; do
+        cmp -s "$ROOT/../Transcript/build/bundle/$FILE" "$ROOT/build/transcript/$FILE" ||
+            cp "$ROOT/../Transcript/build/bundle/$FILE" "$ROOT/build/transcript/$FILE"
+    done
+fi
 
 if [ "${1:-}" = "--ubuntu" ] || [ "${1:-}" = "--ubuntu-run" ]; then
     # $@ is for the container's shell to expand.

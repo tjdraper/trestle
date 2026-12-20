@@ -14,3 +14,31 @@ References like §10 point to [00-Info.md](00-Info.md). Done on Clu.
 - **Opening in pieces** (F8): the client sends no `pieces` feature in `hello` yet.
 
 **Done when:** you can work in a real Claude session on Clu from the Linux app, from first prompt to finished, with attachments, a permission request, and a mode change, and a 5,000-message session meets §10's targets.
+
+**Session 1 (2026-12-19):** built and tested on Clu. Checked by hand in a scratch project, against Clu's runner:
+
+- A draft tab's first prompt with a pasted image and an @-mention, its permission request answered in the bar, and the turn to its end.
+- A change to Accept edits, with its confirmation, and a prompt that steered a running turn.
+- Two questions answered from the keyboard, and the line that says what the agent waits on, until its own reply came.
+- A terminal's session followed, refused while Claude was still open there, then taken over.
+- Light and dark Omarchy themes, changed while a session showed, a tab moved to its own window with its page, and tabs restored at launch.
+
+TJ then checked dropping files on a session and on a new one, Save As…, files and images from a session on Ivy, small windows, the colors, and the keyboard, and left feedback to work through in session 2.
+
+**Performance,** on a Debug build with a made-up session of 5,000 messages (7.7 MB):
+
+- It opens in 237 to 264 ms. A tab restored at launch takes about 540 ms, since Qt WebEngine starts and the runner connects in that time too.
+- Scrolling and a streaming reply held 60 frames a second with none dropped, and no message took the page over 2 ms. Clu's display runs at 60 Hz, so 120 Hz wasn't measured, as in E4.
+- The earlier pieces load only once the last turn is on screen.
+
+**Decisions:**
+
+- **Open takes Quick Look's place** until G4 gives images a window of their own. A file or an image opens in the desktop's own app for it, and Show in File Manager asks the desktop's file manager. A file from another runner is downloaded to `~/.cache/trestle-app/downloads` for a day, readable only by you and never executable.
+- **Dictation is left out,** since Linux has none to start.
+- **The width pills and the text size** sit at the right of the tab bar, in a window wide enough for them, and are always in the View menu.
+- **Return and Escape answer a request** only while the prompt box is empty, and Return in the box never does.
+
+**Left for later:**
+
+- A session started in a terminal while the app is open isn't in its list until the app connects again.
+- Forms outside any session, such as an MCP server's login, show nowhere yet (G5).

@@ -65,18 +65,19 @@ Check off a slice here when its "done when" is true.
 
 - [x] [G1. The Linux app and its runners](33-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
 - [x] [G2. The Linux dashboard, tabs, and windows](34-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
-- [ ] [G3. The Linux session view and composer](35-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
-- [ ] [G4. Linux notifications](36-G4-LinuxNotifications.md): Mixed, 1 session
-- [ ] [G5. Linux packages and updates](37-G5-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
+- [x] [G3. The Linux session view and composer](35-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
+- [ ] [G4. Quick Look on Linux](36-G4-QuickLookOnLinux.md): UI, 1 session
+- [ ] [G5. Linux notifications](37-G5-LinuxNotifications.md): Mixed, 1 session
+- [ ] [G6. Linux packages and updates](38-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](38-H1-TheTUI.md): UI, 2 sessions
+- [ ] [H1. The TUI](39-H1-TheTUI.md): UI, 2 sessions
 
 ### Phase I: Imports and open source
 
-- [ ] [I1. Importing Amp and OpenClaw sessions](39-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](40-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [ ] [I1. Importing Amp and OpenClaw sessions](40-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
+- [ ] [I2. README, writing a line, and public release](41-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 
@@ -89,7 +90,7 @@ Check off a slice here when its "done when" is true.
 | M3. The Mac app | Use Trestle on the Mac against Ivy and Clu, with the dashboard, tabs, windows, and the chat view, from a signed build that updates itself | D1, E1–E9 |
 | M4. iPad and iPhone | Use Trestle from TestFlight on iPad and iPhone, with a notification when a session needs you | F1–F5 |
 | Interlude | The Mac, iPad, and iPhone apps with what daily use turned up, agents that know how to use Trestle, and long sessions that open quickly on a slow connection | F6–F8 |
-| M5. The Linux app | Use the Linux app on Clu | G1–G5 |
+| M5. The Linux app | Use the Linux app on Clu | G1–G6 |
 | M6. The TUI | Use Trestle from a terminal | H1 |
 | M7. Open source | Your Amp and OpenClaw history in Trestle, a README, a guide to writing a line, and published builds | I1–I2 |
 
@@ -118,7 +119,7 @@ Phase G can start once E5 is done, in parallel with Phase F.
 - **Runner and CLI:** macOS 26 and later, and any Linux distribution on x86_64 or arm64 with systemd. Omarchy (Arch) on Clu is the one we use day to day.
 - **The app:** macOS 26, iPadOS 26, and iOS 26, and Linux wherever Qt 6 and Qt WebEngine run (A4).
 - **On the Mac,** the `trestle` binary and the Claude adapter (§5) ship inside `Trestle.app`, which installs the runner (§4) and puts `trestle` on the PATH. The app ships with Developer ID and notarization, and updates through Sparkle, as Hive and Locus Git Gui do. It isn't on the App Store and doesn't use the App Sandbox, since the runner starts harnesses as you.
-- **On Linux,** an AppImage for x86_64 and arm64, and an Arch package, as Locus Git Gui ships (G5). The runner and CLI are also published as a tarball holding `trestle` and the Claude adapter, for computers that only run sessions, such as a server. It updates itself with `trestle update` (G5).
+- **On Linux,** an AppImage for x86_64 and arm64, and an Arch package, as Locus Git Gui ships (G6). The runner and CLI are also published as a tarball holding `trestle` and the Claude adapter, for computers that only run sessions, such as a server. It updates itself with `trestle update` (G6).
 - **iPad and iPhone** builds go on your devices through internal TestFlight builds. Nobody else gets them from you: other people build their own.
 - **Update feeds** are appcasts served from GitHub Pages, with downloads attached to GitHub releases. The feed URL and update key come from gitignored config, so a copy someone else builds never updates to one you signed.
 - **Open source** (§15).
@@ -248,7 +249,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 
 - **When a session needs you or finishes,** every device that wants to know is told.
 - **On iPhone and iPad,** through Apple's push service, sent by the runner itself with an APNs key from your Apple Developer account, which you give each runner in its settings in the app. Someone who builds Trestle with their own account uses their own key. No server sits in between. Each device token carries its environment, since TestFlight builds use production APNs and Debug builds use the sandbox.
-- **On the Mac and Linux,** the app's local notifications, while it runs (F4, G4).
+- **On the Mac and Linux,** the app's local notifications, while it runs (F4, G5).
 - **Per-device settings** for which notifications to get, so the Mac and the iPhone aren't both buzzing about the same session.
 - **Build expiry warnings** before an iPhone or iPad build expires, as Hive's H4 does (F5).
 
@@ -299,7 +300,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - [x] Whether `claude --resume`'s picker shows sessions Trestle starts: no, it lists only sessions an interactive `claude` started, hiding every one an SDK started. `claude --resume <id>` continues them (B3)
 - [x] How the runner tells that a terminal has a session open: the Claude adapter's writer guard refuses `session/load` of a session another Claude Code process holds, and its session index says whether that process is in a turn. Between turns the index can't tell a held session from a free one, so taking over can still be refused until the terminal quits Claude (B3, `Protocol/spec.md` §9)
 - [x] Whether Qt WebEngine works for the Linux app on arm64 and inside an AppImage, with its sandbox on: yes, on Clu and in the ARM virtual machine, under the §10 content security policy, adding about 110 MB to the AppImage. Ubuntu 23.10 and later block its sandbox unless an AppArmor profile is installed (A4, `Linux/AGENTS.md`)
-- [x] Which system the arm64 AppImage is built on: Ubuntu 24.04 with Qt's own binaries, since Qt's arm64 WebEngine needs glibc 2.38. arm64 needs Ubuntu 24.04, Debian 13, or newer; x86_64 stays on Ubuntu 22.04 (G5, `Linux/AGENTS.md`)
+- [x] Which system the arm64 AppImage is built on: Ubuntu 24.04 with Qt's own binaries, since Qt's arm64 WebEngine needs glibc 2.38. arm64 needs Ubuntu 24.04, Debian 13, or newer; x86_64 stays on Ubuntu 22.04 (G6, `Linux/AGENTS.md`)
 - [x] Whether the runner can run outside your login session on the Mac when Claude keeps its login in `~/.claude/.credentials.json`: no. Claude writes that file only when the Keychain refuses, and the runner uses the Keychain login (§4)
 - [x] How the runner gets the Claude adapter: the standalone build of `claude-agent-acp` alone, bundled and signed at build time (§5)
 - [x] Where keys live on Linux: `0600` files for the runner and the CLI, and the Secret Service for the app (§8)

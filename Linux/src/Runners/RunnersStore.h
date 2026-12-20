@@ -26,6 +26,8 @@ class RunnersStore : public QObject {
     Q_PROPERTY(RunnerLink* local READ local CONSTANT)
     Q_PROPERTY(bool hasPaired READ hasPaired NOTIFY linksChanged)
     Q_PROPERTY(QString pairedNames READ pairedNames NOTIFY linksChanged)
+    // The first paired runner's link, or empty with none.
+    Q_PROPERTY(QString firstPairedId READ firstPairedId NOTIFY linksChanged)
     Q_PROPERTY(RunnerLink* chosen READ chosen NOTIFY chosenChanged)
     Q_PROPERTY(int chosenIndex READ chosenIndex WRITE chooseAt NOTIFY chosenChanged)
     Q_PROPERTY(QString loadFailure READ loadFailure NOTIFY loadFailureChanged)
@@ -55,6 +57,7 @@ public:
     [[nodiscard]] RunnerLink* local() const { return m_local.get(); }
     [[nodiscard]] bool hasPaired() const { return !m_paired.isEmpty(); }
     [[nodiscard]] QString pairedNames() const;
+    [[nodiscard]] QString firstPairedId() const { return m_paired.isEmpty() ? QString() : m_paired.constFirst().link->linkId(); }
     // The runner the window shows, which is this computer's until another is chosen.
     [[nodiscard]] RunnerLink* chosen() const;
     [[nodiscard]] int chosenIndex() const;

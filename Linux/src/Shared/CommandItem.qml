@@ -9,6 +9,7 @@ MenuItem {
 
     // Such as a path that tells two projects of the same name apart.
     property string detail
+    property int detailElide: Text.ElideLeft
     // Not `visible`, which is also false for every item while its menu is closed. A submenu with
     // nothing to choose between isn't offered.
     property bool isOffered: subMenu?.enabled ?? true
@@ -43,7 +44,7 @@ MenuItem {
             textFormat: Text.PlainText
             font: item.font
             color: !item.enabled ? Theme.tertiaryText : item.highlighted ? Theme.accentText : Theme.secondaryText
-            elide: Text.ElideLeft
+            elide: item.detailElide
         }
     }
 }

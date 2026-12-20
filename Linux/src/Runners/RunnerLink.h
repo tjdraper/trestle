@@ -109,7 +109,10 @@ public:
     [[nodiscard]] QString statusSummary() const;
     [[nodiscard]] QString statusDetail() const;
     [[nodiscard]] QList<LineRow> lines() const;
+    [[nodiscard]] std::optional<Line> line(const QString& lineId) const;
     [[nodiscard]] LineLogin* login() const { return m_login; }
+    // The line it logs in, while there's a login.
+    [[nodiscard]] QString loginLineId() const { return m_loginLineId; }
     [[nodiscard]] QString loginFailure() const { return m_loginFailure; }
     [[nodiscard]] QList<DeviceRow> devices() const;
     [[nodiscard]] QString devicesFailure() const { return m_devicesFailure; }
@@ -166,6 +169,7 @@ private:
     QSet<QString> m_updating;
     QHash<QString, QString> m_updateFailures;
     LineLogin* m_login = nullptr;
+    QString m_loginLineId;
     QString m_loginFailure;
     QList<Device> m_devices;
     QString m_devicesFailure;

@@ -1,6 +1,9 @@
 #include "Protocol/Line.h"
 
+#include "Protocol/JsonReading.h"
+
 #include <QHash>
+#include <QJsonArray>
 
 namespace {
 
@@ -32,9 +35,21 @@ LoginFinished::Result resultNamed(const QString& name) {
     return name == u"cancelled" ? LoginFinished::Result::Cancelled : LoginFinished::Result::Failed;
 }
 
+// The Claude adapter says what kind of login each account is. Other harnesses don't.
+bool readIsSubscription(const QJsonObject& login) {
+    for (const auto& value : login.value(u"accounts").toArray()) {
+        const QJsonObject account = value.toObject();
+        if (account.value(u"active").toBool(true)) {
+            return account.value(u"_meta").toObject().value(u"claudeCode").toObject().value(u"kind").toString() == u"account";
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 std::optional<Line> Line::read(const QJsonObject& json) {
+    const QJsonObject offered = json.value(u"offered").toObject();
     const QJsonObject harness = json.value(u"harness").toObject();
     Line line{
         .lineId = json.value(u"lineId").toString(),
@@ -47,11 +62,29 @@ std::optional<Line> Line::read(const QJsonObject& json) {
                     .latest = harness.value(u"latest").toString(),
                     .updatable = harness.value(u"updatable").toBool()},
         .login = loginNamed(json.value(u"login").toObject().value(u"state").toString()),
+        .isSubscription = readIsSubscription(json.value(u"login").toObject()),
+        .canSteer = json.value(u"capabilities").toObject().value(u"steer").toBool(),
+        .oversight = Oversight::read(json.value(u"oversight").toObject()),
+        .settingsCommands = JsonReading::strings(json.value(u"settingsCommands")),
+        .offeredOptions = SessionOptions::read(offered.value(u"acp").toObject()),
+        .offeredCommands = SessionCommand::readList(offered.value(u"commands")),
     };
     if (line.lineId.isEmpty() || line.name.isEmpty()) {
         return std::nullopt;
     }
     return line;
+}
+
+bool Line::needsPersonToSend(const QString& prompt) const {
+    const QString trimmed = prompt.trimmed();
+    if (!trimmed.startsWith(u'/')) {
+        return false;
+    }
+    qsizetype end = 1;
+    while (end < trimmed.size() && trimmed.at(end) != u' ' && trimmed.at(end) != u'\n') {
+        ++end;
+    }
+    return settingsCommands.contains(trimmed.sliced(1, end - 1));
 }
 
 std::optional<LoginPrompt> LoginPrompt::read(const QJsonObject& json) {

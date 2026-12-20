@@ -15,10 +15,11 @@ endfunction()
 
 set(APP ${PROJECT_SOURCE_DIR}/src)
 set(PROTOCOL_SOURCES
-    ${APP}/Protocol/AddressRace.cpp ${APP}/Protocol/DeviceKey.cpp ${APP}/Protocol/Frame.cpp ${APP}/Protocol/JsonReading.cpp
-    ${APP}/Protocol/Line.cpp ${APP}/Protocol/MessageTransport.cpp ${APP}/Protocol/PairingCode.cpp ${APP}/Protocol/PinnedKey.cpp
+    ${APP}/Protocol/AddressRace.cpp ${APP}/Protocol/AttachmentUpload.cpp ${APP}/Protocol/DeviceKey.cpp ${APP}/Protocol/FileReading.cpp ${APP}/Protocol/Frame.cpp ${APP}/Protocol/JsonReading.cpp
+    ${APP}/Protocol/Line.cpp ${APP}/Protocol/MessageTransport.cpp ${APP}/Protocol/PairingCode.cpp ${APP}/Protocol/PersonRequests.cpp ${APP}/Protocol/PinnedKey.cpp
     ${APP}/Protocol/RunnerConnection.cpp ${APP}/Protocol/RunnerDial.cpp ${APP}/Protocol/RunnerNotification.cpp
-    ${APP}/Protocol/RunnerSettings.cpp ${APP}/Protocol/SessionLink.cpp ${APP}/Protocol/SessionSummary.cpp
+    ${APP}/Protocol/RunnerSettings.cpp ${APP}/Protocol/SessionFollowing.cpp ${APP}/Protocol/SessionInfo.cpp
+    ${APP}/Protocol/SessionLink.cpp ${APP}/Protocol/SessionOptions.cpp ${APP}/Protocol/SessionSummary.cpp
 )
 set(PROTOCOL_LIBRARIES Qt6::Core Qt6::Network QCoro6::Core QCoro6::Network OpenSSL::Crypto)
 # A runner's link and the row types it holds.
@@ -91,12 +92,63 @@ set(PALETTE_SOURCES
     ${APP}/CommandPalette/SearchPickHistory.cpp ${APP}/Shared/JsonFile.cpp
 )
 
+# A session's tab without its views. A library, since several tests need all of it and clang-tidy checks
+# each file as it compiles.
+qt_add_library(SessionTabSources STATIC ${SESSION_SOURCES}
+    ${APP}/Composer/Composer.cpp ${APP}/Composer/ContextFullness.cpp ${APP}/Composer/MarkdownFence.cpp
+    ${APP}/Composer/MarkdownFormatting.cpp ${APP}/Composer/MarkdownHighlighter.cpp ${APP}/Composer/PromptAttachment.cpp
+    ${APP}/Composer/PromptCompleter.cpp ${APP}/Composer/PromptCompletion.cpp ${APP}/Composer/PromptDocument.cpp
+    ${APP}/Composer/SessionPickers.cpp ${APP}/NewSession/SessionDraft.cpp
+    ${APP}/Session/Bar/FormAnswers.cpp ${APP}/Session/Bar/FormQuestion.cpp ${APP}/Session/Bar/SessionBar.cpp
+    ${APP}/Session/Files/FileDownloads.cpp ${APP}/Session/Files/SessionFiles.cpp ${APP}/Session/Files/ShowInFiles.cpp
+    ${APP}/Session/SessionFollower.cpp ${APP}/Session/SessionSending.cpp ${APP}/Session/SessionSettings.cpp
+    ${APP}/Session/Transcript/SessionPieceLoader.cpp ${APP}/Session/Transcript/SessionTranscript.cpp
+    ${APP}/Session/Transcript/TranscriptAppearance.cpp ${APP}/Session/Transcript/TranscriptBridge.cpp
+    ${APP}/Session/Transcript/TranscriptImages.cpp ${APP}/Session/Transcript/TranscriptUpdates.cpp
+    ${APP}/SessionLinks/LinkedSessionCards.cpp ${APP}/SessionLinks/SessionLinkTarget.cpp ${APP}/Shared/PortalFileChooser.cpp
+)
+target_include_directories(SessionTabSources PUBLIC ${APP})
+target_compile_definitions(SessionTabSources PRIVATE TRESTLE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(SessionTabSources PUBLIC ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent Qt6::Gui Qt6::Quick QCoro6::DBus)
+trestle_strict(SessionTabSources)
+
 trestle_test(SessionTabsTests
-    SOURCES Tabs/SessionTabsTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${SESSION_SOURCES} ${PALETTE_SOURCES}
-        ${APP}/CommandPalette/CommandPalette.cpp ${APP}/NewSession/FolderBrowser.cpp ${APP}/NewSession/SessionDraft.cpp ${APP}/NewSession/TypedPath.cpp
-        ${APP}/Session/SessionFollower.cpp ${APP}/Session/SessionMessages.cpp ${APP}/Tabs/OpenWindows.cpp
-        ${APP}/Tabs/SessionTab.cpp ${APP}/Tabs/SessionTabs.cpp ${APP}/Tabs/WindowTabs.cpp
-    LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent Qt6::Gui
+    SOURCES Tabs/SessionTabsTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${PALETTE_SOURCES}
+        ${APP}/CommandPalette/CommandPalette.cpp ${APP}/NewSession/FolderBrowser.cpp ${APP}/NewSession/TypedPath.cpp
+        ${APP}/Tabs/OpenWindows.cpp ${APP}/Tabs/SessionTab.cpp ${APP}/Tabs/SessionTabs.cpp ${APP}/Tabs/WindowTabs.cpp
+    LIBRARIES SessionTabSources
+)
+
+trestle_test(SessionTranscriptTests
+    SOURCES Session/SessionTranscriptTests.cpp Session/LongSession.h Runners/EmptyKeyring.h Runners/FakeRunner.h
+    LIBRARIES SessionTabSources
+)
+
+trestle_test(SessionFilesTests
+    SOURCES Session/SessionFilesTests.cpp Session/LongSession.h Runners/EmptyKeyring.h Runners/FakeRunner.h
+    LIBRARIES SessionTabSources
+)
+
+trestle_test(SessionBarTests
+    SOURCES Session/SessionBarTests.cpp Session/LongSession.h Runners/EmptyKeyring.h Runners/FakeRunner.h
+    LIBRARIES SessionTabSources
+)
+
+trestle_test(ComposerTests
+    SOURCES Composer/ComposerTests.cpp Session/LongSession.h Runners/EmptyKeyring.h Runners/FakeRunner.h
+    LIBRARIES SessionTabSources
+)
+
+trestle_test(TranscriptPageTests
+    SOURCES Session/TranscriptPageTests.cpp Session/LongSession.h Runners/EmptyKeyring.h Runners/FakeRunner.h
+        ${APP}/Session/Transcript/TranscriptPort.h ${APP}/Session/Transcript/TranscriptSource.cpp ${APP}/Session/Transcript/TranscriptSource.h
+    LIBRARIES SessionTabSources Qt6::WebChannel Qt6::WebEngineQuick
+)
+target_compile_definitions(TranscriptPageTests PRIVATE PAGE_FILES="${CMAKE_CURRENT_SOURCE_DIR}/Session")
+qt_add_resources(TranscriptPageTests transcript
+    PREFIX /transcript
+    BASE ${TRESTLE_TRANSCRIPT}
+    FILES ${TRESTLE_TRANSCRIPT}/index.html ${TRESTLE_TRANSCRIPT}/transcript.css ${TRESTLE_TRANSCRIPT}/transcript.js
 )
 
 trestle_test(CommandPaletteTests

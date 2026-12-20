@@ -1,8 +1,11 @@
 #pragma once
 
+#include "Protocol/SessionOptions.h"
+
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -32,8 +35,24 @@ struct Line {
     State state = State::Unknown;
     Harness harness;
     Login login = Login::Unknown;
+    // Signed in with a subscription, whose session cost the harness still works out at API prices,
+    // which isn't what the subscription pays.
+    bool isSubscription = false;
+    // A person's prompt during a turn goes into it, which the harness reads at its next step, instead
+    // of waiting for the turn to end (spec §9).
+    bool canSteer = false;
+    Oversight oversight;
+    // Slash commands, without the `/`, that change settings, so a prompt starting with one needs a
+    // person (spec §5).
+    QStringList settingsCommands;
+    // What the line last offered a session, for showing before one is open in it.
+    SessionOptions offeredOptions;
+    QList<SessionCommand> offeredCommands;
 
     [[nodiscard]] static std::optional<Line> read(const QJsonObject& json);
+
+    // Whether the runner needs a person to send this prompt, by its first text.
+    [[nodiscard]] bool needsPersonToSend(const QString& prompt) const;
 
     bool operator==(const Line&) const = default;
 };

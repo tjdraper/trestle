@@ -288,6 +288,7 @@ QCoro::Task<> RunnerLink::askForLogin(QString lineId) {
     const QPointer<LineLogin> login = new LineLogin(line->name, m_name, this);
     QQmlEngine::setObjectOwnership(login, QQmlEngine::CppOwnership);
     m_login = login;
+    m_loginLineId = lineId;
     emit loginChanged();
     const RunnerConnection::Ptr connection = m_connection;
     const QJsonObject params{{QStringLiteral("lineId"), lineId}};
@@ -465,6 +466,11 @@ QList<LineRow> RunnerLink::lines() const {
         rows.append(LineRow(line, m_updating.contains(line.lineId), m_updateFailures.value(line.lineId)));
     }
     return rows;
+}
+
+std::optional<Line> RunnerLink::line(const QString& lineId) const {
+    const auto found = std::ranges::find(m_lines, lineId, &Line::lineId);
+    return found == m_lines.end() ? std::nullopt : std::optional(*found);
 }
 
 QList<DeviceRow> RunnerLink::devices() const {

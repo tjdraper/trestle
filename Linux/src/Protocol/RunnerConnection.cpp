@@ -17,6 +17,8 @@ using namespace std::chrono_literals;
 constexpr auto pingEvery = 30s;
 // How long before a token expires the connection signs in again (spec §4).
 constexpr auto renewBefore = 5min;
+// Opening a session at its end and asking for the rest (spec §9, In pieces).
+const QString pieces = QStringLiteral("pieces");
 
 Failure malformed() {
     return {.kind = Failure::Kind::Malformed, .message = {}, .data = {}};
@@ -118,7 +120,7 @@ QCoro::Task<std::optional<Failure>> RunnerConnection::sayHello() {
                              {QStringLiteral("version"), m_hello.version},
                              {QStringLiteral("platform"), m_hello.platform}};
     const QJsonObject params{{QStringLiteral("protocolVersion"), protocolVersion},
-                             {QStringLiteral("features"), QJsonArray()},
+                             {QStringLiteral("features"), QJsonArray{pieces}},
                              {QStringLiteral("client"), client},
                              {QStringLiteral("interactive"), true}};
     const Answer answer = co_await call(QStringLiteral("hello"), params);
@@ -134,6 +136,7 @@ QCoro::Task<std::optional<Failure>> RunnerConnection::sayHello() {
         co_return malformed();
     }
     m_isSignedIn = hello.value(u"signedIn").toBool();
+    m_sendsPieces = hello.value(u"features").toArray().contains(pieces);
     nameRunner(hello.value(u"runner"));
     co_return std::nullopt;
 }

@@ -12,6 +12,7 @@ const QString tabsKey = QStringLiteral("tabs");
 const QString selectedTabKey = QStringLiteral("selectedTab");
 const QString widthKey = QStringLiteral("width");
 const QString heightKey = QStringLiteral("height");
+const QString sessionWidthKey = QStringLiteral("sessionWidth");
 const QString dashboardKey = QStringLiteral("dashboard");
 const QString runnerIdKey = QStringLiteral("runnerId");
 const QString sessionIdKey = QStringLiteral("sessionId");
@@ -41,6 +42,9 @@ QJsonObject OpenWindows::toJson() const {
         if (window.size.isValid()) {
             windowJson.insert(widthKey, window.size.width());
             windowJson.insert(heightKey, window.size.height());
+        }
+        if (!window.sessionWidth.isEmpty()) {
+            windowJson.insert(sessionWidthKey, window.sessionWidth);
         }
         windowsJson.append(windowJson);
     }
@@ -74,6 +78,7 @@ OpenWindows OpenWindows::fromJson(const QJsonObject& json) {
         if (!size.isEmpty()) {
             window.size = size;
         }
+        window.sessionWidth = windowJson.value(sessionWidthKey).toString();
         read.windows.append(window);
     }
     return read;

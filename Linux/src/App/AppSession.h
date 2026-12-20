@@ -7,6 +7,8 @@
 #include "Pairing/DeviceKeyring.h"
 #include "Runners/RunnersStore.h"
 #include "Runners/ThisComputer/LocalRunnerService.h"
+#include "Session/Files/FileDownloads.h"
+#include "Session/SessionSettings.h"
 #include "Tabs/SessionTabs.h"
 
 #include <QCoro/QCoroTask>
@@ -26,12 +28,15 @@ class AppSession : public QObject {
     Q_PROPERTY(FirstRun* firstRun READ firstRun CONSTANT)
     Q_PROPERTY(DashboardModel* dashboard READ dashboard CONSTANT)
     Q_PROPERTY(SessionCommands* commands READ commands CONSTANT)
+    Q_PROPERTY(SessionSettings* sessionSettings READ sessionSettings CONSTANT)
+    Q_PROPERTY(FileDownloads* downloads READ downloads CONSTANT)
     Q_PROPERTY(SessionTabs* tabs READ tabs CONSTANT)
     Q_PROPERTY(CommandPalette* palette READ palette CONSTANT)
 
 public:
-    // `stateFolder` holds what the app remembers between launches, such as its open windows.
-    AppSession(QSettings& settings, const QString& stateFolder);
+    // `stateFolder` holds what the app remembers between launches, such as its open windows, and
+    // `downloadsFolder` the files it reads from runners for a person.
+    AppSession(QSettings& settings, const QString& stateFolder, const QString& downloadsFolder);
 
     // Brings back the windows, connects to every runner, and opens the first run when it's needed.
     QCoro::Task<> start();
@@ -51,6 +56,8 @@ public:
     [[nodiscard]] FirstRun* firstRun() { return &m_firstRun; }
     [[nodiscard]] DashboardModel* dashboard() { return &m_dashboard; }
     [[nodiscard]] SessionCommands* commands() { return &m_commands; }
+    [[nodiscard]] SessionSettings* sessionSettings() { return &m_sessionSettings; }
+    [[nodiscard]] FileDownloads* downloads() { return &m_downloads; }
     [[nodiscard]] SessionTabs* tabs() { return &m_tabs; }
     [[nodiscard]] CommandPalette* palette() { return &m_palette; }
 
@@ -64,6 +71,8 @@ private:
     FirstRun m_firstRun;
     DashboardModel m_dashboard;
     SessionCommands m_commands;
+    SessionSettings m_sessionSettings;
+    FileDownloads m_downloads;
     SessionTabs m_tabs;
     CommandPalette m_palette;
 };

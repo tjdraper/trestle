@@ -25,6 +25,8 @@
     --error: light-dark(#b3261e, #ff8f87);
     --status-working: light-dark(#0a64d6, #4ca2ff);
     --status-needs-you: light-dark(#c75c00, #ff9f0a);
+    /* The scroll bar's thumb and track, or "auto" for the engine's own. */
+    --scrollbar: auto;
     --hl-keyword: light-dark(#ad3da4, #fc5fa3);
     --hl-string: light-dark(#c41a16, #fc6a5d);
     --hl-number: light-dark(#1c00cf, #d0bf69);
@@ -71,6 +73,7 @@ body {
     /* Room for the scrollbar on both sides keeps the conversation centered on the window, in line
        with the app's own content below it. */
     scrollbar-gutter: stable both-edges;
+    scrollbar-color: var(--scrollbar);
 }
 
 .items {

@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QSize>
+#include <QString>
 
 #include <optional>
 
@@ -24,6 +25,8 @@ struct OpenWindows {
         QList<Tab> tabs;
         qsizetype selectedTab = 0;
         QSize size = {};
+        // How wide its sessions' conversations run, or empty for the default.
+        QString sessionWidth = {};
 
         bool operator==(const Window&) const = default;
     };

@@ -46,6 +46,8 @@ inline constexpr int invalidParams = -32602;
 inline constexpr int unsupportedVersion = 1000;
 inline constexpr int signInFailed = 1002;
 inline constexpr int notFound = 1010;
+inline constexpr int heldByTerminal = 1012;
+inline constexpr int alreadyAnswered = 1013;
 inline constexpr int loginRequired = 1023;
 inline constexpr int harnessUpdateFailed = 1025;
 } // namespace ErrorCode

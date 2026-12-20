@@ -195,11 +195,33 @@ Window {
                     }
                 }
 
+                FirstRunStep {
+                    number: window.usesOtherRunner ? 3 : 4
+                    title: qsTr("Start a session")
+                    progress: window.isSetUp ? FirstRunStep.Current : FirstRunStep.Waiting
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Choose a folder and tell Claude what to do in it.")
+                        color: Theme.secondaryText
+                        wrapMode: Text.Wrap
+                    }
+
+                    Button {
+                        text: qsTr("Start a Session")
+                        highlighted: true
+                        onClicked: {
+                            window.session.firstRun.finish();
+                            window.close();
+                            window.session.tabs.newSession(window.usesOtherRunner ? window.runners.firstPairedId : window.local.linkId, "");
+                        }
+                    }
+                }
+
                 Button {
                     Layout.alignment: Qt.AlignRight
                     Layout.topMargin: 4
                     text: window.isSetUp ? qsTr("Done") : qsTr("Set Up Later")
-                    highlighted: window.isSetUp
                     onClicked: {
                         window.session.firstRun.finish();
                         window.close();

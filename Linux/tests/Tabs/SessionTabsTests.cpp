@@ -3,10 +3,13 @@
 #include "CommandPalette/CommandPalette.h"
 #include "NewSession/FolderBrowser.h"
 #include "NewSession/TypedPath.h"
+#include "Session/Files/FileDownloads.h"
+#include "Session/SessionSettings.h"
 #include "Shared/JsonFile.h"
 #include "Tabs/SessionTabs.h"
 
 #include <QKeyEvent>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -28,18 +31,21 @@ QJsonObject chunk(const QString& id, const QString& position, const QString& kin
                                                                                            {QStringLiteral("text"), text}}}}}};
 }
 
-QStringList textOf(SessionMessages& messages) {
-    QStringList texts;
-    for (int row = 0; row < messages.rowCount(); ++row) {
-        texts.append(messages.data(messages.index(row), SessionMessages::TextRole).toString());
+// What the follower has of the session, by position.
+QStringList positions(const SessionFollower* follower) {
+    QStringList found;
+    for (const TranscriptEvent& event : follower->transcript().newest().events) {
+        found.append(event.value(u"params").toObject().value(u"position").toString());
     }
-    return texts;
+    return found;
 }
 
 // The app's tabs over one runner in memory, whose windows close as soon as they're asked to, as the
 // real ones do.
 struct Open {
-    explicit Open(FakeRunner& runner) : runners(keyring, runner.link(true)), tabs(runners, file()) { closesWindows(); }
+    explicit Open(FakeRunner& runner) : runners(keyring, runner.link(true)), tabs(context(), file()) { closesWindows(); }
+
+    [[nodiscard]] SessionContext context() { return {.runners = runners, .settings = settings, .downloads = downloads}; }
 
     [[nodiscard]] QString file() const { return folder.filePath(QStringLiteral("open-windows.json")); }
     void closesWindows() {
@@ -67,6 +73,9 @@ struct Open {
     QObject closer;
     EmptyKeyring keyring{};
     RunnersStore runners;
+    QSettings store{folder.filePath(QStringLiteral("settings.conf")), QSettings::IniFormat};
+    SessionSettings settings{store};
+    FileDownloads downloads{folder.filePath(QStringLiteral("downloads"))};
     SessionTabs tabs;
 };
 
@@ -169,6 +178,38 @@ private slots:
         QCOMPARE(Open::keys(second), QStringList({QStringLiteral("b"), QStringLiteral("c")}));
     }
 
+    void aTabLastsUntilTheViewsInItsClosedWindowHaveGone() {
+        // Arrange
+        FakeRunner runner;
+        Open open(runner);
+        open.tabs.restore();
+        open.tabs.open(session(QStringLiteral("a")));
+        open.tabs.moveToNewWindow(open.tab(QStringLiteral("a")));
+        WindowTabs* window = open.tabs.front();
+        const QPointer<SessionTab> tab = open.tab(QStringLiteral("a"));
+        int tabsLeftInWindow = -1;
+        bool lastedAsLongAsItsViews = false;
+        // As QML takes a window down: its view goes a step after it, and the views in that a step later.
+        connect(&open.tabs, &QAbstractItemModel::rowsRemoved, this, [&] {
+            tabsLeftInWindow = window->count();
+            auto* view = new QObject(this);
+            connect(view, &QObject::destroyed, this, [&] {
+                auto* inner = new QObject(this);
+                connect(inner, &QObject::destroyed, this, [&] { lastedAsLongAsItsViews = !tab.isNull(); });
+                inner->deleteLater();
+            });
+            view->deleteLater();
+        });
+
+        // Act
+        open.tabs.windowClosing(window);
+        QTRY_VERIFY(tab.isNull());
+
+        // Assert
+        QCOMPARE(tabsLeftInWindow, 0);
+        QVERIFY(lastedAsLongAsItsViews);
+    }
+
     void theDashboardOpensAgainAsTheFirstTab() {
         // Arrange
         FakeRunner runner;
@@ -198,6 +239,7 @@ private slots:
         WindowTabs* first = open.tabs.front();
         open.tabs.moveToNewWindow(open.tab(QStringLiteral("c")));
         open.tabs.front()->setSize({700, 500});
+        open.tabs.front()->setSessionWidth(QStringLiteral("wide"));
         open.tabs.newSession({}, {});
         open.tabs.windowActivated(first);
         first->select(1);
@@ -205,7 +247,7 @@ private slots:
         // Act
         QTRY_VERIFY(QFile::exists(open.file()));
         QTest::qWait(600);
-        SessionTabs restored(open.runners, open.file());
+        SessionTabs restored(open.context(), open.file());
         restored.restore();
 
         // Assert: a session not started yet isn't kept.
@@ -214,6 +256,8 @@ private slots:
         QCOMPARE(restored.front()->currentIndex(), 1);
         QCOMPARE(Open::keys(restored.windows().constFirst()), QStringList({QStringLiteral("c")}));
         QCOMPARE(restored.windows().constFirst()->size(), QSize(700, 500));
+        QCOMPARE(restored.windows().constFirst()->sessionWidth(), QStringLiteral("wide"));
+        QVERIFY(restored.front()->sessionWidth().isEmpty());
         QCOMPARE(QFile::permissions(open.file()) & ~(QFile::ReadUser | QFile::WriteUser), QFile::ReadOwner | QFile::WriteOwner);
     }
 
@@ -275,40 +319,6 @@ private slots:
         QTRY_COMPARE(Open::keys(open.tabs.front()), QStringList({QStringLiteral("dashboard")}));
     }
 
-    void aSessionsMessagesShowOnceTheyreAllThereThenAsTheyCome() {
-        // Arrange
-        FakeRunner runner;
-        runner.lists({FakeRunner::session(QStringLiteral("a"))});
-        runner.answers.insert(QStringLiteral("session/open"), FakeRunner::result({{QStringLiteral("replay"), QStringLiteral("full")}}));
-        Open open(runner);
-        QVERIFY(open.connect());
-        open.tabs.open(session(QStringLiteral("a")));
-        SessionFollower* follower = open.tab(QStringLiteral("a"))->follower();
-        const QString person = QStringLiteral("user_message_chunk");
-        const QString agent = QStringLiteral("agent_message_chunk");
-        QTRY_VERIFY(!runner.paramsOf(QStringLiteral("session/open")).isEmpty());
-
-        // Act
-        runner.notify(sessionEvent,
-                      chunk(QStringLiteral("a"), QStringLiteral("s:1"), person, QStringLiteral("m_1"), QStringLiteral("Hello")));
-        runner.notify(sessionEvent, chunk(QStringLiteral("a"), QStringLiteral("s:2"), agent, QStringLiteral("m_2"), QStringLiteral("Hi")));
-        runner.notify(sessionEvent,
-                      chunk(QStringLiteral("other"), QStringLiteral("s:9"), agent, QStringLiteral("m_2"), QStringLiteral("No")));
-        QTest::qWait(10);
-        const int duringReplay = follower->messages()->rowCount();
-        runner.notify(caughtUp, {{QStringLiteral("sessionId"), QStringLiteral("claude:a")}});
-        runner.notify(sessionEvent,
-                      chunk(QStringLiteral("a"), QStringLiteral("s:3"), agent, QStringLiteral("m_2"), QStringLiteral(" there")));
-
-        // Assert
-        QTRY_COMPARE(textOf(*follower->messages()), QStringList({QStringLiteral("Hello"), QStringLiteral("Hi there")}));
-        QCOMPARE(duringReplay, 0);
-        QCOMPARE(open.tab(QStringLiteral("a"))->title(), QStringLiteral("a"));
-        follower->show(QStringLiteral("m_1"));
-        QCOMPARE(follower->takeJump(), 0);
-        QCOMPARE(follower->takeJump(), -1);
-    }
-
     void aReconnectAsksOnlyForWhatWasMissed() {
         // Arrange
         FakeRunner runner;
@@ -331,7 +341,7 @@ private slots:
         // Assert
         QCOMPARE(runner.paramsOf(QStringLiteral("session/open")).constLast().value(u"after").toString(), QStringLiteral("s:1"));
         QTest::qWait(10);
-        QCOMPARE(textOf(*follower->messages()), QStringList({QStringLiteral("Hello")}));
+        QCOMPARE(positions(follower), QStringList({QStringLiteral("s:1")}));
     }
 
     void onlyATabSomeoneLooksAtReadsItsSession() {
@@ -361,35 +371,75 @@ private slots:
         // Arrange
         FakeRunner runner;
         runner.answers.insert(QStringLiteral("session/new"),
-                              FakeRunner::result({{QStringLiteral("session"), FakeRunner::session(QStringLiteral("new"))}}));
+                              FakeRunner::result({{QStringLiteral("replay"), QStringLiteral("full")},
+                                                  {QStringLiteral("session"), FakeRunner::session(QStringLiteral("new"))}}));
         runner.answers.insert(QStringLiteral("session/prompt"), FakeRunner::error(1020, QStringLiteral("The agent is restarting.")));
         Open open(runner);
         QVERIFY(open.connect());
         open.tabs.restore();
         open.tabs.newSession({}, QStringLiteral("/home/someone/notes"));
         SessionTab* tab = open.tabs.front()->current();
-        SessionDraft* draft = tab->draft();
-        const bool couldStart = draft->canStart();
-        draft->setPrompt(QStringLiteral("Write a README"));
+        Composer* composer = tab->composer();
+        const bool couldSend = composer->canSend();
+        composer->prompt()->insert(0, 0, QStringLiteral("Write a README"));
 
         // Act
-        draft->start();
-        QTRY_COMPARE(draft->failure(), QStringLiteral("The agent is restarting."));
+        composer->send();
+        QTRY_COMPARE(composer->failure(), QStringLiteral("The agent is restarting."));
+        const QString kept = composer->prompt()->text();
         runner.answers.remove(QStringLiteral("session/prompt"));
-        draft->start();
+        composer->send();
         QTRY_VERIFY(tab->follower() != nullptr);
 
-        // Assert: trying again sends the same prompt to the same session.
-        QVERIFY(!couldStart);
+        // Assert: trying again sends the same prompt to the same session, which is never opened twice.
+        QVERIFY(!couldSend);
+        QCOMPARE(kept, QStringLiteral("Write a README"));
         QCOMPARE(tab->key(), session(QStringLiteral("new")).key());
+        QCOMPARE(tab->composer(), composer);
+        QVERIFY(composer->isEmpty());
         QCOMPARE(open.tabs.front()->currentIndex(), 1);
         const QJsonObject started{{QStringLiteral("lineId"), QStringLiteral("claude")},
                                   {QStringLiteral("cwd"), QStringLiteral("/home/someone/notes")}};
         QCOMPARE(runner.paramsOf(QStringLiteral("session/new")), QList<QJsonObject>({started}));
+        QVERIFY(runner.paramsOf(QStringLiteral("session/open")).isEmpty());
         const QList<QJsonObject> prompts = runner.paramsOf(QStringLiteral("session/prompt"));
         QCOMPARE(prompts.size(), 2);
         QCOMPARE(prompts.constFirst(), prompts.constLast());
         QVERIFY(!prompts.constFirst().value(u"idempotencyKey").toString().isEmpty());
+    }
+
+    void aLinkOpensItsSessionOnlyOnARunnerThisDeviceKnows() {
+        // Arrange
+        FakeRunner runner;
+        const QByteArray pin(32, 'k');
+        runner.answers.insert(QStringLiteral("hello"),
+                              FakeRunner::result({{QStringLiteral("protocolVersion"), 1},
+                                                  {QStringLiteral("signedIn"), true},
+                                                  {QStringLiteral("runner"),
+                                                   QJsonObject{{QStringLiteral("name"), QStringLiteral("Clu")},
+                                                               {QStringLiteral("keyHash"), QString::fromLatin1(pin.toBase64())}}}}));
+        Open open(runner);
+        QVERIFY(open.connect());
+        open.tabs.restore();
+        open.tabs.open(session(QStringLiteral("a")));
+        TranscriptBridge* transcript = open.tab(QStringLiteral("a"))->transcript();
+        QSignalSpy refused(&open.tabs, &SessionTabs::linkRefused);
+        const auto click = [transcript](const QByteArray& key) {
+            const QJsonObject message{{QStringLiteral("type"), QStringLiteral("openLink")},
+                                      {QStringLiteral("url"), SessionLink::text(key, QStringLiteral("claude:b"))}};
+            transcript->receive(QString::fromUtf8(QJsonDocument(message).toJson()));
+        };
+
+        // Act
+        click(QByteArray(32, 'x'));
+        const qsizetype afterUnknown = open.tabs.tabs().size();
+        click(pin);
+
+        // Assert
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(afterUnknown, 2);
+        QVERIFY(open.tab(QStringLiteral("b")) != nullptr);
+        QVERIFY(runner.paramsOf(QStringLiteral("session/prompt")).isEmpty());
     }
 
     void thePaletteGoesToTabsSessionsAndCommands() {
@@ -493,5 +543,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(SessionTabsTests)
+QTEST_MAIN(SessionTabsTests)
 #include "SessionTabsTests.moc"

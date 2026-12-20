@@ -23,6 +23,26 @@ Theme::Theme(const QString& omarchyDirectory, Desktop desktop, QObject* parent) 
     update();
 }
 
+QVariantMap Theme::roles() const {
+    return {
+        {QStringLiteral("content"), content()},
+        {QStringLiteral("text"), text()},
+        {QStringLiteral("secondaryText"), secondaryText()},
+        {QStringLiteral("tertiaryText"), tertiaryText()},
+        {QStringLiteral("separator"), separator()},
+        {QStringLiteral("selection"), selection()},
+        {QStringLiteral("fill"), fill()},
+        {QStringLiteral("accent"), accent()},
+        {QStringLiteral("red"), red()},
+        {QStringLiteral("green"), green()},
+        {QStringLiteral("yellow"), yellow()},
+        {QStringLiteral("orange"), orange()},
+        {QStringLiteral("blue"), blue()},
+        {QStringLiteral("purple"), purple()},
+        {QStringLiteral("window"), window()},
+    };
+}
+
 void Theme::update() {
     ThemePalette palette;
     if (const auto& colors = m_omarchy.colors()) {

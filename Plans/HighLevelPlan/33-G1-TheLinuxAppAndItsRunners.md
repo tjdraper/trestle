@@ -26,4 +26,4 @@ The Mac app is the specification, as it is for Locus Git Gui's Linux port.
 - **QR codes** are drawn and read with ZXing, in place of Core Image and Vision.
 - **The app opens to the runners' window,** which becomes Settings once G2 adds the dashboard.
 
-**Left for later slices:** the first run's Start a Session step (G3), the APNs key and build expiry settings (G4), one running copy of the app (G2), and where `trestle` sits in each package (G5).
+**Left for later slices:** the first run's Start a Session step (G3), the APNs key and build expiry settings (G5), one running copy of the app (G2), and where `trestle` sits in each package (G6).

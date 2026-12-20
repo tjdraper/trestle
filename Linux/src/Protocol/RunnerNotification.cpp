@@ -8,6 +8,32 @@ namespace {
 
 using namespace RunnerNotification;
 
+std::optional<Any> readPersonRequest(const QString& method, const QString& sessionId, const QJsonObject& params) {
+    const bool isForm = method.startsWith(u"form/");
+    const PersonRequest::Kind kind = isForm ? PersonRequest::Kind::Form : PersonRequest::Kind::Permission;
+    const QString requestId = params.value(isForm ? u"formId" : u"permissionId").toString();
+    const QString position = params.value(u"position").toString();
+    if (requestId.isEmpty()) {
+        return std::nullopt;
+    }
+    if (method == u"permission/requested" || method == u"form/requested") {
+        return PersonAsked{.sessionId = sessionId,
+                           .position = position,
+                           .request = {.kind = kind, .requestId = requestId, .request = params.value(u"request").toObject()},
+                           .params = params};
+    }
+    if (method == u"permission/resolved" || method == u"form/resolved") {
+        return PersonAnswered{.sessionId = sessionId,
+                              .position = position,
+                              .kind = kind,
+                              .answer = {.requestId = requestId,
+                                         .optionId = params.value(u"outcome").toObject().value(u"optionId").toString(),
+                                         .answeredBy = params.value(u"answeredBy").toObject().value(u"name").toString()},
+                              .params = params};
+    }
+    return std::nullopt;
+}
+
 // A session's own notifications, which all name it.
 std::optional<Any> readSession(const QString& method, const QJsonObject& params) {
     // `session/reset` names it in the summary it carries, as opening does.
@@ -17,21 +43,27 @@ std::optional<Any> readSession(const QString& method, const QJsonObject& params)
         return std::nullopt;
     }
     if (method == u"session/event") {
-        return SessionEvent{.sessionId = sessionId,
-                            .position = params.value(u"position").toString(),
-                            .update = params.value(u"update").toObject(),
-                            .subagent = params.value(u"subagent").toString()};
+        return SessionEvent{.sessionId = sessionId, .position = params.value(u"position").toString(), .params = params};
     }
     if (method == u"session/caughtUp") {
         return SessionCaughtUp{sessionId};
     }
     if (method == u"session/reset") {
-        return SessionReset{sessionId};
+        return SessionReset{.sessionId = sessionId, .opened = OpenedSession::read(params)};
     }
     if (method == u"session/state") {
-        return SessionStateChanged{.sessionId = sessionId, .deleted = params.value(u"deleted").toBool()};
+        const QJsonValue error = params.value(u"error");
+        return SessionStateChanged{.sessionId = sessionId,
+                                   .state = readSessionState(params.value(u"state")),
+                                   .turnStartedAt = JsonReading::time(params.value(u"turnStartedAt")),
+                                   .stopReason = params.value(u"stopReason").toString(),
+                                   .errorCode = error.isObject() ? std::optional(error.toObject().value(u"code").toInt()) : std::nullopt,
+                                   .canTakeOver = params.value(u"canTakeOver").toBool(),
+                                   .queued = params.value(u"queued").toInt(),
+                                   .background = BackgroundWork::readList(params.value(u"background")),
+                                   .deleted = params.value(u"deleted").toBool()};
     }
-    return std::nullopt;
+    return readPersonRequest(method, sessionId, params);
 }
 
 SessionsChanged readSessionsChanged(const QJsonObject& params) {

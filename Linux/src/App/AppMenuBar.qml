@@ -80,6 +80,62 @@ MenuBar {
             action: menuBar.actions.toggleSidebar
         }
 
+        MenuSeparator {}
+
+        CommandItem {
+            action: menuBar.actions.bigger
+        }
+
+        CommandItem {
+            action: menuBar.actions.smaller
+        }
+
+        CommandItem {
+            action: menuBar.actions.actualSize
+        }
+
+        MenuSeparator {}
+
+        CommandItem {
+            action: menuBar.actions.narrow
+        }
+
+        CommandItem {
+            action: menuBar.actions.medium
+        }
+
+        CommandItem {
+            action: menuBar.actions.wide
+        }
+
+        CommandItem {
+            action: menuBar.actions.fullWidth
+        }
+
+        CommandItem {
+            action: menuBar.actions.defaultWidth
+        }
+
+        MenuSeparator {}
+
+        CommandItem {
+            action: menuBar.actions.scrollTop
+        }
+
+        CommandItem {
+            action: menuBar.actions.scrollEnd
+        }
+
+        CommandItem {
+            action: menuBar.actions.pageUp
+        }
+
+        CommandItem {
+            action: menuBar.actions.pageDown
+        }
+
+        MenuSeparator {}
+
         CommandItem {
             action: menuBar.actions.fullScreen
         }
@@ -90,6 +146,10 @@ MenuBar {
         actions: menuBar.actions
 
         MenuSeparator {}
+
+        CommandItem {
+            action: menuBar.actions.stopTurn
+        }
 
         CommandItem {
             action: menuBar.actions.favorite

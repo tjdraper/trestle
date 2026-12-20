@@ -20,6 +20,19 @@ SessionState stateNamed(const QString& name) {
 
 } // namespace
 
+SessionState readSessionState(const QJsonValue& value) {
+    return stateNamed(value.toString());
+}
+
+QList<BackgroundWork> BackgroundWork::readList(const QJsonValue& value) {
+    QList<BackgroundWork> work;
+    for (const auto& each : value.toArray()) {
+        const QJsonObject json = each.toObject();
+        work.append({.name = json.value(u"name").toString(), .taskType = json.value(u"taskType").toString()});
+    }
+    return work;
+}
+
 std::optional<SessionSummary> SessionSummary::read(const QJsonObject& json) {
     const QJsonValue error = json.value(u"error");
     SessionSummary summary{
@@ -30,6 +43,8 @@ std::optional<SessionSummary> SessionSummary::read(const QJsonObject& json) {
         .title = json.value(u"title").toString(),
         .updatedAt = JsonReading::time(json.value(u"updatedAt")),
         .state = stateNamed(json.value(u"state").toString()),
+        .turnStartedAt = JsonReading::time(json.value(u"turnStartedAt")),
+        .background = BackgroundWork::readList(json.value(u"background")),
         .stopReason = json.value(u"stopReason").toString(),
         .errorCode = error.isObject() ? std::optional(error.toObject().value(u"code").toInt()) : std::nullopt,
         .pinned = json.value(u"pinned").toBool(),

@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Protocol/Line.h"
+#include "Protocol/PersonRequests.h"
 #include "Protocol/RunnerSettings.h"
+#include "Protocol/SessionFollowing.h"
 #include "Protocol/SessionSummary.h"
 
 #include <QJsonObject>
@@ -46,10 +48,25 @@ struct SessionsChanged {
 struct SessionEvent {
     QString sessionId;
     QString position;
-    // ACP's `SessionUpdate`, exactly as the line sent it.
-    QJsonObject update;
-    // The subagent's ACP session ID, when the update belongs to one.
-    QString subagent;
+    // As the runner sent them, for the transcript: ACP's `SessionUpdate` is in `update`, and the
+    // subagent's ACP session ID in `subagent` when the update belongs to one.
+    QJsonObject params;
+};
+
+// A permission request or a form, with the parameters as the runner sent them for the transcript.
+struct PersonAsked {
+    QString sessionId;
+    QString position;
+    PersonRequest request;
+    QJsonObject params;
+};
+
+struct PersonAnswered {
+    QString sessionId;
+    QString position;
+    PersonRequest::Kind kind = PersonRequest::Kind::Permission;
+    PersonAnswer answer;
+    QJsonObject params;
 };
 
 struct SessionCaughtUp {
@@ -59,10 +76,21 @@ struct SessionCaughtUp {
 // The runner is sending a session again from the start, so what came before is thrown away.
 struct SessionReset {
     QString sessionId;
+    OpenedSession opened;
 };
 
 struct SessionStateChanged {
     QString sessionId;
+    SessionState state = SessionState::Unknown;
+    QDateTime turnStartedAt;
+    QString stopReason;
+    // The code the turn failed with, when one did.
+    std::optional<int> errorCode;
+    // While a terminal holds it: the terminal's turn has ended, so taking over may work.
+    bool canTakeOver = false;
+    // How many prompts wait for the turn to end.
+    int queued = 0;
+    QList<BackgroundWork> background;
     bool deleted = false;
 };
 
@@ -71,8 +99,9 @@ struct Other {
     QJsonObject params;
 };
 
-using Any = std::variant<Closing, LineChanged, SettingsChanged, LoginPrompt, LoginFinished, PairingCompleted, ProjectsChanged,
-                         SessionsChanged, SessionEvent, SessionCaughtUp, SessionReset, SessionStateChanged, Other>;
+using Any =
+    std::variant<Closing, LineChanged, SettingsChanged, LoginPrompt, LoginFinished, PairingCompleted, ProjectsChanged, SessionsChanged,
+                 SessionEvent, PersonAsked, PersonAnswered, SessionCaughtUp, SessionReset, SessionStateChanged, Other>;
 
 // Other for a method the app doesn't decode, and for one whose parameters aren't what the spec says.
 [[nodiscard]] Any read(const QString& method, const QJsonObject& params);

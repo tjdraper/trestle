@@ -89,6 +89,8 @@ public:
     // True on the Unix socket from `hello` on, and over TLS once signed in.
     [[nodiscard]] bool isSignedIn() const { return m_isSignedIn; }
     [[nodiscard]] bool isClosed() const { return m_isClosed; }
+    // Whether the runner sends a session in pieces, its newest first (spec §9).
+    [[nodiscard]] bool sendsPieces() const { return m_sendsPieces; }
     // Why the runner said it closed the connection, from `connection/closing`.
     [[nodiscard]] QString closingReason() const { return m_closingReason; }
 
@@ -128,5 +130,6 @@ private:
     QTimer m_keepAlive;
     QDateTime m_renewAt;
     bool m_isSignedIn = false;
+    bool m_sendsPieces = false;
     bool m_isClosed = false;
 };

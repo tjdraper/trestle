@@ -7,13 +7,15 @@ This folder is Trestle for Linux, written in C++20 and Qt 6 Quick. The root AGEN
 - `bin/build` builds the app into `build/clu`, Debug by default.
 - `bin/build --ubuntu` builds the same in the Ubuntu 22.04 container (GCC 11, glibc 2.35, Qt's own binaries for Qt 6.12.1) into `build/ubuntu-22.04`, since GCC 11 lacks `std::format` and parts of `<ranges>` that Clu's GCC has.
 - `bin/test` builds and runs the Qt Test binaries offscreen, and `bin/test --ubuntu` does in the container, since GCC 11 has miscompiled coroutine code in Locus Git Gui in ways that only showed when the tests ran. `Scripts/build-and-test.sh` runs both.
+- `bin/build` first builds the transcript (`Transcript/`) with `npm` and copies its bundle to `build/transcript`, which the app embeds and the container, which has no Node, sees.
+- For a quick build while working, without `clang-tidy`: `cmake -S . -B build/quick -G Ninja -DTRESTLE_CLANG_TIDY=OFF`. Finish with `bin/test`, which runs it.
 - `bin/run` builds and starts the app with its log on standard error.
 
 The app's binary is `trestle-app`, since the runner and CLI are already `trestle`. Its `.desktop` entry, icon, and Wayland app ID are `trestle`, not a reverse-DNS ID, so nothing team-specific is in the repository.
 
 Every build has zero warnings. The compiler's (`-Wall -Wextra -Wpedantic`), `clang-tidy`'s (`.clang-tidy`, standing in for SwiftLint), and `qmllint`'s (`src/.qmllint.ini`) are errors, so a build with a warning fails. Format C++ with `clang-format` (`.clang-format`). The container has no `clang-tidy`, so Clu's build is the one that runs it.
 
-What Clu needs installed: `cmake`, `ninja`, `gcc`, `clang` (for `clang-tidy` and `clang-format`), `qt6-base`, `qt6-declarative`, `qt6-svg`, `qt6-wayland`, `libsecret`, `openssl`, and `docker`, and for the rest of `Scripts/build-and-test.sh`, `go`, `golangci-lint`, and `npm`.
+What Clu needs installed: `cmake`, `ninja`, `gcc`, `clang` (for `clang-tidy` and `clang-format`), `qt6-base`, `qt6-declarative`, `qt6-svg`, `qt6-wayland`, `qt6-webengine`, `libsecret`, `openssl`, and `docker`, and for the rest of `Scripts/build-and-test.sh`, `go`, `golangci-lint`, and `npm`.
 
 QCoro, qtkeychain, and ZXing are downloaded at pinned versions and built statically by `cmake/Dependencies.cmake`, never installed from a package. OpenSSL comes from the system, since Qt's TLS loads the system's too.
 
@@ -25,8 +27,11 @@ The transcript is a `WebEngineView` (§10 of the plan). A4 ran one in a throwawa
 - **x86_64:** Qt's build is made on RHEL 9.6 and needs glibc 2.34, so it fits the Ubuntu 22.04 image beside Qt's own binaries.
 - **arm64:** Qt's build is made on Ubuntu 24.04 and needs glibc 2.38, and links more of the system's libraries (Opus, WebP, lcms2, minizip, snappy, and libSM for Qt's xcb plugin). It can't run on Ubuntu 22.04, so the arm64 AppImage is built on Ubuntu 24.04 with Qt's own binaries, as A4 tested, and needs Ubuntu 24.04, Debian 13, or newer. Building WebEngine from source to keep 22.04 would mean a Chromium build of hours on Ivy for each Qt release (§17 of the plan).
 - **linuxdeploy-plugin-qt** deploys `QtWebEngineProcess`, its resources, locales, and `qt.conf` on its own. `QML_SOURCES_PATHS` has to name folders, since `qmlimportscanner` ignores a file, and must not include a build folder.
-- **Ubuntu 23.10 and later** block unprivileged user namespaces through AppArmor, so WebEngine's sandbox can't start there unless an AppArmor profile is installed, which an AppImage can't do for itself (Qt's "Qt WebEngine Platform Notes"). This wasn't tried. Never turn the sandbox off for it (`QTWEBENGINE_DISABLE_SANDBOX`, `--no-sandbox`); G5 decides how the app tells the user.
-- **Clu** builds against Arch's `qt6-webengine`.
+- **Ubuntu 23.10 and later** block unprivileged user namespaces through AppArmor, so WebEngine's sandbox can't start there unless an AppArmor profile is installed, which an AppImage can't do for itself (Qt's "Qt WebEngine Platform Notes"). This wasn't tried. Never turn the sandbox off for it (`QTWEBENGINE_DISABLE_SANDBOX`, `--no-sandbox`); G6 decides how the app tells the user.
+- **Clu** builds against Arch's `qt6-webengine`. **The Ubuntu container** downloads WebEngine's archive in its Dockerfile, pinned by checksum. WebEngine's sandbox starts in the container as `bin/build` runs it, so `TranscriptPageTests` runs there with the sandbox on.
+- **The page** comes from `Session/Transcript/TranscriptSource.cpp`, which serves the bundle's three files under their own scheme, sends the content security policy, and blocks every other request. Messages go in through `runJavaScript` and come out through `TranscriptPort`, the one object on its web channel, whose one method takes a message and answers nothing.
+- **A page waits, loaded,** for the next tab (`TranscriptPages.qml`), since loading one takes most of the 300 ms a session has to open in. A tab's `TranscriptBridge` then keeps the page, so it moves between windows with its tab.
+- **To measure in the page,** start a Debug build with Qt's `QTWEBENGINE_REMOTE_DEBUGGING=127.0.0.1:<port>` and drive it over Chromium's protocol, with only scratch sessions open, since any program on the computer can read the page through that port.
 
 ## Tests
 
@@ -49,6 +54,8 @@ Everything runs on the main thread, as the Apple app's code runs on the main act
 - Every command is an `Action` in `App/AppActions.qml`, with its title, shortcut, and when it's enabled. The menu bar, context menus, and palette all use it from there.
 - Menus are `FittedMenu`s of `CommandItem`s. To leave an item out, set `isOffered`. Never size one by its `visible`, which is false for every item while its menu is closed, so the menu would open with no height.
 - Show a sheet in a window of tabs with `TabWindow.present`, which keeps the window's commands from running behind it.
+
+- A session's tab holds what outlasts its view: its `SessionFollower`, `TranscriptBridge`, `SessionBar`, `SessionFiles`, and `Composer`. The composer's text is a `QTextDocument` the editor is given, so its undo history outlasts the view too.
 
 ## Colors
 
