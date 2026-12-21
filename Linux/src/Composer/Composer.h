@@ -6,6 +6,7 @@
 #include "Composer/PromptDocument.h"
 #include "Composer/SessionPickers.h"
 #include "NewSession/SessionDraft.h"
+#include "QuickLook/QuickLook.h"
 #include "Session/Files/FileDownloads.h"
 #include "Session/SessionFollower.h"
 
@@ -65,7 +66,7 @@ public:
     enum class Key : quint8 { Send, SendStopping, Escape, Up, Down, Right, Tab };
     Q_ENUM(Key)
 
-    explicit Composer(FileDownloads& downloads, QObject* parent = nullptr);
+    Composer(FileDownloads& downloads, QuickLook& quickLook, QObject* parent = nullptr);
 
     // What it sends to. A draft's composer moves to the session the draft started.
     void sendTo(SessionFollower* follower);
@@ -116,6 +117,7 @@ public:
     Q_INVOKABLE void attach(const QList<QUrl>& files);
     Q_INVOKABLE void chooseFiles(QWindow* window);
     Q_INVOKABLE void remove(PromptAttachment* attachment);
+    // An image in Quick Look, and anything else in the app the desktop opens it with.
     Q_INVOKABLE void open(PromptAttachment* attachment);
     // Dropped files' paths in place of the selection, with those holding spaces quoted so the agent reads
     // each as one.
@@ -174,6 +176,7 @@ private:
     QCoro::Task<> askForFiles(QPointer<QWindow> window);
 
     FileDownloads& m_downloads;
+    QuickLook& m_quickLook;
     PromptDocument m_prompt;
     PromptCompleter m_completer;
     QPointer<SessionFollower> m_follower;

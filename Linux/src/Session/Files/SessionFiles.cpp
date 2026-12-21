@@ -17,8 +17,8 @@
 
 #include <memory>
 
-SessionFiles::SessionFiles(SessionFollower& follower, FileDownloads& downloads, QObject* parent)
-    : QObject(parent), m_follower(follower), m_downloads(downloads) {}
+SessionFiles::SessionFiles(SessionFollower& follower, FileDownloads& downloads, QuickLook& quickLook, QObject* parent)
+    : QObject(parent), m_follower(follower), m_downloads(downloads), m_quickLook(quickLook) {}
 
 bool SessionFiles::isOnThisComputer() const {
     return m_follower.link() != nullptr && m_follower.link()->isLocal();
@@ -31,6 +31,12 @@ QString SessionFiles::resolve(const QString& path) const {
 
 void SessionFiles::fail(const QString& path, const QString& message) {
     m_downloads.fail(path.section(u'/', -1), m_follower.sessionId(), message);
+}
+
+void SessionFiles::quickLook(const QString& path) {
+    if (QuickLook::isImagePath(path)) {
+        fetchAndLook(resolve(path));
+    }
 }
 
 void SessionFiles::open(const QString& path) {
@@ -72,6 +78,17 @@ QCoro::Task<std::optional<QString>> SessionFiles::fetch(QString path) {
     co_return co_await m_downloads.download(path, sessionId, connection);
 }
 
+QCoro::Task<> SessionFiles::fetchAndLook(QString path) {
+    const QPointer<SessionFiles> self = this;
+    const std::optional<QString> file = co_await fetch(path);
+    if (!file || self.isNull()) {
+        co_return;
+    }
+    if (const std::optional<QString> failure = m_quickLook.showFile(*file)) {
+        fail(path, *failure);
+    }
+}
+
 QCoro::Task<> SessionFiles::fetchAndOpen(QString path) {
     const std::optional<QString> file = co_await fetch(path);
     if (file) {
@@ -104,18 +121,9 @@ QCoro::Task<> SessionFiles::fetchAndSave(QString path, QPointer<QWindow> window)
     }
 }
 
-void SessionFiles::previewImage(const QByteArray& data, const QString& mimeType, const QString& name) {
-    const QString type = mimeType == u"image/jpg" ? QStringLiteral("image/jpeg") : mimeType;
-    if (!TranscriptImages::draws(type)) {
-        return;
-    }
-    const QString base = QFileInfo(name.section(u'/', -1)).completeBaseName();
-    const QString suffix = QMimeDatabase().mimeTypeForName(type).preferredSuffix();
-    const QString file = m_downloads.keep((base.isEmpty() ? tr("Image") : base) + u'.' + suffix, data);
-    if (file.isEmpty()) {
-        fail(name, tr("The image couldn’t be previewed."));
-    } else {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(file));
+void SessionFiles::previewImage(const QByteArray& data, const QString& name) {
+    if (!m_quickLook.show(data, name)) {
+        fail(name, TranscriptImages::notAnImage());
     }
 }
 

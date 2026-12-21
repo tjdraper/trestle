@@ -1,6 +1,8 @@
 #include "LongSession.h"
 #include "Session/Files/SessionFiles.h"
+#include "Session/Transcript/TranscriptImages.h"
 
+#include <QSignalSpy>
 #include <QTemporaryDir>
 
 #include <utility>
@@ -117,7 +119,8 @@ private slots:
         QVERIFY(session.open());
         const QTemporaryDir folder;
         FileDownloads downloads(folder.filePath(QStringLiteral("downloads")));
-        SessionFiles files(*session.follower, downloads);
+        QuickLook quickLook(downloads);
+        SessionFiles files(*session.follower, downloads, quickLook);
         QImage(2, 2, QImage::Format_RGB32).save(folder.filePath(QStringLiteral("shot.png")));
         QFile text(folder.filePath(QStringLiteral("notes.txt")));
         QVERIFY(text.open(QIODevice::WriteOnly));
@@ -132,6 +135,35 @@ private slots:
         QCOMPARE(load(QStringLiteral("notes.txt")), QStringLiteral("imageFailed"));
         QCOMPARE(load(QStringLiteral("missing.png")), QStringLiteral("imageFailed"));
         QCOMPARE(files.resolve(QStringLiteral("build/../a.txt")), QStringLiteral("/home/someone/notes/a.txt"));
+    }
+
+    void quickLookShowsOnlyAnImage() {
+        // Arrange
+        LongSession session;
+        QVERIFY(session.open());
+        const QTemporaryDir folder;
+        FileDownloads downloads(folder.filePath(QStringLiteral("downloads")));
+        QuickLook quickLook(downloads);
+        SessionFiles files(*session.follower, downloads, quickLook);
+        const QSignalSpy shown(&quickLook, &QuickLook::requested);
+        QImage(3, 2, QImage::Format_RGB32).save(folder.filePath(QStringLiteral("shot.png")));
+        QFile drawing(folder.filePath(QStringLiteral("drawing.png")));
+        QVERIFY(drawing.open(QIODevice::WriteOnly));
+        drawing.write("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>");
+        drawing.close();
+
+        // Act
+        files.quickLook(folder.filePath(QStringLiteral("shot.png")));
+        files.quickLook(folder.filePath(QStringLiteral("drawing.png")));
+        files.quickLook(folder.filePath(QStringLiteral("drawing.svg")));
+
+        // Assert
+        QTRY_COMPARE(downloads.of(LongSession::id()).size(), 1);
+        QCOMPARE(downloads.of(LongSession::id()).constFirst().failure, TranscriptImages::notAnImage());
+        QCOMPARE(shown.size(), 1);
+        QCOMPARE(quickLook.name(), QStringLiteral("shot.png"));
+        QVERIFY(files.isImage(QStringLiteral("screens/Shot.JPG")));
+        QVERIFY(!files.isImage(QStringLiteral("drawing.svg")));
     }
 };
 

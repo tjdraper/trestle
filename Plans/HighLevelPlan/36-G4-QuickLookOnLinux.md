@@ -18,10 +18,18 @@ Linux has nothing like the Mac's Quick Look, so G3 opens an image in the desktop
 
 **Safety:** an agent can save an image from anywhere, so it's drawn in the sandboxed web engine, from bytes the app passes in, never by the app's own image code. The page follows the transcript's rules (§10): the same content security policy, nothing from the network, and one port to the app.
 
-## To settle first
+## Settled
 
-- **Whether it can be resized.** A window that opens at a fixed size can't be. Try lifting the limit once it's open, and see whether Hyprland keeps it floating and centered. If it doesn't, it stays a fixed size.
-- **Where its page lives:** one more file in the transcript's bundle, which the Apple apps would carry without using, or a small page of the Linux app's own.
-- **The largest image it takes.** The transcript stops at 5 MB, and a screenshot of a large display can be more.
+- **It can be resized.** It opens at a fixed size, which Hyprland floats and centers, and lifts the limit half a second later. Hyprland keeps it floating, and a person can resize it, but ignores the app resizing it afterwards, so another image keeps the window's size.
+- **Its page lives in the transcript's bundle,** as `Transcript/src/quickLook/`, so it gets Biome, `tsc`, and the happy-dom tests. `Scripts/bundle-transcript.sh` copies only the transcript's three files, so the Apple apps don't carry it. `TranscriptSource` serves it from a host of its own, so it's an origin apart from every transcript.
+- **The largest image is 50 MB.** The bytes cross to the page as base64 through `runJavaScript`, as the transcript's do. A larger one is refused with its reason, in the downloads bar, and Open still opens it. An image on another runner is read whole before its size is checked, since the downloads bar reads it.
+- **What counts as an image** is its bytes, never its name: the app checks them with the MIME database's magic, and the page draws only those four types and shows "This image can't be shown" when the engine can't decode them. The path menu offers Quick Look by the name alone, before anything is read.
+- **Copy Image** puts the image's own bytes on the clipboard under their type, so nothing decodes them on the way. The composer now attaches an image copied that way as it is, so an image copied from Quick Look pastes into a prompt.
+
+## Checked on Clu
+
+From a session in a small tiled window, beside two terminals: the image attached in the transcript, a JPEG pasted into the composer, and `small.png` and `fake.png` from a session on Ivy. Each opened in a floating window above the tiled ones; zoom at the pointer, panning, double click, Copy Image (the same bytes on the clipboard), Save As… (the same bytes on the disk), and Space and Escape all worked; another image took the place of the one showing; `fake.png`, text named like a PNG, was refused in the downloads bar and never drawn. Open hands the file to the desktop, which asked which app to use, as G3's Open does.
+
+**Quick Look's window has an app ID of its own,** `trestle-quick-look`, so a window manager's rules for Trestle's other windows leave it alone. Qt has no app ID per window, and gives a window the app's desktop file name each time it's shown, so `QuickLook::bringForward` changes that name just around `show()`. `packaging/trestle-quick-look.desktop`, hidden from the launcher, gives it the app's name and icon. On Clu, TJ's `remember-geometry.lua` had been putting every floating `trestle` window where the main window last was, Quick Look included, and saving Quick Look's place over the main window's. On an Omarchy floating workspace, the mode takes Quick Look as one of its own windows, since it doesn't float on its own account: it sits centered in the mode's 1100x760 slot, stepped by the mode's cascade, and is tiled if the workspace stops floating while it's open. TJ's `hyprland.lua` gives it `o.window("^trestle-quick-look$", { float = true })` and `center = true`, as Omarchy gives Omaview, since `remember-geometry.lua` would otherwise remember it as it does every window the mode floats. Nobody else needs a rule.
 
 **Done when:** on Clu, from a session in a small tiled window, an image in the transcript, an attached image, and an image file on Ivy each open in a large floating window above the tiled ones, and zoom, pan, save, copy, and close from there; a file that isn't one of these images is never drawn; and a test shows the page loads nothing from the network.

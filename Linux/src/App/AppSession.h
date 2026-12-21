@@ -5,6 +5,7 @@
 #include "Dashboard/SessionCommands.h"
 #include "FirstRun/FirstRun.h"
 #include "Pairing/DeviceKeyring.h"
+#include "QuickLook/QuickLook.h"
 #include "Runners/RunnersStore.h"
 #include "Runners/ThisComputer/LocalRunnerService.h"
 #include "Session/Files/FileDownloads.h"
@@ -30,6 +31,7 @@ class AppSession : public QObject {
     Q_PROPERTY(SessionCommands* commands READ commands CONSTANT)
     Q_PROPERTY(SessionSettings* sessionSettings READ sessionSettings CONSTANT)
     Q_PROPERTY(FileDownloads* downloads READ downloads CONSTANT)
+    Q_PROPERTY(QuickLook* quickLook READ quickLook CONSTANT)
     Q_PROPERTY(SessionTabs* tabs READ tabs CONSTANT)
     Q_PROPERTY(CommandPalette* palette READ palette CONSTANT)
 
@@ -58,6 +60,7 @@ public:
     [[nodiscard]] SessionCommands* commands() { return &m_commands; }
     [[nodiscard]] SessionSettings* sessionSettings() { return &m_sessionSettings; }
     [[nodiscard]] FileDownloads* downloads() { return &m_downloads; }
+    [[nodiscard]] QuickLook* quickLook() { return &m_quickLook; }
     [[nodiscard]] SessionTabs* tabs() { return &m_tabs; }
     [[nodiscard]] CommandPalette* palette() { return &m_palette; }
 
@@ -73,6 +76,7 @@ private:
     SessionCommands m_commands;
     SessionSettings m_sessionSettings;
     FileDownloads m_downloads;
+    QuickLook m_quickLook;
     SessionTabs m_tabs;
     CommandPalette m_palette;
 };

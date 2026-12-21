@@ -24,8 +24,11 @@ const options = {
 
 const result = await build({ ...options, entryPoints: ["src/transcript.ts", "src/transcript.css"], outdir });
 await copyFile("src/index.html", `${outdir}/index.html`);
+// The Linux app's Quick Look window. The Apple apps use the system's Quick Look, and don't carry it.
+const quickLook = await build({ ...options, entryPoints: ["src/quickLook/quickLook.ts", "src/quickLook/quickLook.css"], outdir });
+await copyFile("src/quickLook/index.html", `${outdir}/quickLook.html`);
 
-if (result.warnings.length > 0) {
+if (result.warnings.length > 0 || quickLook.warnings.length > 0) {
     process.exit(1);
 }
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Trestle Quick Look
+Comment=An image from a Trestle session, shown larger
+Exec=trestle-app
+Icon=trestle
+Terminal=false
+NoDisplay=true
+StartupWMClass=trestle-quick-look

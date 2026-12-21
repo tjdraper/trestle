@@ -102,6 +102,7 @@ qt_add_qml_module(trestle-app
         Pairing/AddRunnerSheet.qml
         Pairing/DevicesSection.qml
         Pairing/PairDeviceSheet.qml
+        QuickLook/QuickLookWindow.qml
         Runners/Login/LineLoginSheet.qml
         Runners/Login/LineLoginSteps.qml
         Runners/Login/LinesSection.qml
@@ -169,6 +170,7 @@ qt_add_qml_module(trestle-app
         Pairing/DeviceRow.cpp Pairing/DeviceRow.h
         Pairing/PairDeviceForm.cpp Pairing/PairDeviceForm.h
         Pairing/QRCode.cpp Pairing/QRCode.h
+        QuickLook/QuickLook.cpp QuickLook/QuickLook.h
         Runners/Login/LineLogin.cpp Runners/Login/LineLogin.h
         Runners/Login/LineRow.cpp Runners/Login/LineRow.h
         Runners/RunnerLink.cpp Runners/RunnerLink.h
@@ -210,6 +212,7 @@ qt_add_resources(trestle-app transcript
     PREFIX /transcript
     BASE ${TRESTLE_TRANSCRIPT}
     FILES ${TRESTLE_TRANSCRIPT}/index.html ${TRESTLE_TRANSCRIPT}/transcript.css ${TRESTLE_TRANSCRIPT}/transcript.js
+        ${TRESTLE_TRANSCRIPT}/quickLook.html ${TRESTLE_TRANSCRIPT}/quickLook.css ${TRESTLE_TRANSCRIPT}/quickLook.js
 )
 
 # QML compiled to C++ calls Qt's private API, which can change in any Qt minor. The
@@ -221,7 +224,7 @@ set_target_properties(trestle-app PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-by
 target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSION}")
 # QML type registration includes each QML_ELEMENT's header by its bare name, so every
 # folder with one is on the include path.
-target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Pairing Runners
+target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Pairing QuickLook Runners
     Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme)
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent
@@ -232,7 +235,9 @@ trestle_strict(trestle-app)
 
 include(GNUInstallDirs)
 install(TARGETS trestle-app RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES ../packaging/trestle.desktop
+# Quick Look's window has an app ID of its own (QuickLook::bringForward), and this entry gives it the
+# app's name and icon, without a second item in the launcher.
+install(FILES ../packaging/trestle.desktop ../packaging/trestle-quick-look.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES ../packaging/trestle.svg
     DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

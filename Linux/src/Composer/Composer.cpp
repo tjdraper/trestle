@@ -3,6 +3,7 @@
 #include "Runners/FailureText.h"
 #include "Session/Bar/FormQuestion.h"
 #include "Session/SessionSending.h"
+#include "Session/Transcript/TranscriptImages.h"
 #include "Shared/PortalFileChooser.h"
 
 #include <QClipboard>
@@ -15,8 +16,8 @@
 #include <algorithm>
 #include <utility>
 
-Composer::Composer(FileDownloads& downloads, QObject* parent)
-    : QObject(parent), m_downloads(downloads), m_completer(m_prompt, [this] {
+Composer::Composer(FileDownloads& downloads, QuickLook& quickLook, QObject* parent)
+    : QObject(parent), m_downloads(downloads), m_quickLook(quickLook), m_completer(m_prompt, [this] {
           return PromptCompleter::Place{.connection = link() == nullptr ? nullptr : link()->connection(), .folder = sessionFolder()};
       }) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
@@ -466,6 +467,13 @@ void Composer::remove(PromptAttachment* attachment) {
 }
 
 void Composer::open(PromptAttachment* attachment) {
+    if (TranscriptImages::draws(attachment->mimeType())) {
+        const bool isShown = attachment->path().isEmpty() ? m_quickLook.show(attachment->data(), attachment->name())
+                                                          : !m_quickLook.showFile(attachment->path()).has_value();
+        if (isShown) {
+            return;
+        }
+    }
     const QString file = attachment->path().isEmpty() ? m_downloads.keep(attachment->name(), attachment->data()) : attachment->path();
     if (!file.isEmpty()) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(file));

@@ -12,14 +12,15 @@ SessionTab::SessionTab(QObject* parent) : QObject(parent), m_key(dashboardKey) {
 }
 
 SessionTab::SessionTab(const SessionContext& context, const SessionReference& reference, QObject* parent)
-    : QObject(parent), m_composer(new Composer(context.downloads, this)) {
+    : QObject(parent), m_composer(new Composer(context.downloads, context.quickLook, this)) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     showSession(context, new SessionFollower(context.runners, reference));
 }
 
 SessionTab::SessionTab(const SessionContext& context, const QString& runnerId, const QString& folder, QObject* parent)
     : QObject(parent), m_key(QStringLiteral("draft|") + QUuid::createUuid().toString(QUuid::WithoutBraces)),
-      m_draft(new SessionDraft(context.runners, runnerId, folder, this)), m_composer(new Composer(context.downloads, this)) {
+      m_draft(new SessionDraft(context.runners, runnerId, folder, this)),
+      m_composer(new Composer(context.downloads, context.quickLook, this)) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     m_composer->sendTo(m_draft);
     connect(m_draft, &SessionDraft::started, this, [this, context](SessionFollower* follower) {
@@ -34,7 +35,7 @@ void SessionTab::showSession(const SessionContext& context, SessionFollower* fol
     follower->setParent(this);
     m_key = follower->reference().key();
     m_follower = follower;
-    m_files = new SessionFiles(*follower, context.downloads, this);
+    m_files = new SessionFiles(*follower, context.downloads, context.quickLook, this);
     m_transcript = new TranscriptBridge(*follower, *m_files, context.settings, context.runners, this);
     m_bar = new SessionBar(*follower, this);
     for (QObject* shown : QObjectList{follower, m_files, m_transcript, m_bar}) {

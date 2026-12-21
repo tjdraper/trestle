@@ -55,6 +55,10 @@ The transcript posts objects to WebKit's `trestle` message handler, or as JSON s
 | `scrolled` | `atEnd` | Whether the end of the session is in view, such as to show a button that jumps to it. |
 | `painted` | | The page has drawn everything that arrived before `caughtUp`. The app ends its measure of opening the session. |
 
+## Quick Look's page
+
+`src/quickLook/` is a second page in the bundle, for the Linux app's Quick Look window (G4): one image, drawn fitted, which scrolling or pinching zooms at the pointer, dragging pans, and a double click switches between fitted and its real size. The Apple apps use the system's Quick Look and don't carry it. It runs under the same content security policy, draws only PNG, JPEG, GIF, and WebP bytes the app passes in, as a `blob:` URL, and loads nothing. The app calls `window.quickLook.receive` with `show` (`data`, `mimeType`), `clear`, and `appearance`, and the page posts `ready`, `shown` (`width`, `height`, in the image's pixels), `failed`, and `close`, when Space or Escape is pressed, to `window.trestleHost`.
+
 ## Working on it
 
 `npm run dev` builds the page and a dev page that plays the app's part, and serves it at http://127.0.0.1:8417/. Its menu switches between a session showing every element, one holding hostile content, one of 5,000 messages, and each fixture in `Protocol/fixtures/`, and between light and dark. `?sample=<name>` and `?scheme=light|dark` pick them from the URL, and `?bench=1` runs the benchmark against §10's targets and shows the results in the bar. `window.dev` has the same measurements for a script driving the page.

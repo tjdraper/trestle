@@ -31,7 +31,7 @@ include(cmake/Dependencies.cmake)
 
 # A copy `bin/build` refreshes only when the bundle changed, so the app isn't linked again for nothing.
 set(TRESTLE_TRANSCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/build/transcript)
-if(NOT EXISTS ${TRESTLE_TRANSCRIPT}/transcript.js)
+if(NOT EXISTS ${TRESTLE_TRANSCRIPT}/transcript.js OR NOT EXISTS ${TRESTLE_TRANSCRIPT}/quickLook.js)
     message(FATAL_ERROR "The transcript isn't built. Build with bin/build, which builds it first.")
 endif()
 

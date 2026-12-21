@@ -16,7 +16,7 @@ if command -v npm >/dev/null; then
         npm run build --silent
     )
     mkdir -p "$ROOT/build/transcript"
-    for FILE in index.html transcript.css transcript.js; do
+    for FILE in index.html transcript.css transcript.js quickLook.html quickLook.css quickLook.js; do
         cmp -s "$ROOT/../Transcript/build/bundle/$FILE" "$ROOT/build/transcript/$FILE" ||
             cp "$ROOT/../Transcript/build/bundle/$FILE" "$ROOT/build/transcript/$FILE"
     done

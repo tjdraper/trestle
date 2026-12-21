@@ -45,7 +45,9 @@ QStringList positions(const SessionFollower* follower) {
 struct Open {
     explicit Open(FakeRunner& runner) : runners(keyring, runner.link(true)), tabs(context(), file()) { closesWindows(); }
 
-    [[nodiscard]] SessionContext context() { return {.runners = runners, .settings = settings, .downloads = downloads}; }
+    [[nodiscard]] SessionContext context() {
+        return {.runners = runners, .settings = settings, .downloads = downloads, .quickLook = quickLook};
+    }
 
     [[nodiscard]] QString file() const { return folder.filePath(QStringLiteral("open-windows.json")); }
     void closesWindows() {
@@ -76,6 +78,7 @@ struct Open {
     QSettings store{folder.filePath(QStringLiteral("settings.conf")), QSettings::IniFormat};
     SessionSettings settings{store};
     FileDownloads downloads{folder.filePath(QStringLiteral("downloads"))};
+    QuickLook quickLook{downloads};
     SessionTabs tabs;
 };
 

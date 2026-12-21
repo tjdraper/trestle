@@ -8,13 +8,14 @@
 #include <QWebEngineUrlSchemeHandler>
 #include <QtQmlIntegration>
 
-// Where the transcript's page comes from: the bundle's own files, under a scheme of its own, so the
-// page's `default-src 'self'` covers the bundle and nothing else (§10 of the plan).
+// Where the transcript's page and Quick Look's come from: the bundle's own files, under a scheme of its
+// own, so each page's `default-src 'self'` covers its own files and nothing else (§10 of the plan).
 class TranscriptSource : public QObject {
     Q_OBJECT
     QML_ELEMENT
 
     Q_PROPERTY(QUrl url READ url CONSTANT)
+    Q_PROPERTY(QUrl quickLookUrl READ quickLookUrl CONSTANT)
     // Gives the page `window.trestleHost` before its own script runs.
     Q_PROPERTY(QString hostScript READ hostScript CONSTANT)
 
@@ -25,19 +26,20 @@ public:
     static void registerScheme();
 
     [[nodiscard]] static QUrl url();
+    [[nodiscard]] static QUrl quickLookUrl();
     [[nodiscard]] static QString hostScript();
     // Serves the bundle to a profile, and blocks everything else it would load.
     Q_INVOKABLE void install(QQuickWebEngineProfile* profile);
 
 private:
-    // Serves the transcript bundle's three files, and nothing else.
+    // Serves each page's three files from the transcript's bundle, and nothing else.
     class Files : public QWebEngineUrlSchemeHandler {
     public:
         using QWebEngineUrlSchemeHandler::QWebEngineUrlSchemeHandler;
         void requestStarted(QWebEngineUrlRequestJob* job) override;
     };
 
-    // Blocks every load but the bundle's and the images the page draws from bytes it holds, as a second
+    // Blocks every load but the pages' and the images they draw from bytes they hold, as a second
     // guard behind the content security policy.
     class Guard : public QWebEngineUrlRequestInterceptor {
     public:

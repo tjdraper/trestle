@@ -1,5 +1,6 @@
 import { post } from "./bridge.ts";
 import { h } from "./dom.ts";
+import { imageURL } from "./imageBytes.ts";
 import { asNumber, asRecord, asString, type JsonRecord } from "./json.ts";
 import { pathElement, pathFromFileURL } from "./paths.ts";
 import { longPress } from "./press.ts";
@@ -8,30 +9,6 @@ import { longPress } from "./press.ts";
 // transcript already holds. A Markdown image's URL is never given to the page to load: a request for a
 // URL from agent output could send data out. The app fetches it after a person agrees, and passes the
 // bytes in (§10 of the plan).
-
-const drawableTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
-function decodeBase64(data: string): Uint8Array<ArrayBuffer> | undefined {
-    try {
-        const binary = atob(data);
-        const bytes = new Uint8Array(binary.length);
-        for (let index = 0; index < binary.length; index++) {
-            bytes[index] = binary.charCodeAt(index);
-        }
-        return bytes;
-    } catch {
-        return undefined;
-    }
-}
-
-function objectURL(data: string, mimeType: string): string | undefined {
-    const type = mimeType === "image/jpg" ? "image/jpeg" : mimeType;
-    if (!drawableTypes.has(type)) {
-        return undefined;
-    }
-    const bytes = decodeBase64(data);
-    return bytes ? URL.createObjectURL(new Blob([bytes], { type })) : undefined;
-}
 
 // A drawn image opens larger in the app, from the bytes the transcript holds, since the page can't
 // read a blob: URL back under its content security policy.
@@ -68,7 +45,7 @@ const allURLs = new Set<string>();
 export function acpImage(block: object, data: string, mimeType: string): HTMLElement {
     let url = contentURLs.get(block);
     if (url === undefined) {
-        url = objectURL(data, mimeType) ?? null;
+        url = imageURL(data, mimeType) ?? null;
         contentURLs.set(block, url);
         if (url) {
             allURLs.add(url);
@@ -382,7 +359,7 @@ export function imageLoaded(requestId: string, data: string, mimeType: string): 
         return;
     }
     pendingRequests.delete(requestId);
-    const loaded = objectURL(data, mimeType);
+    const loaded = imageURL(data, mimeType);
     if (loaded) {
         allURLs.add(loaded);
         remoteImages.set(sourceKey, { state: "loaded", objectURL: loaded, data, mimeType });

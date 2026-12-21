@@ -62,7 +62,8 @@ struct Sending {
     QTemporaryDir folder;
     FileDownloads downloads{folder.filePath(QStringLiteral("downloads"))};
     LongSession session;
-    Composer composer{downloads};
+    QuickLook quickLook{downloads};
+    Composer composer{downloads, quickLook};
 };
 
 } // namespace
@@ -172,6 +173,24 @@ private slots:
         QCOMPARE(pasted.size(), 2);
         QCOMPARE(pasted.constFirst()->mimeType(), QStringLiteral("image/png"));
         QCOMPARE(pasted.constLast()->name(), QStringLiteral("Pasted Text.txt"));
+    }
+
+    void anImageCopiedAsItsBytesAttachesAsItIs() {
+        // Arrange
+        const QByteArray jpeg = QByteArrayLiteral("\xFF\xD8\xFF\xE0 bytes of a JPEG");
+        QMimeData copied;
+        copied.setData(QStringLiteral("image/jpeg"), jpeg);
+
+        // Act
+        const bool canRead = PromptAttachment::canRead(copied);
+        const QList<PromptAttachment*> pasted = PromptAttachment::reading(copied, this);
+
+        // Assert
+        QVERIFY(canRead);
+        QCOMPARE(pasted.size(), 1);
+        QCOMPARE(pasted.constFirst()->mimeType(), QStringLiteral("image/jpeg"));
+        QCOMPARE(pasted.constFirst()->data(), jpeg);
+        QCOMPARE(pasted.constFirst()->name(), QStringLiteral("Pasted Image.jpg"));
     }
 
     void commandsAndFilesCompleteAndAMentionSendsAsALink() {

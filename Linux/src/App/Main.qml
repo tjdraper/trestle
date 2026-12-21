@@ -24,6 +24,10 @@ QtObject {
         session: root.session
     }
 
+    property QuickLookWindow quickLook: QuickLookWindow {
+        session: root.session
+    }
+
     property FirstRunWindow welcome: FirstRunWindow {
         session: root.session
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 class FileDownloads;
+class QuickLook;
 class RunnersStore;
 class SessionSettings;
 
@@ -9,4 +10,5 @@ struct SessionContext {
     RunnersStore& runners;
     SessionSettings& settings;
     FileDownloads& downloads;
+    QuickLook& quickLook;
 };

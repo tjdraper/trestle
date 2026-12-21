@@ -1,0 +1,66 @@
+/* The app sets these from its theme, as it does for the transcript. */
+:root {
+    color-scheme: light dark;
+    --font-body: system-ui, sans-serif;
+    --font-size: 13px;
+    --text-secondary: light-dark(#6e6e73, #a1a1a6);
+    --background: light-dark(#ffffff, #1e1e1e);
+}
+
+:root[data-scheme="light"] {
+    color-scheme: light;
+}
+
+:root[data-scheme="dark"] {
+    color-scheme: dark;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    /* The page zooms the image itself, never the whole page. */
+    touch-action: none;
+    background: var(--background);
+    font-family: var(--font-body);
+    font-size: var(--font-size);
+    user-select: none;
+}
+
+#stage {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+}
+
+#stage.can-pan {
+    cursor: grab;
+}
+
+#stage.panning {
+    cursor: grabbing;
+}
+
+#stage img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    max-width: none;
+    -webkit-user-drag: none;
+}
+
+/* Past its real size, each of the image's pixels shows as a square, as an image viewer shows them. */
+#stage img.magnified {
+    image-rendering: pixelated;
+}
+
+.unavailable {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+}

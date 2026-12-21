@@ -159,7 +159,7 @@ void TranscriptBridge::receive(const QString& message) {
     } else if (type == u"loadRunnerImage") {
         loadRunnerImage(text(u"requestId"), text(u"path"));
     } else if (type == u"previewImage") {
-        m_files.previewImage(QByteArray::fromBase64(text(u"data").toLatin1()), text(u"mimeType"), text(u"name"));
+        m_files.previewImage(QByteArray::fromBase64(text(u"data").toLatin1()), text(u"name"));
     } else if (type == u"fileMenu") {
         emit fileMenuRequested(text(u"path"), posted.value(u"x").toDouble(), posted.value(u"y").toDouble());
     }

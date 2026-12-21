@@ -66,7 +66,7 @@ Check off a slice here when its "done when" is true.
 - [x] [G1. The Linux app and its runners](33-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
 - [x] [G2. The Linux dashboard, tabs, and windows](34-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
 - [x] [G3. The Linux session view and composer](35-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
-- [ ] [G4. Quick Look on Linux](36-G4-QuickLookOnLinux.md): UI, 1 session
+- [x] [G4. Quick Look on Linux](36-G4-QuickLookOnLinux.md): UI, 1 session
 - [ ] [G5. Linux notifications](37-G5-LinuxNotifications.md): Mixed, 1 session
 - [ ] [G6. Linux packages and updates](38-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 

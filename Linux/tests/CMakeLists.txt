@@ -97,7 +97,7 @@ set(PALETTE_SOURCES
 qt_add_library(SessionTabSources STATIC ${SESSION_SOURCES}
     ${APP}/Composer/Composer.cpp ${APP}/Composer/ContextFullness.cpp ${APP}/Composer/MarkdownFence.cpp
     ${APP}/Composer/MarkdownFormatting.cpp ${APP}/Composer/MarkdownHighlighter.cpp ${APP}/Composer/MarkdownQuote.cpp
-    ${APP}/Composer/PromptAttachment.cpp
+    ${APP}/Composer/PromptAttachment.cpp ${APP}/QuickLook/QuickLook.cpp
     ${APP}/Composer/PromptCompleter.cpp ${APP}/Composer/PromptCompletion.cpp ${APP}/Composer/PromptDocument.cpp
     ${APP}/Composer/SessionPickers.cpp ${APP}/NewSession/SessionDraft.cpp
     ${APP}/Session/Bar/FormAnswers.cpp ${APP}/Session/Bar/FormQuestion.cpp ${APP}/Session/Bar/SessionBar.cpp
@@ -140,6 +140,11 @@ trestle_test(ComposerTests
     LIBRARIES SessionTabSources
 )
 
+trestle_test(QuickLookTests
+    SOURCES QuickLook/QuickLookTests.cpp
+    LIBRARIES SessionTabSources
+)
+
 trestle_test(WholePixelsTests
     SOURCES Session/WholePixelsTests.cpp ${APP}/Session/Transcript/WholePixels.cpp ${APP}/Session/Transcript/WholePixels.h
     LIBRARIES Qt6::Quick
@@ -155,6 +160,7 @@ qt_add_resources(TranscriptPageTests transcript
     PREFIX /transcript
     BASE ${TRESTLE_TRANSCRIPT}
     FILES ${TRESTLE_TRANSCRIPT}/index.html ${TRESTLE_TRANSCRIPT}/transcript.css ${TRESTLE_TRANSCRIPT}/transcript.js
+        ${TRESTLE_TRANSCRIPT}/quickLook.html ${TRESTLE_TRANSCRIPT}/quickLook.css ${TRESTLE_TRANSCRIPT}/quickLook.js
 )
 
 trestle_test(CommandPaletteTests

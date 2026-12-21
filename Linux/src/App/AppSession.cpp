@@ -6,8 +6,8 @@
 AppSession::AppSession(QSettings& settings, const QString& stateFolder, const QString& downloadsFolder)
     : m_runners(m_keyring, RunnerLink::local()), m_localRunner(LocalRunnerService::Programs::find()), m_firstRun(settings),
       m_dashboard(m_runners, settings), m_commands(m_dashboard, [](const QString& text) { QGuiApplication::clipboard()->setText(text); }),
-      m_sessionSettings(settings), m_downloads(downloadsFolder),
-      m_tabs({.runners = m_runners, .settings = m_sessionSettings, .downloads = m_downloads},
+      m_sessionSettings(settings), m_downloads(downloadsFolder), m_quickLook(m_downloads),
+      m_tabs({.runners = m_runners, .settings = m_sessionSettings, .downloads = m_downloads, .quickLook = m_quickLook},
              stateFolder + QStringLiteral("/open-windows.json")),
       m_palette(m_runners, m_tabs, stateFolder + QStringLiteral("/command-palette.json")) {
     connect(&m_localRunner, &LocalRunnerService::installed, m_runners.local(), &RunnerLink::reconnect);

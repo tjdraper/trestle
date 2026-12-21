@@ -19,6 +19,12 @@ FittedMenu {
     MenuSeparator {}
 
     CommandItem {
+        text: qsTr("Quick Look")
+        isOffered: fileMenu.files?.isImage(fileMenu.path) ?? false
+        onTriggered: fileMenu.files.quickLook(fileMenu.path)
+    }
+
+    CommandItem {
         text: qsTr("Open")
         onTriggered: fileMenu.files.open(fileMenu.path)
     }

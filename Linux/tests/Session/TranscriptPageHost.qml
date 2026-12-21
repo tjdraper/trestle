@@ -6,6 +6,9 @@ WebEngineView {
     id: page
     property var source
     property var port
+    // The transcript's page unless it names another.
+    property url address
+    readonly property string loaded: address.toString() !== "" ? address.toString() : source.url.toString()
     property var results: ({})
     property var navigations: []
     width: 600
@@ -22,14 +25,14 @@ WebEngineView {
         host.worldId = WebEngineScript.MainWorld;
         host.sourceCode = source.hostScript;
         userScripts.insert(host);
-        url = source.url;
+        url = loaded;
     }
     function run(script) { runJavaScript(script); }
     function ask(name, script) {
         runJavaScript(script, answer => { const all = results; all[name] = String(answer); results = all; });
     }
     onNavigationRequested: request => {
-        if (request.url.toString() !== source.url.toString()) {
+        if (request.url.toString() !== loaded) {
             navigations = navigations.concat(request.url.toString());
             request.reject();
         }

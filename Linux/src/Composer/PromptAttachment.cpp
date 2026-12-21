@@ -2,6 +2,7 @@
 
 #include "Protocol/AttachmentUpload.h"
 #include "Runners/FailureText.h"
+#include "Session/Transcript/TranscriptImages.h"
 
 #include <QBuffer>
 #include <QFile>
@@ -12,6 +13,7 @@
 #include <QPointer>
 #include <QQmlEngine>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -36,9 +38,20 @@ PromptAttachment* PromptAttachment::pasted(const QString& name, const QString& m
     return attachment;
 }
 
+namespace {
+
+// An image copied as its own bytes, as Quick Look copies one, which attaches as it is.
+QString heldImageType(const QMimeData& data) {
+    const QStringList formats = data.formats();
+    const auto held = std::ranges::find_if(formats, TranscriptImages::draws);
+    return held == formats.end() ? QString() : *held;
+}
+
+} // namespace
+
 bool PromptAttachment::canRead(const QMimeData& data) {
     const QList<QUrl> urls = data.urls();
-    return (!urls.isEmpty() && urls.constFirst().isLocalFile()) || (data.hasImage() && !data.hasText());
+    return (!urls.isEmpty() && urls.constFirst().isLocalFile()) || ((data.hasImage() || !heldImageType(data).isEmpty()) && !data.hasText());
 }
 
 QList<PromptAttachment*> PromptAttachment::reading(const QMimeData& data, QObject* parent) {
@@ -56,6 +69,9 @@ QList<PromptAttachment*> PromptAttachment::reading(const QMimeData& data, QObjec
         if (text.size() > longPasteLength) {
             attachments.append(pasted(tr("Pasted Text.txt"), QStringLiteral("text/plain"), text.toUtf8(), parent));
         }
+    } else if (const QString type = heldImageType(data); !type.isEmpty()) {
+        const QString suffix = QMimeDatabase().mimeTypeForName(type).preferredSuffix();
+        attachments.append(pasted(tr("Pasted Image.%1").arg(suffix), type, data.data(type), parent));
     } else if (data.hasImage()) {
         QByteArray png;
         QBuffer buffer(&png);

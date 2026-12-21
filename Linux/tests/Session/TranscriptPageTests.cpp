@@ -4,7 +4,9 @@
 #include "Session/Transcript/TranscriptPort.h"
 #include "Session/Transcript/TranscriptSource.h"
 
+#include <QBuffer>
 #include <QFile>
+#include <QImage>
 #include <QJSValue>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -19,9 +21,12 @@
 namespace {
 
 struct Shown {
-    Shown() {
+    explicit Shown(const QUrl& address = {}) {
         component.loadUrl(QUrl::fromLocalFile(QStringLiteral(PAGE_FILES "/TranscriptPageHost.qml")));
         page.reset(qobject_cast<QQuickItem*>(component.create()));
+        if (page) {
+            page->setProperty("address", address);
+        }
     }
 
     [[nodiscard]] bool load() {
@@ -75,7 +80,8 @@ private slots:
         QSettings store(folder.filePath(QStringLiteral("settings.conf")), QSettings::IniFormat);
         SessionSettings settings(store);
         FileDownloads downloads(folder.filePath(QStringLiteral("downloads")));
-        SessionFiles files(*session.follower, downloads);
+        QuickLook quickLook(downloads);
+        SessionFiles files(*session.follower, downloads, quickLook);
         TranscriptBridge bridge(*session.follower, files, settings, *session.runners);
         connect(&bridge, &TranscriptBridge::scriptReady, &bridge, [&shown](const QString& script) { shown.run(script); });
         connect(&shown.port, &TranscriptPort::posted, &bridge, &TranscriptBridge::receive);
@@ -103,9 +109,16 @@ private slots:
         QCOMPARE(session.runner.asked.size() - session.pieces().size(), before);
     }
 
+    void thePageLoadsNothingAndGoesNowhere_data() {
+        QTest::addColumn<QUrl>("address");
+        QTest::newRow("transcript") << TranscriptSource::url();
+        QTest::newRow("Quick Look") << TranscriptSource::quickLookUrl();
+    }
+
     void thePageLoadsNothingAndGoesNowhere() {
         // Arrange
-        Shown shown;
+        QFETCH(QUrl, address);
+        Shown shown(address);
         QVERIFY(shown.load());
 
         // Act
@@ -118,8 +131,32 @@ private slots:
             QVERIFY2(shown.becomes(QStringLiteral("window.seen.%1").arg(QLatin1String(name)), QStringLiteral("refused")), name);
         }
         QCOMPARE(shown.ask(QStringLiteral("String(window.seen.inline)")), QStringLiteral("undefined"));
-        QCOMPARE(shown.ask(QStringLiteral("location.href")), TranscriptSource::url().toString());
+        QCOMPARE(shown.ask(QStringLiteral("location.href")), address.toString());
         QCOMPARE(shown.page->property("navigations").toStringList(), QStringList({QStringLiteral("https://example.com/elsewhere")}));
+    }
+
+    void quickLookDrawsOnlyAnImage() {
+        // Arrange
+        Shown shown(TranscriptSource::quickLookUrl());
+        QVERIFY(shown.load());
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        QImage(40, 30, QImage::Format_RGB32).save(&buffer, "PNG");
+        const QByteArray svg = R"(<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>)";
+        const auto show = [&shown](const QByteArray& data, const QString& type) {
+            shown.run(QStringLiteral("quickLook.receive({type: 'show', data: '%1', mimeType: '%2'})")
+                          .arg(QString::fromLatin1(data.toBase64()), type));
+        };
+
+        // Act
+        show(svg, QStringLiteral("image/png"));
+        QTRY_VERIFY(shown.posted.contains(QStringLiteral(R"({"type":"failed"})")));
+        show(png, QStringLiteral("image/png"));
+
+        // Assert
+        QTRY_VERIFY(shown.posted.contains(QStringLiteral(R"({"type":"shown","width":40,"height":30})")));
+        QCOMPARE(shown.ask(QStringLiteral("document.querySelectorAll('img').length")), QStringLiteral("1"));
     }
 
     void thePageReachesOnlyTheOnePort() {
