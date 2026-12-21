@@ -9,13 +9,26 @@ AppSession::AppSession(QSettings& settings, const QString& stateFolder, const QS
       m_sessionSettings(settings), m_downloads(downloadsFolder), m_quickLook(m_downloads),
       m_tabs({.runners = m_runners, .settings = m_sessionSettings, .downloads = m_downloads, .quickLook = m_quickLook},
              stateFolder + QStringLiteral("/open-windows.json")),
-      m_palette(m_runners, m_tabs, stateFolder + QStringLiteral("/command-palette.json")) {
+      m_palette(m_runners, m_tabs, stateFolder + QStringLiteral("/command-palette.json")),
+      m_alerts(m_runners, [this](const SessionReference& reference) {
+          const SessionTab* tab = m_tabs.tab(reference.key());
+          return tab != nullptr && tab->isSeen();
+      }) {
     connect(&m_localRunner, &LocalRunnerService::installed, m_runners.local(), &RunnerLink::reconnect);
     connect(&m_commands, &SessionCommands::openRequested, &m_tabs, &SessionTabs::open);
+    connect(&m_alerts, &SessionAlerts::shown, &m_notifications, &DesktopNotifications::show);
+    connect(&m_alerts, &SessionAlerts::withdrawn, &m_notifications, &DesktopNotifications::withdraw);
+    connect(&m_notifications, &DesktopNotifications::chosen, &m_alerts, &SessionAlerts::choose);
+    connect(&m_alerts, &SessionAlerts::sessionChosen, &m_tabs, &SessionTabs::openChosen);
+    connect(&m_alerts, &SessionAlerts::formChosen, this, [this](const QString& runnerId, const QString& activationToken) {
+        m_runners.choose(runnerId);
+        emit settingsRequested(runnerId, activationToken);
+    });
 }
 
 QCoro::Task<> AppSession::start() {
     m_tabs.restore();
+    m_alerts.start();
     co_await m_localRunner.check();
     co_await m_runners.start();
     const bool runsLocally = m_localRunner.state() == LocalRunnerService::State::On || m_runners.local()->isConnected();
@@ -66,5 +79,5 @@ void AppSession::showSettings(const QString& runnerId) {
     if (!runnerId.isEmpty()) {
         m_runners.choose(runnerId);
     }
-    emit settingsRequested();
+    emit settingsRequested(runnerId, {});
 }

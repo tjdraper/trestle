@@ -1,6 +1,7 @@
 #include "Fixture.h"
 #include "Protocol/AddressRace.h"
 #include "Protocol/DeviceKey.h"
+#include "Protocol/DeviceNotifications.h"
 #include "Protocol/Frame.h"
 #include "Protocol/PairingCode.h"
 #include "Protocol/RunnerConnection.h"
@@ -224,9 +225,7 @@ private slots:
         for (const QString& name : Fixture::names()) {
             for (const Fixture::Step& step : Fixture::load(name).exchange) {
                 const QString method = step.message.value(u"method").toString();
-                // A form outside any session, such as an MCP server's login, shows nowhere yet (G5).
-                const bool isOutside = step.message.value(u"params").toObject().contains(u"lineId");
-                if (!step.isFromRunner || !decoded.contains(method) || (method.startsWith(u"form/") && isOutside)) {
+                if (!step.isFromRunner || !decoded.contains(method)) {
                     continue;
                 }
                 // Act
@@ -261,6 +260,10 @@ private slots:
                     QVERIFY2(RunnerSettings::read(result.value(u"settings").toObject()), qPrintable(name));
                     ++checked;
                 }
+                if (result.contains(u"notifications")) {
+                    QVERIFY2(DeviceNotifications::read(result), qPrintable(name));
+                    ++checked;
+                }
             }
         }
         QVERIFY(checked > 4);
@@ -290,6 +293,54 @@ private slots:
             }
         }
         QVERIFY(sessions > 0 && projects > 0 && hits > 0);
+    }
+
+    void aFormOutsideAnySessionIsTheLines() {
+        // Arrange
+        QList<RunnerNotification::Any> read;
+        for (const Fixture::Step& step : Fixture::load(QStringLiteral("13-subagents-errors-and-rewrites.json")).exchange) {
+            const QJsonObject params = step.message.value(u"params").toObject();
+            if (step.isFromRunner && params.contains(u"lineId")) {
+                // Act
+                read.append(RunnerNotification::read(step.message.value(u"method").toString(), params));
+            }
+        }
+
+        // Assert
+        QVERIFY(read.size() >= 2);
+        const auto* asked = std::get_if<RunnerNotification::LineFormAsked>(&read.constFirst());
+        QVERIFY(asked != nullptr);
+        QCOMPARE(asked->lineId, QStringLiteral("claude"));
+        QCOMPARE(asked->request.kind, PersonRequest::Kind::Form);
+        QCOMPARE(asked->request.request.value(u"mode").toString(), QStringLiteral("url"));
+        for (qsizetype index = 1; index < read.size(); ++index) {
+            const auto* resolved = std::get_if<RunnerNotification::LineFormResolved>(&read.at(index));
+            QVERIFY(resolved != nullptr);
+            QCOMPARE(resolved->formId, asked->request.requestId);
+        }
+    }
+
+    void notificationChoicesSendOnlyWhatChanged() {
+        // Arrange
+        const NotificationChoices current;
+        const NotificationChoices chosen{.needsYou = true, .finished = false, .buildExpiry = true};
+
+        // Act, Assert
+        QCOMPARE(chosen.updateFrom(current), (QJsonObject{{QStringLiteral("finished"), false}}));
+        QVERIFY(current.updateFrom(current).isEmpty());
+    }
+
+    void aBuildExpirySettingIsSentOnlyWhenTheRunnerHasOne() {
+        // Arrange
+        RunnerSettings older;
+        RunnerSettings newer;
+        newer.buildExpiryWarnings = true;
+        RunnerSettings changed = newer;
+        changed.buildExpiryWarnings = false;
+
+        // Act, Assert
+        QVERIFY(older.updateFrom(older).isEmpty());
+        QCOMPARE(changed.updateFrom(newer).value(u"settings").toObject(), (QJsonObject{{QStringLiteral("buildExpiryWarnings"), false}}));
     }
 
     void aSessionLinkIsTheOneTheSpecSays() {

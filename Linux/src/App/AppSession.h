@@ -4,6 +4,8 @@
 #include "Dashboard/DashboardModel.h"
 #include "Dashboard/SessionCommands.h"
 #include "FirstRun/FirstRun.h"
+#include "Notifications/DesktopNotifications.h"
+#include "Notifications/SessionAlerts.h"
 #include "Pairing/DeviceKeyring.h"
 #include "QuickLook/QuickLook.h"
 #include "Runners/RunnersStore.h"
@@ -65,7 +67,8 @@ public:
     [[nodiscard]] CommandPalette* palette() { return &m_palette; }
 
 signals:
-    void settingsRequested();
+    // `runnerId` is empty for whichever page Settings last showed.
+    void settingsRequested(const QString& runnerId, const QString& activationToken);
 
 private:
     SecretServiceKeyring m_keyring;
@@ -79,4 +82,6 @@ private:
     QuickLook m_quickLook;
     SessionTabs m_tabs;
     CommandPalette m_palette;
+    DesktopNotifications m_notifications;
+    SessionAlerts m_alerts;
 };

@@ -41,6 +41,9 @@ public:
 
     // In a tab after the last of the window in front.
     void open(const SessionReference& reference);
+    // One a person chose outside the app, such as in a notification, with the token that lets its
+    // window come forward.
+    void openChosen(const SessionReference& reference, const QString& activationToken);
     Q_INVOKABLE void showDashboard();
     // Where a new session starts, either of which can be empty.
     Q_INVOKABLE void newSession(const QString& runnerId, const QString& folder);
@@ -73,7 +76,7 @@ public:
     // Every tab, the window in front's first.
     [[nodiscard]] QList<SessionTab*> tabs() const;
     [[nodiscard]] SessionTab* tab(const QString& key) const;
-    void select(SessionTab* tab);
+    void select(SessionTab* tab, const QString& activationToken = {});
 
 signals:
     // A tab or a window opened, closed, or moved, or a tab was selected.
@@ -94,7 +97,7 @@ private:
     void removeWindow(WindowTabs* window);
     void watch(SessionTab* tab) const;
     void openLink(const SessionLink& link);
-    void addToFront(SessionTab* tab);
+    void addToFront(SessionTab* tab, const QString& activationToken = {});
     void closeNow(SessionTab* tab);
     static void discard(SessionTab* tab);
     [[nodiscard]] WindowTabs* windowOf(const SessionTab* tab) const;

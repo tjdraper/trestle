@@ -69,6 +69,19 @@ struct PersonAnswered {
     QJsonObject params;
 };
 
+// A form outside any session, such as an MCP server's login, which its line asks every interactive
+// connection (spec §10).
+struct LineFormAsked {
+    QString lineId;
+    PersonRequest request;
+};
+
+// One answered here or elsewhere, or finished in the browser.
+struct LineFormResolved {
+    QString lineId;
+    QString formId;
+};
+
 struct SessionCaughtUp {
     QString sessionId;
 };
@@ -99,9 +112,9 @@ struct Other {
     QJsonObject params;
 };
 
-using Any =
-    std::variant<Closing, LineChanged, SettingsChanged, LoginPrompt, LoginFinished, PairingCompleted, ProjectsChanged, SessionsChanged,
-                 SessionEvent, PersonAsked, PersonAnswered, SessionCaughtUp, SessionReset, SessionStateChanged, Other>;
+using Any = std::variant<Closing, LineChanged, SettingsChanged, LoginPrompt, LoginFinished, PairingCompleted, ProjectsChanged,
+                         SessionsChanged, SessionEvent, PersonAsked, PersonAnswered, LineFormAsked, LineFormResolved, SessionCaughtUp,
+                         SessionReset, SessionStateChanged, Other>;
 
 // Other for a method the app doesn't decode, and for one whose parameters aren't what the spec says.
 [[nodiscard]] Any read(const QString& method, const QJsonObject& params);

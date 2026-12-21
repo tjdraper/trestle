@@ -9,11 +9,13 @@ std::optional<RunnerSettings> RunnerSettings::read(const QJsonObject& json) {
         !json.value(u"listenAddresses").isArray() || !json.value(u"listenPort").isDouble()) {
         return std::nullopt;
     }
+    const QJsonValue warnings = json.value(u"buildExpiryWarnings");
     return RunnerSettings{
         .allowRunners = json.value(u"allowRunners").toBool(),
         .closeIdleSessionsAfter = json.value(u"closeIdleSessionsAfter").toInt(),
         .listenAddresses = JsonReading::strings(json.value(u"listenAddresses")),
         .listenPort = json.value(u"listenPort").toInt(),
+        .buildExpiryWarnings = warnings.isBool() ? std::optional(warnings.toBool()) : std::nullopt,
     };
 }
 
@@ -30,6 +32,9 @@ QJsonObject RunnerSettings::updateFrom(const RunnerSettings& current) const {
     }
     if (listenPort != current.listenPort) {
         changed.insert(u"listenPort", listenPort);
+    }
+    if (buildExpiryWarnings && buildExpiryWarnings != current.buildExpiryWarnings) {
+        changed.insert(u"buildExpiryWarnings", *buildExpiryWarnings);
     }
     if (changed.isEmpty()) {
         return {};

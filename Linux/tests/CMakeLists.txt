@@ -15,7 +15,7 @@ endfunction()
 
 set(APP ${PROJECT_SOURCE_DIR}/src)
 set(PROTOCOL_SOURCES
-    ${APP}/Protocol/AddressRace.cpp ${APP}/Protocol/AttachmentUpload.cpp ${APP}/Protocol/DeviceKey.cpp ${APP}/Protocol/FileReading.cpp ${APP}/Protocol/Frame.cpp ${APP}/Protocol/JsonReading.cpp
+    ${APP}/Protocol/AddressRace.cpp ${APP}/Protocol/AttachmentUpload.cpp ${APP}/Protocol/DeviceKey.cpp ${APP}/Protocol/DeviceNotifications.cpp ${APP}/Protocol/FileReading.cpp ${APP}/Protocol/Frame.cpp ${APP}/Protocol/JsonReading.cpp
     ${APP}/Protocol/Line.cpp ${APP}/Protocol/MessageTransport.cpp ${APP}/Protocol/PairingCode.cpp ${APP}/Protocol/PersonRequests.cpp ${APP}/Protocol/PinnedKey.cpp
     ${APP}/Protocol/RunnerConnection.cpp ${APP}/Protocol/RunnerDial.cpp ${APP}/Protocol/RunnerNotification.cpp
     ${APP}/Protocol/RunnerSettings.cpp ${APP}/Protocol/SessionFollowing.cpp ${APP}/Protocol/SessionInfo.cpp
@@ -25,8 +25,9 @@ set(PROTOCOL_LIBRARIES Qt6::Core Qt6::Network QCoro6::Core QCoro6::Network OpenS
 # A runner's link and the row types it holds.
 set(RUNNER_LINK_SOURCES
     ${PROTOCOL_SOURCES}
-    ${APP}/Dashboard/RunnerSessions.cpp ${APP}/Pairing/DeviceKeyring.cpp ${APP}/Pairing/DeviceRow.cpp ${APP}/Runners/FailureText.cpp ${APP}/Runners/Login/LineLogin.cpp
-    ${APP}/Runners/Login/LineRow.cpp ${APP}/Runners/RunnerLink.cpp ${APP}/Runners/ThisDevice.cpp
+    ${APP}/Dashboard/RunnerSessions.cpp ${APP}/Notifications/RunnerNotifications.cpp ${APP}/Pairing/DeviceKeyring.cpp ${APP}/Pairing/DeviceRow.cpp
+    ${APP}/Runners/FailureText.cpp ${APP}/Runners/LineForms/LineForms.cpp ${APP}/Runners/Login/LineLogin.cpp ${APP}/Runners/Login/LineRow.cpp
+    ${APP}/Runners/RunnerLink.cpp ${APP}/Runners/ThisDevice.cpp ${APP}/Session/Bar/FormAnswers.cpp ${APP}/Session/Bar/FormQuestion.cpp
 )
 # Every runner the app uses, and the sessions on them.
 set(SESSION_SOURCES
@@ -34,7 +35,7 @@ set(SESSION_SOURCES
     ${APP}/Pairing/AccountPassword.cpp ${APP}/Pairing/PresenceKey.cpp ${APP}/Runners/RunnersStore.cpp
     ${APP}/Session/SessionItem.cpp ${APP}/Session/SessionStatus.cpp
 )
-set(RUNNER_LINK_LIBRARIES ${PROTOCOL_LIBRARIES} Qt6::Qml Qt6::DBus qt6keychain)
+set(RUNNER_LINK_LIBRARIES ${PROTOCOL_LIBRARIES} Qt6::Gui Qt6::Qml Qt6::DBus qt6keychain)
 
 trestle_test(ThemeTests
     SOURCES Theme/ThemeTests.cpp
@@ -100,7 +101,7 @@ qt_add_library(SessionTabSources STATIC ${SESSION_SOURCES}
     ${APP}/Composer/PromptAttachment.cpp ${APP}/QuickLook/QuickLook.cpp
     ${APP}/Composer/PromptCompleter.cpp ${APP}/Composer/PromptCompletion.cpp ${APP}/Composer/PromptDocument.cpp
     ${APP}/Composer/SessionPickers.cpp ${APP}/NewSession/SessionDraft.cpp
-    ${APP}/Session/Bar/FormAnswers.cpp ${APP}/Session/Bar/FormQuestion.cpp ${APP}/Session/Bar/SessionBar.cpp
+    ${APP}/Session/Bar/SessionBar.cpp
     ${APP}/Session/Files/FileDownloads.cpp ${APP}/Session/Files/SessionFiles.cpp ${APP}/Session/Files/ShowInFiles.cpp
     ${APP}/Session/SessionFollower.cpp ${APP}/Session/SessionSending.cpp ${APP}/Session/SessionSettings.cpp
     ${APP}/Session/Transcript/SessionPieceLoader.cpp ${APP}/Session/Transcript/SessionTranscript.cpp
@@ -180,3 +181,9 @@ trestle_test(RunningCopyTests
 )
 target_compile_definitions(RunningCopyTests PRIVATE LAUNCHER="$<TARGET_FILE:RunningCopyLauncher>")
 add_dependencies(RunningCopyTests RunningCopyLauncher)
+
+trestle_test(NotificationsTests
+    SOURCES Notifications/NotificationsTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${SESSION_SOURCES}
+        ${APP}/Notifications/PushKeyForm.cpp ${APP}/Notifications/SessionAlerts.cpp ${APP}/Shared/PortalFileChooser.cpp
+    LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent QCoro6::DBus
+)

@@ -40,7 +40,12 @@ bool allowsReconnecting(const QString& closingReason) {
 } // namespace
 
 RunnerLink::RunnerLink(QString linkId, QString name, bool isLocal, Connect connect)
-    : m_linkId(std::move(linkId)), m_name(std::move(name)), m_isLocal(isLocal), m_connect(std::move(connect)) {
+    : m_linkId(std::move(linkId)), m_name(std::move(name)), m_isLocal(isLocal), m_connect(std::move(connect)),
+      m_notifications([this] { return connection(); }), m_lineForms([this] { return connection(); },
+                                                                    [this](const QString& lineId) {
+                                                                        const std::optional<Line> found = line(lineId);
+                                                                        return found ? found->name : lineId;
+                                                                    }) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
 }
 
@@ -161,6 +166,8 @@ QCoro::Task<std::optional<Failure>> RunnerLink::follow(RunnerConnection::Ptr con
             co_return loaded.failure();
         }
     }
+    // A runner older than notifications refuses it, which leaves the rest working.
+    m_notifications.load(connection);
     const std::optional<Failure> unlisted = co_await m_sessions.load(connection);
     if (unlisted) {
         co_return unlisted;
@@ -236,6 +243,9 @@ void RunnerLink::receive(const RunnerNotification::Any& notification) {
     } else if (const auto* paired = std::get_if<RunnerNotification::PairingCompleted>(&notification)) {
         emit devicePaired(paired->pairingId, paired->device.name);
         loadDevices(m_connection);
+    } else if (std::holds_alternative<RunnerNotification::LineFormAsked>(notification) ||
+               std::holds_alternative<RunnerNotification::LineFormResolved>(notification)) {
+        m_lineForms.receive(notification);
     } else {
         m_sessions.receive(notification, m_connection);
     }

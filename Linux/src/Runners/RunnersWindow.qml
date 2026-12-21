@@ -13,8 +13,13 @@ Window {
     required property AppSession session
     readonly property RunnersStore runners: session.runners
     readonly property RunnerLink chosen: runners.chosen
-    // The sessions' page shows in place of a runner's.
-    property bool showsSessions: false
+    enum Page {
+        Runner,
+        Sessions,
+        Notifications
+    }
+
+    property int page: RunnersWindow.Page.Runner
 
     width: 900
     height: 640
@@ -62,8 +67,15 @@ Window {
                 Layout.fillWidth: true
                 Layout.topMargin: 10
                 text: qsTr("Sessions")
-                highlighted: window.showsSessions
-                onClicked: window.showsSessions = true
+                highlighted: window.page === RunnersWindow.Page.Sessions
+                onClicked: window.page = RunnersWindow.Page.Sessions
+            }
+
+            ItemDelegate {
+                Layout.fillWidth: true
+                text: qsTr("Notifications")
+                highlighted: window.page === RunnersWindow.Page.Notifications
+                onClicked: window.page = RunnersWindow.Page.Notifications
             }
 
             Label {
@@ -88,7 +100,7 @@ Window {
                 Accessible.name: qsTr("Runners")
                 onActiveFocusChanged: {
                     if (activeFocus) {
-                        window.showsSessions = false;
+                        window.page = RunnersWindow.Page.Runner;
                     }
                 }
                 Keys.onUpPressed: window.runners.chosenIndex = list.currentIndex - 1
@@ -100,11 +112,11 @@ Window {
 
                     width: list.width
                     link: modelData
-                    isChosen: modelData === window.chosen && !window.showsSessions
+                    isChosen: modelData === window.chosen && window.page === RunnersWindow.Page.Runner
                     hasFocus: isChosen && list.activeFocus
                     onClicked: {
                         list.forceActiveFocus();
-                        window.showsSessions = false;
+                        window.page = RunnersWindow.Page.Runner;
                         window.runners.chosenIndex = index;
                     }
                 }
@@ -147,14 +159,21 @@ Window {
         SessionSettingsView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: window.showsSessions
+            visible: window.page === RunnersWindow.Page.Sessions
             settings: window.session.sessionSettings
+        }
+
+        NotificationSettingsView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: window.page === RunnersWindow.Page.Notifications
+            runners: window.runners
         }
 
         RunnerDetailView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !window.showsSessions
+            visible: window.page === RunnersWindow.Page.Runner
             link: window.chosen
             localRunner: window.session.localRunner
             onForgetRequested: linkId => window.runners.forget(linkId)

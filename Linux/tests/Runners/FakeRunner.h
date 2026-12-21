@@ -99,6 +99,15 @@ public:
                                                          {QStringLiteral("listenPort"), 4485}}}};
     }
 
+    // What `notifications/get` answers, with no push key.
+    [[nodiscard]] static QJsonObject notifications(bool needsYou = true, bool finished = true, const QString& keyId = {}) {
+        return {{QStringLiteral("notifications"), QJsonObject{{QStringLiteral("needsYou"), needsYou},
+                                                              {QStringLiteral("finished"), finished},
+                                                              {QStringLiteral("buildExpiry"), true}}},
+                {QStringLiteral("push"), QJsonObject{{QStringLiteral("keyId"), keyId.isEmpty() ? QJsonValue() : QJsonValue(keyId)},
+                                                     {QStringLiteral("registered"), false}}}};
+    }
+
     // A session as `sessions/list` gives it, with `fields` in place of its own.
     [[nodiscard]] static QJsonObject session(const QString& id, const QJsonObject& fields = {}) {
         QJsonObject session{{QStringLiteral("sessionId"), QString(QStringLiteral("claude:") + id)},
@@ -150,6 +159,9 @@ private:
         }
         if (method == u"settings/get") {
             return result(settings());
+        }
+        if (method == u"notifications/get") {
+            return result(notifications());
         }
         if (method == u"devices/list") {
             return result({{QStringLiteral("devices"), QJsonArray()}});

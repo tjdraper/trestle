@@ -34,13 +34,30 @@ std::optional<Any> readPersonRequest(const QString& method, const QString& sessi
     return std::nullopt;
 }
 
+std::optional<Any> readLineForm(const QString& method, const QJsonObject& params) {
+    const QString lineId = params.value(u"lineId").toString();
+    const QString formId = params.value(u"formId").toString();
+    if (lineId.isEmpty() || formId.isEmpty()) {
+        return std::nullopt;
+    }
+    if (method == u"form/requested") {
+        return LineFormAsked{
+            .lineId = lineId,
+            .request = {.kind = PersonRequest::Kind::Form, .requestId = formId, .request = params.value(u"request").toObject()}};
+    }
+    if (method == u"form/resolved") {
+        return LineFormResolved{.lineId = lineId, .formId = formId};
+    }
+    return std::nullopt;
+}
+
 // A session's own notifications, which all name it.
 std::optional<Any> readSession(const QString& method, const QJsonObject& params) {
     // `session/reset` names it in the summary it carries, as opening does.
     const QString named = params.value(u"sessionId").toString();
     const QString sessionId = named.isEmpty() ? params.value(u"session").toObject().value(u"sessionId").toString() : named;
     if (sessionId.isEmpty()) {
-        return std::nullopt;
+        return readLineForm(method, params);
     }
     if (method == u"session/event") {
         return SessionEvent{.sessionId = sessionId, .position = params.value(u"position").toString(), .params = params};

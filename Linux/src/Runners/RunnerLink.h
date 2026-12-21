@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Dashboard/RunnerSessions.h"
+#include "Notifications/RunnerNotifications.h"
 #include "Pairing/DeviceRow.h"
 #include "Protocol/RunnerConnection.h"
+#include "Runners/LineForms/LineForms.h"
 #include "Runners/Login/LineLogin.h"
 #include "Runners/Login/LineRow.h"
 
@@ -44,6 +46,8 @@ class RunnerLink : public QObject, public std::enable_shared_from_this<RunnerLin
     Q_PROPERTY(LineLogin* login READ login NOTIFY loginChanged)
     Q_PROPERTY(QList<DeviceRow> devices READ devices NOTIFY devicesChanged)
     Q_PROPERTY(QString devicesFailure READ devicesFailure NOTIFY devicesChanged)
+    Q_PROPERTY(RunnerNotifications* notifications READ notifications CONSTANT)
+    Q_PROPERTY(LineForms* lineForms READ lineForms CONSTANT)
 
 public:
     using Ptr = std::shared_ptr<RunnerLink>;
@@ -118,6 +122,8 @@ public:
     [[nodiscard]] QString devicesFailure() const { return m_devicesFailure; }
     [[nodiscard]] const std::optional<RunnerSettings>& settings() const { return m_settings; }
     [[nodiscard]] RunnerSessions& sessions() { return m_sessions; }
+    [[nodiscard]] RunnerNotifications* notifications() { return &m_notifications; }
+    [[nodiscard]] LineForms* lineForms() { return &m_lineForms; }
     // SHA-256 of the runner's public key, or empty for this computer's until it has connected.
     [[nodiscard]] QByteArray pin() const;
     // Null while the runner isn't connected.
@@ -175,5 +181,7 @@ private:
     QString m_devicesFailure;
     std::optional<RunnerSettings> m_settings;
     RunnerSessions m_sessions;
+    RunnerNotifications m_notifications;
+    LineForms m_lineForms;
     QByteArray m_localPin;
 };

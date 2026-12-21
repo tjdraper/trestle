@@ -26,6 +26,11 @@ class FormAnswers : public QObject {
 public:
     explicit FormAnswers(const QJsonObject& request, QObject* parent = nullptr);
 
+    // A form's own message, unless its questions already say it. `request` is ACP's `elicitation/create`.
+    [[nodiscard]] static QString message(const QJsonObject& request);
+    // A URL form's whole address, or empty when it isn't one to open.
+    [[nodiscard]] static QString openableUrl(const QJsonObject& request);
+
     [[nodiscard]] const QList<FormQuestion>& questions() const { return m_questions; }
     [[nodiscard]] int card() const { return m_card; }
     void setCard(int card);

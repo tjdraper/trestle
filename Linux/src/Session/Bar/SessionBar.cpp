@@ -171,16 +171,7 @@ QString SessionBar::message() const {
     if (request() == nullptr || request()->kind != PersonRequest::Kind::Form) {
         return {};
     }
-    QString message = request()->request.value(u"message").toString();
-    if (request()->request.value(u"mode").toString() == u"url") {
-        return message;
-    }
-    const QList<FormQuestion> questions = FormQuestion::all(request()->request);
-    const bool repeatsIt = std::ranges::find(questions, message, &FormQuestion::text) != questions.end();
-    const bool hasTexts = questions.size() > 1 && std::ranges::all_of(questions, [](const FormQuestion& question) {
-                              return question.text != question.header && question.text != question.id;
-                          });
-    return repeatsIt || hasTexts ? QString() : message;
+    return FormAnswers::message(request()->request);
 }
 
 FormAnswers* SessionBar::answers() {
@@ -195,9 +186,7 @@ FormAnswers* SessionBar::answers() {
 }
 
 QString SessionBar::url() const {
-    const QString address = request() == nullptr ? QString() : request()->request.value(u"url").toString();
-    const QUrl url(address);
-    return url.isValid() && url.scheme() == u"https" && !url.host().isEmpty() ? address : QString();
+    return request() == nullptr ? QString() : FormAnswers::openableUrl(request()->request);
 }
 
 void SessionBar::answerPermission(const QString& optionId) {

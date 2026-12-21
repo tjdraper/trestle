@@ -3,12 +3,32 @@
 #include <QJsonArray>
 #include <QLocale>
 #include <QQmlEngine>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
 
 FormAnswers::FormAnswers(const QJsonObject& request, QObject* parent) : QObject(parent), m_questions(FormQuestion::all(request)) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
+}
+
+QString FormAnswers::message(const QJsonObject& request) {
+    QString message = request.value(u"message").toString();
+    if (request.value(u"mode").toString() == u"url") {
+        return message;
+    }
+    const QList<FormQuestion> questions = FormQuestion::all(request);
+    const bool repeatsIt = std::ranges::find(questions, message, &FormQuestion::text) != questions.end();
+    const bool hasTexts = questions.size() > 1 && std::ranges::all_of(questions, [](const FormQuestion& question) {
+                              return question.text != question.header && question.text != question.id;
+                          });
+    return repeatsIt || hasTexts ? QString() : message;
+}
+
+QString FormAnswers::openableUrl(const QJsonObject& request) {
+    const QString address = request.value(u"url").toString();
+    const QUrl url(address);
+    return url.isValid() && url.scheme() == u"https" && !url.host().isEmpty() ? address : QString();
 }
 
 void FormAnswers::setCard(int card) {

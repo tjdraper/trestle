@@ -3,6 +3,7 @@ set(PROTOCOL_SOURCES
     Protocol/AddressRace.cpp Protocol/AddressRace.h
     Protocol/AttachmentUpload.cpp Protocol/AttachmentUpload.h
     Protocol/DeviceKey.cpp Protocol/DeviceKey.h
+    Protocol/DeviceNotifications.cpp Protocol/DeviceNotifications.h
     Protocol/FileReading.cpp Protocol/FileReading.h
     Protocol/Frame.cpp Protocol/Frame.h
     Protocol/JsonReading.cpp Protocol/JsonReading.h
@@ -99,10 +100,13 @@ qt_add_qml_module(trestle-app
         FirstRun/FirstRunWindow.qml
         NewSession/DraftView.qml
         NewSession/FolderBrowserView.qml
+        Notifications/NotificationSettingsView.qml
+        Notifications/PushKeySection.qml
         Pairing/AddRunnerSheet.qml
         Pairing/DevicesSection.qml
         Pairing/PairDeviceSheet.qml
         QuickLook/QuickLookWindow.qml
+        Runners/LineForms/LineFormsSection.qml
         Runners/Login/LineLoginSheet.qml
         Runners/Login/LineLoginSteps.qml
         Runners/Login/LinesSection.qml
@@ -166,11 +170,16 @@ qt_add_qml_module(trestle-app
         FirstRun/FirstRun.cpp FirstRun/FirstRun.h
         NewSession/FolderBrowser.cpp NewSession/FolderBrowser.h
         NewSession/SessionDraft.cpp NewSession/SessionDraft.h
+        Notifications/DesktopNotifications.cpp Notifications/DesktopNotifications.h
+        Notifications/PushKeyForm.cpp Notifications/PushKeyForm.h
+        Notifications/RunnerNotifications.cpp Notifications/RunnerNotifications.h
+        Notifications/SessionAlerts.cpp Notifications/SessionAlerts.h
         Pairing/AddRunnerForm.cpp Pairing/AddRunnerForm.h
         Pairing/DeviceRow.cpp Pairing/DeviceRow.h
         Pairing/PairDeviceForm.cpp Pairing/PairDeviceForm.h
         Pairing/QRCode.cpp Pairing/QRCode.h
         QuickLook/QuickLook.cpp QuickLook/QuickLook.h
+        Runners/LineForms/LineForms.cpp Runners/LineForms/LineForms.h
         Runners/Login/LineLogin.cpp Runners/Login/LineLogin.h
         Runners/Login/LineRow.cpp Runners/Login/LineRow.h
         Runners/RunnerLink.cpp Runners/RunnerLink.h
@@ -224,8 +233,8 @@ set_target_properties(trestle-app PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-by
 target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSION}")
 # QML type registration includes each QML_ELEMENT's header by its bare name, so every
 # folder with one is on the include path.
-target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Pairing QuickLook Runners
-    Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme)
+target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Notifications Pairing QuickLook
+    Runners Runners/LineForms Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme)
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent
     Qt6::WebChannel Qt6::WebEngineQuick

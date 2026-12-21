@@ -43,8 +43,11 @@ QtObject {
     property Connections sessionConnections: Connections {
         target: root.session
 
-        function onSettingsRequested() {
-            root.session.bringForward(root.settings);
+        function onSettingsRequested(runnerId: string, activationToken: string) {
+            if (runnerId !== "") {
+                root.settings.page = RunnersWindow.Page.Runner;
+            }
+            root.session.bringForward(root.settings, activationToken);
         }
     }
 }

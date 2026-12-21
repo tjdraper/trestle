@@ -42,6 +42,7 @@ struct Failure {
 
 // The runner's error codes the app acts on (spec §14). Any other is a general failure.
 namespace ErrorCode {
+inline constexpr int methodNotFound = -32601;
 inline constexpr int invalidParams = -32602;
 inline constexpr int unsupportedVersion = 1000;
 inline constexpr int signInFailed = 1002;

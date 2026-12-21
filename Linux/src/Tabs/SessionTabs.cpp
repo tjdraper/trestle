@@ -150,7 +150,7 @@ WindowTabs* SessionTabs::addWindow(const QList<SessionTab*>& tabs, QSize size) {
     return window;
 }
 
-void SessionTabs::addToFront(SessionTab* tab) {
+void SessionTabs::addToFront(SessionTab* tab, const QString& activationToken) {
     watch(tab);
     WindowTabs* window = front();
     if (window == nullptr) {
@@ -161,17 +161,21 @@ void SessionTabs::addToFront(SessionTab* tab) {
         window->insert(tab, window->count());
         window->select(tab);
     }
-    emit window->forwardRequested({});
+    emit window->forwardRequested(activationToken);
     qCInfo(lcTabs) << "Opened a tab;" << tabs().size() << "open in" << m_windows.size() << "windows";
 }
 
 void SessionTabs::open(const SessionReference& reference) {
+    openChosen(reference, {});
+}
+
+void SessionTabs::openChosen(const SessionReference& reference, const QString& activationToken) {
     if (SessionTab* existing = tab(reference.key())) {
-        select(existing);
+        select(existing, activationToken);
         existing->follower()->show(reference.messageId);
         return;
     }
-    addToFront(new SessionTab(m_context, reference, this));
+    addToFront(new SessionTab(m_context, reference, this), activationToken);
 }
 
 void SessionTabs::showDashboard() {
@@ -188,10 +192,10 @@ void SessionTabs::newSession(const QString& runnerId, const QString& folder) {
     addToFront(new SessionTab(m_context, runnerId, folder, this));
 }
 
-void SessionTabs::select(SessionTab* tab) {
+void SessionTabs::select(SessionTab* tab, const QString& activationToken) {
     if (WindowTabs* window = windowOf(tab)) {
         window->select(tab);
-        emit window->forwardRequested({});
+        emit window->forwardRequested(activationToken);
     }
 }
 

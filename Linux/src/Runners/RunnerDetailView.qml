@@ -6,8 +6,8 @@ import QtQuick.Layouts
 
 import Trestle
 
-// One runner: how it's reached, its lines and their logins, the devices paired with it, and its
-// settings.
+// One runner: how it's reached, the forms its lines ask outside any session, its lines and their
+// logins, the devices paired with it, its push key, and its settings.
 ScrollView {
     id: view
 
@@ -97,12 +97,21 @@ ScrollView {
                 }
             }
 
+            LineFormsSection {
+                link: view.link
+            }
+
             LinesSection {
                 visible: view.link.isConnected
                 link: view.link
             }
 
             DevicesSection {
+                visible: view.link.isConnected
+                link: view.link
+            }
+
+            PushKeySection {
                 visible: view.link.isConnected
                 link: view.link
             }

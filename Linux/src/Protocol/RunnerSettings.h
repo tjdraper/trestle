@@ -15,6 +15,9 @@ struct RunnerSettings {
     // IP addresses, or `all` alone for every address the computer has.
     QStringList listenAddresses;
     int listenPort = 4485;
+    // Whether the runner warns before a build of the app a paired device runs expires, or none from a
+    // runner older than the warnings.
+    std::optional<bool> buildExpiryWarnings;
 
     [[nodiscard]] static std::optional<RunnerSettings> read(const QJsonObject& json);
     // The parameters of the `settings/update` that changes `current` into these, holding only what

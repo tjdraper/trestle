@@ -231,6 +231,98 @@ private slots:
         link->stop();
     }
 
+    void aRunnerOlderThanNotificationsStillConnects() {
+        // Arrange
+        FakeRunner runner;
+        runner.answers.insert(QStringLiteral("notifications/get"), FakeRunner::error(-32601, QStringLiteral("Method not found")));
+        const RunnerLink::Ptr link = runner.link(false);
+
+        // Act
+        link->start();
+
+        // Assert
+        QTRY_VERIFY(link->isConnected());
+        QTRY_VERIFY(link->notifications()->isTooOld());
+        QVERIFY(link->notifications()->choices().needsYou);
+        link->stop();
+    }
+
+    void aRefusedChoiceIsPutBack() {
+        // Arrange
+        FakeRunner runner;
+        runner.answers.insert(QStringLiteral("notifications/update"), FakeRunner::error(1001, QStringLiteral("Sign in first.")));
+        const RunnerLink::Ptr link = runner.link(false);
+        link->start();
+        QTRY_VERIFY(link->notifications()->isLoaded());
+
+        // Act
+        link->notifications()->choose(false, true);
+        const bool shownAtOnce = !link->notifications()->needsYou();
+
+        // Assert
+        QVERIFY(shownAtOnce);
+        QTRY_COMPARE(link->notifications()->failure(), QStringLiteral("Sign in first."));
+        QVERIFY(link->notifications()->needsYou());
+        QCOMPARE(runner.paramsOf(QStringLiteral("notifications/update")).constFirst(), (QJsonObject{{QStringLiteral("needsYou"), false}}));
+        link->stop();
+    }
+
+    void aFormOutsideAnySessionIsAnsweredByAPersonAndThenGone() {
+        // Arrange
+        FakeRunner runner;
+        const RunnerLink::Ptr link = runner.link(false);
+        link->start();
+        QTRY_VERIFY(link->isConnected());
+        const QJsonObject request{
+            {QStringLiteral("mode"), QStringLiteral("form")},
+            {QStringLiteral("message"), QStringLiteral("Which workspace?")},
+            {QStringLiteral("requestedSchema"),
+             QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                         {QStringLiteral("properties"),
+                          QJsonObject{{QStringLiteral("name"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}}}}}}};
+        runner.notify(
+            QStringLiteral("form/requested"),
+            {{QStringLiteral("lineId"), claude}, {QStringLiteral("formId"), QStringLiteral("fm_1")}, {QStringLiteral("request"), request}});
+        QTRY_COMPARE(link->lineForms()->forms().size(), 1);
+        LineForm* form = link->lineForms()->forms().constFirst();
+
+        // Act
+        form->skip();
+
+        // Assert
+        QCOMPARE(form->lineName(), QStringLiteral("Claude"));
+        QTRY_VERIFY(link->lineForms()->forms().isEmpty());
+        const QJsonObject sent = runner.paramsOf(QStringLiteral("form/answer")).constFirst();
+        QCOMPARE(sent.value(u"formId").toString(), QStringLiteral("fm_1"));
+        QCOMPARE(sent.value(u"byPerson").toBool(), true);
+        QCOMPARE(sent.value(u"response").toObject().value(u"action").toString(), QStringLiteral("decline"));
+        link->stop();
+    }
+
+    void aFormAnsweredElsewhereIsGone() {
+        // Arrange
+        FakeRunner runner;
+        runner.answers.insert(QStringLiteral("form/answer"), FakeRunner::error(1013, QStringLiteral("Another device answered first.")));
+        const RunnerLink::Ptr link = runner.link(false);
+        link->start();
+        QTRY_VERIFY(link->isConnected());
+        const QJsonObject asked{{QStringLiteral("lineId"), claude},
+                                {QStringLiteral("formId"), QStringLiteral("fm_2")},
+                                {QStringLiteral("request"), QJsonObject{{QStringLiteral("mode"), QStringLiteral("url")},
+                                                                        {QStringLiteral("url"), QStringLiteral("http://example.com")}}}};
+        runner.notify(QStringLiteral("form/requested"), asked);
+        QTRY_COMPARE(link->lineForms()->forms().size(), 1);
+
+        // Act
+        const QString url = link->lineForms()->forms().constFirst()->url();
+        link->lineForms()->forms().constFirst()->skip();
+
+        // Assert
+        QCOMPARE(url, QString());
+        QTRY_VERIFY(link->lineForms()->forms().isEmpty());
+        link->stop();
+    }
+
     void aLinkForgottenWhileConnectingEnds() {
         // Arrange
         FakeRunner runner;
