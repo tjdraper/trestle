@@ -60,24 +60,25 @@ Check off a slice here when its "done when" is true.
 - [ ] [F6. Fixes from use](30-F6-FixesFromUse.md): UI, 2 sessions, TestFlight
 - [x] [F7. A Trestle skill for agents](31-F7-ATrestleSkillForAgents.md): Mixed, 1–2 sessions
 - [x] [F8. Opening sessions in pieces](32-F8-OpeningSessionsInPieces.md): Mixed, 2–3 sessions, TestFlight
+- [ ] [F9. Forms outside any session on Apple devices](33-F9-FormsOutsideAnySessionOnAppleDevices.md): Mixed, 1–2 sessions, TestFlight
 
 ### Phase G: The Linux app
 
-- [x] [G1. The Linux app and its runners](33-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
-- [x] [G2. The Linux dashboard, tabs, and windows](34-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
-- [x] [G3. The Linux session view and composer](35-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
-- [x] [G4. Quick Look on Linux](36-G4-QuickLookOnLinux.md): UI, 1 session
-- [x] [G5. Linux notifications](37-G5-LinuxNotifications.md): Mixed, 1 session
-- [ ] [G6. Linux packages and updates](38-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
+- [x] [G1. The Linux app and its runners](34-G1-TheLinuxAppAndItsRunners.md): Mixed, 1–2 sessions
+- [x] [G2. The Linux dashboard, tabs, and windows](35-G2-TheLinuxDashboardTabsAndWindows.md): UI, 2 sessions
+- [x] [G3. The Linux session view and composer](36-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
+- [x] [G4. Quick Look on Linux](37-G4-QuickLookOnLinux.md): UI, 1 session
+- [x] [G5. Linux notifications](38-G5-LinuxNotifications.md): Mixed, 1 session
+- [ ] [G6. Linux packages and updates](39-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](39-H1-TheTUI.md): UI, 2 sessions
+- [ ] [H1. The TUI](40-H1-TheTUI.md): UI, 2 sessions
 
 ### Phase I: Imports and open source
 
-- [ ] [I1. Importing Amp and OpenClaw sessions](40-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](41-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [ ] [I1. Importing Amp and OpenClaw sessions](41-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
+- [ ] [I2. README, writing a line, and public release](42-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 
@@ -89,7 +90,7 @@ Check off a slice here when its "done when" is true.
 | M2. From anywhere on your network | Pair a computer with a runner and drive its sessions with `trestle`, from Clu, Ivy, or your laptop, over the LAN or Tailscale | C1–C2 |
 | M3. The Mac app | Use Trestle on the Mac against Ivy and Clu, with the dashboard, tabs, windows, and the chat view, from a signed build that updates itself | D1, E1–E9 |
 | M4. iPad and iPhone | Use Trestle from TestFlight on iPad and iPhone, with a notification when a session needs you | F1–F5 |
-| Interlude | The Mac, iPad, and iPhone apps with what daily use turned up, agents that know how to use Trestle, and long sessions that open quickly on a slow connection | F6–F8 |
+| Interlude | The Mac, iPad, and iPhone apps with what daily use turned up, agents that know how to use Trestle, long sessions that open quickly on a slow connection, and forms outside any session | F6–F9 |
 | M5. The Linux app | Use the Linux app on Clu | G1–G6 |
 | M6. The TUI | Use Trestle from a terminal | H1 |
 | M7. Open source | Your Amp and OpenClaw history in Trestle, a README, a guide to writing a line, and published builds | I1–I2 |
