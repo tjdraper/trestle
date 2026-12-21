@@ -48,6 +48,13 @@ void NoticesStore::setAppUpdate(const AppUpdate& update) {
     }
 }
 
+void NoticesStore::setSandboxPartial(bool isPartial) {
+    if (isPartial != m_isSandboxPartial) {
+        m_isSandboxPartial = isPartial;
+        refreshSoon();
+    }
+}
+
 void NoticesStore::follow() {
     for (RunnerLink* link : m_runners.links()) {
         disconnect(link, nullptr, this, nullptr);
@@ -73,7 +80,7 @@ void NoticesStore::refreshSoon() {
 void NoticesStore::refresh() {
     m_isRefreshing = false;
     const QDateTime now = m_clock();
-    const AppNotices app(m_appUpdate, m_leftBehind, m_service, *m_runners.local());
+    const AppNotices app(m_appUpdate, m_leftBehind, m_service, *m_runners.local(), m_isSandboxPartial);
     QList<Notice> gathered = app.all();
     for (RunnerLink* link : m_runners.links()) {
         // The service's notice already says why this computer's runner isn't running.
@@ -142,6 +149,8 @@ NoticesStore::Shows NoticesStore::perform(const NoticeAction& action) {
             return Shows::LoginSheet;
         }
         break;
+    case NoticeAction::Kind::ShowSandboxFix:
+        return Shows::SandboxSheet;
     case NoticeAction::Kind::DismissPairingFailures:
         if (runner != nullptr) {
             dismissPairingFailures(*runner);

@@ -227,6 +227,21 @@ private slots:
         QCOMPARE(shows, NoticesStore::Shows::UpdateSheet);
     }
 
+    void aTranscriptUnderPartOfItsSandboxShowsHowToFixIt() {
+        // Arrange
+        FakeRunner runner;
+        Watched watched(runner);
+        QVERIFY(watched.start());
+
+        // Act
+        watched.store->setSandboxPartial(true);
+        QVERIFY(watched.shows(QStringLiteral("app/sandbox")));
+        const NoticesStore::Shows shows = watched.store->perform(watched.notice(QStringLiteral("app/sandbox"))->actions.constFirst());
+
+        // Assert
+        QCOMPARE(shows, NoticesStore::Shows::SandboxSheet);
+    }
+
     void aRunnerNotOnAtLoginOffersToTurnItOnInPlaceOfSayingItsUnreachable() {
         // Arrange
         FakeRunner runner;

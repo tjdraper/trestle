@@ -17,6 +17,8 @@ AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QStr
           return tab != nullptr && tab->isSeen();
       }) {
     connect(&m_localRunner, &LocalRunnerService::installed, m_runners.local(), &RunnerLink::reconnect);
+    connect(&m_transcriptSandbox, &TranscriptSandbox::changed, this,
+            [this] { m_notices.setSandboxPartial(m_transcriptSandbox.isPartial()); });
     connect(&m_updater, &AppUpdater::changed, this, [this] {
         m_notices.setAppUpdate({.waitingVersion = m_updater.waitingVersion(), .isInstalling = m_updater.isInstalling(), .failure = m_updater.failure()});
     });

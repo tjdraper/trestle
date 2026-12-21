@@ -27,6 +27,7 @@ public:
         UpdateHarness,
         LogIn,
         DismissPairingFailures,
+        ShowSandboxFix,
     };
 
     Kind kind = Kind::OpenSettings;

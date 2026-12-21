@@ -18,7 +18,10 @@ QtObject {
         }
     }
 
-    Component.onCompleted: TranscriptPages.preload()
+    Component.onCompleted: {
+        TranscriptPages.sandbox = root.session.transcriptSandbox;
+        TranscriptPages.preload();
+    }
 
     property RunnersWindow settings: RunnersWindow {
         session: root.session

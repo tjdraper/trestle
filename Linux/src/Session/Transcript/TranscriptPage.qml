@@ -10,6 +10,7 @@ WebEngineView {
     id: page
 
     required property TranscriptSource source
+    required property TranscriptSandbox sandbox
     // The session's, once a tab has taken the page.
     property TranscriptBridge bridge: null
     // It said it's ready before a tab took it.
@@ -67,6 +68,13 @@ WebEngineView {
         }
     }
     onPermissionRequested: permission => permission.deny()
+    // Qt doesn't pass renderProcessPidChanged on to QML, though the property is current once the page
+    // has loaded.
+    onLoadingChanged: {
+        if (!loading) {
+            sandbox?.check(renderProcessPid);
+        }
+    }
     onRenderProcessTerminated: {
         hasEnded = true;
         page.bridge?.pageEnded();

@@ -26,6 +26,8 @@ QString NoticeAction::title() const {
         return text("Update");
     case Kind::LogIn:
         return text("Log In…");
+    case Kind::ShowSandboxFix:
+        return text("Show How…");
     }
     return {};
 }

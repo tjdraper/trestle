@@ -139,6 +139,7 @@ qt_add_qml_module(trestle-app
         Session/Transcript/TextSizeControl.qml
         Session/Transcript/TranscriptPage.qml
         Session/Transcript/TranscriptPages.qml
+        Session/Transcript/TranscriptSandboxSheet.qml
         Session/Transcript/TranscriptView.qml
         Session/Transcript/UnpaintedEdges.qml
         Session/Transcript/WidthIcon.qml
@@ -208,6 +209,7 @@ qt_add_qml_module(trestle-app
         Session/SessionSettings.cpp Session/SessionSettings.h
         Session/SessionStatus.cpp Session/SessionStatus.h
         Session/Transcript/TranscriptBridge.cpp Session/Transcript/TranscriptBridge.h
+        Session/Transcript/TranscriptSandbox.cpp Session/Transcript/TranscriptSandbox.h
         Session/Transcript/TranscriptPort.h
         Session/Transcript/TranscriptSource.cpp Session/Transcript/TranscriptSource.h
         Session/Transcript/WholePixels.cpp Session/Transcript/WholePixels.h

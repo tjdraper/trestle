@@ -14,6 +14,7 @@
 #include "Runners/ThisComputer/RunnerLeftBehind.h"
 #include "Session/Files/FileDownloads.h"
 #include "Session/SessionSettings.h"
+#include "Session/Transcript/TranscriptSandbox.h"
 #include "Tabs/SessionTabs.h"
 #include "Updates/AppUpdater.h"
 
@@ -36,6 +37,7 @@ class AppSession : public QObject {
     Q_PROPERTY(RunnerLeftBehind* runnerLeftBehind READ runnerLeftBehind CONSTANT)
     Q_PROPERTY(AppUpdater* updater READ updater CONSTANT)
     Q_PROPERTY(NoticesStore* notices READ notices CONSTANT)
+    Q_PROPERTY(TranscriptSandbox* transcriptSandbox READ transcriptSandbox CONSTANT)
     Q_PROPERTY(FirstRun* firstRun READ firstRun CONSTANT)
     Q_PROPERTY(DashboardModel* dashboard READ dashboard CONSTANT)
     Q_PROPERTY(SessionCommands* commands READ commands CONSTANT)
@@ -68,6 +70,7 @@ public:
     [[nodiscard]] RunnerLeftBehind* runnerLeftBehind() { return &m_runnerLeftBehind; }
     [[nodiscard]] AppUpdater* updater() { return &m_updater; }
     [[nodiscard]] NoticesStore* notices() { return &m_notices; }
+    [[nodiscard]] TranscriptSandbox* transcriptSandbox() { return &m_transcriptSandbox; }
     [[nodiscard]] FirstRun* firstRun() { return &m_firstRun; }
     [[nodiscard]] DashboardModel* dashboard() { return &m_dashboard; }
     [[nodiscard]] SessionCommands* commands() { return &m_commands; }
@@ -88,6 +91,7 @@ private:
     RunnerLeftBehind m_runnerLeftBehind;
     AppUpdater m_updater;
     NoticesStore m_notices;
+    TranscriptSandbox m_transcriptSandbox;
     FirstRun m_firstRun;
     DashboardModel m_dashboard;
     SessionCommands m_commands;

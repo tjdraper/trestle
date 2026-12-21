@@ -31,6 +31,12 @@ AbstractButton {
                 link: loginLink
             });
             break;
+        case NoticesStore.SandboxSheet:
+            panel.close();
+            window.present(sandboxSheet, {
+                sandbox: window.session.transcriptSandbox
+            });
+            break;
         case NoticesStore.Settings:
             panel.close();
             window.session.showSettings(action.runnerId);
@@ -94,6 +100,12 @@ AbstractButton {
         id: updateSheet
 
         UpdateSheet {}
+    }
+
+    Component {
+        id: sandboxSheet
+
+        TranscriptSandboxSheet {}
     }
 
     Component {

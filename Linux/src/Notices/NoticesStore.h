@@ -31,7 +31,7 @@ class NoticesStore : public QObject {
 
 public:
     // What the window a notice's button was pressed in shows next.
-    enum class Shows : quint8 { Nothing, UpdateSheet, LoginSheet, Settings };
+    enum class Shows : quint8 { Nothing, UpdateSheet, LoginSheet, Settings, SandboxSheet };
     Q_ENUM(Shows)
 
     using Clock = std::function<QDateTime()>;
@@ -43,6 +43,7 @@ public:
 
     [[nodiscard]] QList<Notice> notices() const { return m_notices; }
     void setAppUpdate(const AppUpdate& update);
+    void setSandboxPartial(bool isPartial);
 
     // Does what a notice's button offers, or what it can of it, and says what the window shows.
     Q_INVOKABLE NoticesStore::Shows perform(const NoticeAction& action);
@@ -66,6 +67,7 @@ private:
     bool m_appUpdatesItself;
     Clock m_clock;
     AppUpdate m_appUpdate;
+    bool m_isSandboxPartial = false;
     QHash<QString, QDateTime> m_dismissedPairingFailures;
     // When each notice first showed, for ordering, kept only while it shows.
     QHash<QString, QDateTime> m_firstSeen;

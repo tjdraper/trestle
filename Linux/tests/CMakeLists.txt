@@ -202,3 +202,8 @@ trestle_test(NoticesTests
         ${APP}/Runners/ThisComputer/RunnerFiles.cpp ${APP}/Updates/Appcast.cpp
     LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent
 )
+
+trestle_test(TranscriptSandboxTests
+    SOURCES Session/TranscriptSandboxTests.cpp ${APP}/Session/Transcript/TranscriptSandbox.cpp
+    LIBRARIES Qt6::Core Qt6::Qml
+)

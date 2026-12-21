@@ -12,6 +12,7 @@ QtObject {
     id: pages
 
     property TranscriptPage waiting: null
+    property TranscriptSandbox sandbox: null
     property TranscriptSource source: TranscriptSource {}
     // Off the record, since it has no storage name, so nothing of a session is written to the disk.
     property WebEngineProfilePrototype prototype: WebEngineProfilePrototype {}
@@ -21,6 +22,7 @@ QtObject {
     property Component pageComponent: Component {
         TranscriptPage {
             source: pages.source
+            sandbox: pages.sandbox
             profile: pages.profile
         }
     }

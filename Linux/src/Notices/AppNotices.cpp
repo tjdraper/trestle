@@ -15,8 +15,8 @@ QString text(const char* source) {
 } // namespace
 
 AppNotices::AppNotices(const AppUpdate& update, const RunnerLeftBehind& leftBehind, const LocalRunnerService& service,
-                       const RunnerLink& local)
-    : m_update(update), m_leftBehind(leftBehind), m_service(service), m_local(local) {}
+                       const RunnerLink& local, bool isSandboxPartial)
+    : m_update(update), m_leftBehind(leftBehind), m_service(service), m_local(local), m_isSandboxPartial(isSandboxPartial) {}
 
 QList<Notice> AppNotices::all() const {
     QList<Notice> notices;
@@ -33,6 +33,15 @@ QList<Notice> AppNotices::all() const {
     notices += leftBehindNotices();
     if (isServiceMissing()) {
         notices.append(serviceNotice());
+    }
+    if (m_isSandboxPartial) {
+        notices.append({.noticeId = QStringLiteral("app/sandbox"),
+                        .symbol = QStringLiteral("shield"),
+                        .title = text("The transcript runs under part of its sandbox"),
+                        .detail = text("This system keeps apps from using user namespaces, so each transcript page is walled off by "
+                                       "Chromium’s system call filter alone. An AppArmor profile for Trestle turns on the rest."),
+                        .actions = {{.kind = NoticeAction::Kind::ShowSandboxFix, .runnerId = {}, .lineId = {}}},
+                        .isBusy = false});
     }
     return notices;
 }
