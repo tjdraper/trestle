@@ -32,8 +32,22 @@ func Browse(path string, answer Answer) {
 	for _, e := range entries {
 		full := filepath.Join(path, e.Name())
 		// A link to a folder is offered too, since a project is often reached through one.
-		if info, err := os.Stat(full); err == nil && info.IsDir() {
+		info, err := os.Stat(full)
+		if err != nil {
+			continue
+		}
+		if info.IsDir() {
 			folders = append(folders, map[string]string{"name": e.Name(), "path": full})
+			continue
+		}
+		// A Finder alias is a file, so it's offered as the folder it leads to: a harness can't
+		// start in the alias itself.
+		if info.Mode().IsRegular() {
+			if target, ok := aliasTarget(full); ok {
+				if t, err := os.Stat(target); err == nil && t.IsDir() {
+					folders = append(folders, map[string]string{"name": e.Name(), "path": target})
+				}
+			}
 		}
 	}
 	slices.SortFunc(folders, func(a, b map[string]string) int {
