@@ -168,6 +168,7 @@ QCoro::Task<std::optional<Failure>> RunnerLink::follow(RunnerConnection::Ptr con
     }
     // A runner older than notifications refuses it, which leaves the rest working.
     m_notifications.load(connection);
+    loadRunnerStatus(connection);
     const std::optional<Failure> unlisted = co_await m_sessions.load(connection);
     if (unlisted) {
         co_return unlisted;
@@ -220,6 +221,16 @@ QFuture<RunnerConnection::Answer> RunnerLink::loadDevices(const RunnerConnection
     });
 }
 
+void RunnerLink::loadRunnerStatus(const RunnerConnection::Ptr& connection) {
+    // Only notices read it, so a runner that doesn't answer leaves the rest working.
+    connection->call(QStringLiteral("runner/status"), {}, [this](const RunnerConnection::Answer& answer) {
+        if (answer.succeeded()) {
+            m_runnerStatus = RunnerStatus::read(answer.value().value(u"runner").toObject());
+            emit runnerStatusChanged();
+        }
+    });
+}
+
 void RunnerLink::receive(const RunnerNotification::Any& notification) {
     if (const auto* line = std::get_if<RunnerNotification::LineChanged>(&notification)) {
         const auto known = std::ranges::find(m_lines, line->line.lineId, &Line::lineId);
@@ -232,6 +243,9 @@ void RunnerLink::receive(const RunnerNotification::Any& notification) {
     } else if (const auto* settings = std::get_if<RunnerNotification::SettingsChanged>(&notification)) {
         m_settings = settings->settings;
         emit settingsChanged();
+    } else if (const auto* runner = std::get_if<RunnerNotification::RunnerChanged>(&notification)) {
+        m_runnerStatus = runner->runner;
+        emit runnerStatusChanged();
     } else if (const auto* prompt = std::get_if<LoginPrompt>(&notification)) {
         if (m_login != nullptr) {
             m_login->receive(*prompt);
@@ -412,10 +426,12 @@ void RunnerLink::fail(const Failure& failure) {
         setStatus(Status::Refused, tr("This runner’s key changed, so it isn’t the runner you paired with. Pair with it again."));
     } else if (failure.kind == Failure::Kind::UnsupportedVersion) {
         qCWarning(lcRunners) << "A runner speaks another protocol version:" << failure.code;
-        setStatus(Status::Incompatible, incompatibilityText(failure.code > RunnerConnection::protocolVersion));
+        m_isRunnerNewer = failure.code > RunnerConnection::protocolVersion;
+        setStatus(Status::Incompatible, incompatibilityText(m_isRunnerNewer));
     } else if (failure.isRefusal(ErrorCode::unsupportedVersion)) {
         // Only a runner newer than every version this app speaks refuses it.
         qCWarning(lcRunners) << "A runner refused this app's protocol version";
+        m_isRunnerNewer = true;
         setStatus(Status::Incompatible, incompatibilityText(true));
     } else {
         if (m_status != Status::Unreachable) {

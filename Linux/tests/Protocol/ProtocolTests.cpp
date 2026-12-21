@@ -215,6 +215,7 @@ private slots:
         // Arrange
         const QStringList decoded{
             QStringLiteral("connection/closing"),   QStringLiteral("line/changed"),        QStringLiteral("settings/changed"),
+            QStringLiteral("runner/changed"),
             QStringLiteral("line/login/prompt"),    QStringLiteral("line/login/finished"), QStringLiteral("pairing/completed"),
             QStringLiteral("projects/changed"),     QStringLiteral("sessions/changed"),    QStringLiteral("session/event"),
             QStringLiteral("session/caughtUp"),     QStringLiteral("session/reset"),       QStringLiteral("session/state"),
@@ -318,6 +319,43 @@ private slots:
             QVERIFY(resolved != nullptr);
             QCOMPARE(resolved->formId, asked->request.requestId);
         }
+    }
+
+    void aUsageLimitFailedPairingsAndFoldersTheRunnerCantOpenAreRead() {
+        // Arrange
+        const Played played = play(QStringLiteral("21-notices.json"), QStringLiteral("mac"));
+        QVERIFY(played.opened.succeeded());
+        const RunnerConnection::Ptr connection = played.opened.value();
+        QList<RunnerNotification::Any> notified;
+        connect(connection.get(), &RunnerConnection::notified, this,
+                [&notified](const RunnerNotification::Any& notification) { notified.append(notification); });
+
+        // Act
+        const RunnerConnection::Answer listed = ask(connection, QStringLiteral("lines/list"));
+        const RunnerConnection::Answer status = ask(connection, QStringLiteral("runner/status"));
+        QTRY_COMPARE(notified.size(), 2);
+
+        // Assert
+        QCOMPARE(played.transport->mismatch, QString());
+        const std::optional<Line> line = Line::read(listed.value().value(u"lines").toArray().first().toObject());
+        QVERIFY(line && line->quota.pools.size() == 1);
+        const Line::Quota::Pool& pool = line->quota.pools.constFirst();
+        QVERIFY(pool.isExhausted());
+        QVERIFY(pool.meters.constFirst().isExceeded());
+        QCOMPARE(pool.meters.constFirst().resetsAt, QDateTime::fromString(QStringLiteral("2026-12-16T15:00:00Z"), Qt::ISODate));
+        const std::optional<RunnerStatus> runner = RunnerStatus::read(status.value().value(u"runner").toObject());
+        QVERIFY(runner && runner->isMac());
+        QCOMPARE(runner->pairingFailures->count, 3);
+        const auto* changed = std::get_if<RunnerNotification::RunnerChanged>(&notified.constFirst());
+        QVERIFY(changed != nullptr);
+        QCOMPARE(changed->runner.pairingFailures->count, 4);
+        const auto* projects = std::get_if<RunnerNotification::ProjectsChanged>(&notified.constLast());
+        QVERIFY(projects != nullptr);
+        QList<Project::Access> access;
+        for (const Project& project : projects->projects) {
+            access.append(project.access);
+        }
+        QCOMPARE(access, (QList{Project::Access::Denied, Project::Access::Waiting, Project::Access::Readable}));
     }
 
     void notificationChoicesSendOnlyWhatChanged() {

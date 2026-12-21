@@ -109,6 +109,10 @@ Any read(const QString& method, const QJsonObject& params) {
         if (const auto settings = RunnerSettings::read(params.value(u"settings").toObject())) {
             return SettingsChanged{*settings};
         }
+    } else if (method == u"runner/changed") {
+        if (const auto runner = RunnerStatus::read(params.value(u"runner").toObject())) {
+            return RunnerChanged{*runner};
+        }
     } else if (method == u"line/login/prompt") {
         if (const auto prompt = LoginPrompt::read(params)) {
             return *prompt;

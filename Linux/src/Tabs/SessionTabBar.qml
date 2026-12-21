@@ -12,12 +12,13 @@ Rectangle {
     id: tabBar
 
     required property AppSession session
+    required property TabWindow window
     required property WindowTabs tabs
     required property bool isWindowActive
     required property string tabFormat
     // Where a tab being dragged over the bar would go, or -1.
     property int dropSlot: -1
-    readonly property real tabWidth: (width - newTabButton.width - controls.width) / Math.max(1, tabs.count)
+    readonly property real tabWidth: (width - newTabButton.width - controls.width - notices.width) / Math.max(1, tabs.count)
 
     signal newTabRequested
 
@@ -178,7 +179,7 @@ Rectangle {
         readonly property string sessionWidth: tabBar.tabs.sessionWidth || settings.width
         readonly property bool fitsPills: tabBar.width > 760
 
-        anchors.right: parent.right
+        anchors.right: notices.left
         anchors.verticalCenter: parent.verticalCenter
         width: visible ? implicitWidth : 0
         visible: tabBar.tabs.current !== null && !tabBar.tabs.current.isDashboard
@@ -204,6 +205,15 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             settings: controls.settings
         }
+    }
+
+    NoticesButton {
+        id: notices
+
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        window: tabBar.window
     }
 
     AbstractButton {
@@ -236,7 +246,7 @@ Rectangle {
     }
 
     Rectangle {
-        x: Math.min(tabBar.dropSlot * tabBar.tabWidth, tabBar.width - controls.width - newTabButton.width - width)
+        x: Math.min(tabBar.dropSlot * tabBar.tabWidth, tabBar.width - notices.width - controls.width - newTabButton.width - width)
         width: 2
         height: parent.height
         color: Theme.accent

@@ -18,6 +18,13 @@ SessionState stateNamed(const QString& name) {
     return states.value(name, SessionState::Unknown);
 }
 
+Project::Access accessNamed(const QString& name) {
+    if (name == u"denied") {
+        return Project::Access::Denied;
+    }
+    return name == u"waiting" ? Project::Access::Waiting : Project::Access::Readable;
+}
+
 } // namespace
 
 SessionState readSessionState(const QJsonValue& value) {
@@ -64,6 +71,7 @@ std::optional<Project> Project::read(const QJsonObject& json) {
         .name = json.value(u"name").toString(),
         .updatedAt = JsonReading::time(json.value(u"updatedAt")),
         .favorite = json.value(u"favorite").toBool(),
+        .access = accessNamed(json.value(u"access").toString()),
     };
     if (project.projectId.isEmpty() || project.path.isEmpty()) {
         return std::nullopt;

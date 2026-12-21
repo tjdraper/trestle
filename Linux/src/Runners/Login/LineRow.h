@@ -34,6 +34,7 @@ public:
     LineRow() = default;
     LineRow(Line line, bool isUpdating, QString updateFailure);
 
+    [[nodiscard]] const Line& line() const { return m_line; }
     [[nodiscard]] QString lineId() const { return m_line.lineId; }
     [[nodiscard]] QString name() const { return m_line.name; }
     [[nodiscard]] bool isRunning() const { return m_line.state == Line::State::Running; }

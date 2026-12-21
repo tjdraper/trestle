@@ -2,6 +2,7 @@
 
 #include "Protocol/SessionOptions.h"
 
+#include <QDateTime>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -30,10 +31,39 @@ struct Line {
         bool operator==(const Harness&) const = default;
     };
 
+    // The line's usage limits, ACP's own passed through (spec §6). A state or status this client
+    // doesn't know reads as neither exhausted nor exceeded, since a line may send a newer one.
+    struct Quota {
+        struct Meter {
+            QString meterId;
+            QString label;
+            QDateTime resetsAt;
+            QString status;
+
+            [[nodiscard]] bool isExceeded() const { return status == u"exceeded"; }
+            bool operator==(const Meter&) const = default;
+        };
+        struct Pool {
+            QString poolId;
+            QString label;
+            QString state;
+            QList<Meter> meters;
+
+            [[nodiscard]] bool isExhausted() const { return state == u"exhausted"; }
+            bool operator==(const Pool&) const = default;
+        };
+
+        QList<Pool> pools;
+
+        [[nodiscard]] static Quota read(const QJsonObject& json);
+        bool operator==(const Quota&) const = default;
+    };
+
     QString lineId;
     QString name;
     State state = State::Unknown;
     Harness harness;
+    Quota quota;
     Login login = Login::Unknown;
     // Signed in with a subscription, whose session cost the harness still works out at API prices,
     // which isn't what the subscription pays.

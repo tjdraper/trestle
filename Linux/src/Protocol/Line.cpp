@@ -61,6 +61,7 @@ std::optional<Line> Line::read(const QJsonObject& json) {
                     .loginShellFailed = harness.value(u"loginShellFailed").toBool(),
                     .latest = harness.value(u"latest").toString(),
                     .updatable = harness.value(u"updatable").toBool()},
+        .quota = Quota::read(json.value(u"quota").toObject()),
         .login = loginNamed(json.value(u"login").toObject().value(u"state").toString()),
         .isSubscription = readIsSubscription(json.value(u"login").toObject()),
         .canSteer = json.value(u"capabilities").toObject().value(u"steer").toBool(),
@@ -73,6 +74,29 @@ std::optional<Line> Line::read(const QJsonObject& json) {
         return std::nullopt;
     }
     return line;
+}
+
+Line::Quota Line::Quota::read(const QJsonObject& json) {
+    Quota quota;
+    for (const auto& poolValue : json.value(u"pools").toArray()) {
+        const QJsonObject pool = poolValue.toObject();
+        Pool read{.poolId = pool.value(u"poolId").toString(),
+                  .label = pool.value(u"label").toString(),
+                  .state = pool.value(u"state").toString(),
+                  .meters = {}};
+        if (read.poolId.isEmpty()) {
+            continue;
+        }
+        for (const auto& meterValue : pool.value(u"meters").toArray()) {
+            const QJsonObject meter = meterValue.toObject();
+            read.meters.append({.meterId = meter.value(u"meterId").toString(),
+                                .label = meter.value(u"label").toString(),
+                                .resetsAt = JsonReading::time(meter.value(u"resetsAt")),
+                                .status = meter.value(u"status").toString()});
+        }
+        quota.pools.append(read);
+    }
+    return quota;
 }
 
 bool Line::needsPersonToSend(const QString& prompt) const {

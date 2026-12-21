@@ -17,6 +17,7 @@ set(PROTOCOL_SOURCES
     Protocol/RunnerDial.cpp Protocol/RunnerDial.h
     Protocol/RunnerNotification.cpp Protocol/RunnerNotification.h
     Protocol/RunnerSettings.cpp Protocol/RunnerSettings.h
+    Protocol/RunnerStatus.cpp Protocol/RunnerStatus.h
     Protocol/SessionFollowing.cpp Protocol/SessionFollowing.h
     Protocol/SessionInfo.cpp Protocol/SessionInfo.h
     Protocol/SessionLink.cpp Protocol/SessionLink.h
@@ -103,6 +104,9 @@ qt_add_qml_module(trestle-app
         FirstRun/FirstRunWindow.qml
         NewSession/DraftView.qml
         NewSession/FolderBrowserView.qml
+        Notices/NoticeCard.qml
+        Notices/NoticesButton.qml
+        Notices/NoticesPanel.qml
         Notifications/NotificationSettingsView.qml
         Notifications/PushKeySection.qml
         Pairing/AddRunnerSheet.qml
@@ -174,6 +178,10 @@ qt_add_qml_module(trestle-app
         FirstRun/FirstRun.cpp FirstRun/FirstRun.h
         NewSession/FolderBrowser.cpp NewSession/FolderBrowser.h
         NewSession/SessionDraft.cpp NewSession/SessionDraft.h
+        Notices/AppNotices.cpp Notices/AppNotices.h
+        Notices/Notice.cpp Notices/Notice.h
+        Notices/NoticesStore.cpp Notices/NoticesStore.h
+        Notices/RunnerNotices.cpp Notices/RunnerNotices.h
         Notifications/DesktopNotifications.cpp Notifications/DesktopNotifications.h
         Notifications/PushKeyForm.cpp Notifications/PushKeyForm.h
         Notifications/RunnerNotifications.cpp Notifications/RunnerNotifications.h
@@ -240,7 +248,7 @@ target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSIO
     TRESTLE_UPDATES_FEED="${TRESTLE_UPDATES_FEED}" TRESTLE_UPDATES_KEY="${TRESTLE_UPDATES_KEY}")
 # QML type registration includes each QML_ELEMENT's header by its bare name, so every
 # folder with one is on the include path.
-target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Notifications Pairing QuickLook
+target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Notices Notifications Pairing QuickLook
     Runners Runners/LineForms Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme Updates)
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent

@@ -20,7 +20,7 @@ set(PROTOCOL_SOURCES
     ${APP}/Protocol/AddressRace.cpp ${APP}/Protocol/AttachmentUpload.cpp ${APP}/Protocol/DeviceKey.cpp ${APP}/Protocol/DeviceNotifications.cpp ${APP}/Protocol/FileReading.cpp ${APP}/Protocol/Frame.cpp ${APP}/Protocol/JsonReading.cpp
     ${APP}/Protocol/Line.cpp ${APP}/Protocol/MessageTransport.cpp ${APP}/Protocol/PairingCode.cpp ${APP}/Protocol/PersonRequests.cpp ${APP}/Protocol/PinnedKey.cpp
     ${APP}/Protocol/RunnerConnection.cpp ${APP}/Protocol/RunnerDial.cpp ${APP}/Protocol/RunnerNotification.cpp
-    ${APP}/Protocol/RunnerSettings.cpp ${APP}/Protocol/SessionFollowing.cpp ${APP}/Protocol/SessionInfo.cpp
+    ${APP}/Protocol/RunnerSettings.cpp ${APP}/Protocol/RunnerStatus.cpp ${APP}/Protocol/SessionFollowing.cpp ${APP}/Protocol/SessionInfo.cpp
     ${APP}/Protocol/SessionLink.cpp ${APP}/Protocol/SessionOptions.cpp ${APP}/Protocol/SessionSummary.cpp
 )
 set(PROTOCOL_LIBRARIES Qt6::Core Qt6::Network QCoro6::Core QCoro6::Network OpenSSL::Crypto)
@@ -193,4 +193,12 @@ trestle_test(NotificationsTests
     SOURCES Notifications/NotificationsTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${SESSION_SOURCES}
         ${APP}/Notifications/PushKeyForm.cpp ${APP}/Notifications/SessionAlerts.cpp ${APP}/Shared/PortalFileChooser.cpp
     LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent QCoro6::DBus
+)
+
+trestle_test(NoticesTests
+    SOURCES Notices/NoticesTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${SESSION_SOURCES}
+        ${APP}/Notices/AppNotices.cpp ${APP}/Notices/Notice.cpp ${APP}/Notices/NoticesStore.cpp ${APP}/Notices/RunnerNotices.cpp
+        ${APP}/Runners/ThisComputer/LocalRunnerService.cpp ${APP}/Runners/ThisComputer/RunnerLeftBehind.cpp
+        ${APP}/Runners/ThisComputer/RunnerFiles.cpp ${APP}/Updates/Appcast.cpp
+    LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent
 )

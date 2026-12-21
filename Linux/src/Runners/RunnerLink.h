@@ -4,6 +4,7 @@
 #include "Notifications/RunnerNotifications.h"
 #include "Pairing/DeviceRow.h"
 #include "Protocol/RunnerConnection.h"
+#include "Protocol/RunnerStatus.h"
 #include "Runners/LineForms/LineForms.h"
 #include "Runners/Login/LineLogin.h"
 #include "Runners/Login/LineRow.h"
@@ -109,6 +110,8 @@ public:
     [[nodiscard]] bool canOpenPairing() const { return m_isLocal || m_presence.has_value(); }
     [[nodiscard]] const std::optional<Presence>& presence() const { return m_presence; }
     [[nodiscard]] Status status() const { return m_status; }
+    // While incompatible, whether it's the runner that's newer, so this app needs updating.
+    [[nodiscard]] bool isRunnerNewer() const { return m_isRunnerNewer; }
     [[nodiscard]] bool isConnected() const { return m_status == Status::Connected; }
     [[nodiscard]] QString statusSummary() const;
     [[nodiscard]] QString statusDetail() const;
@@ -121,6 +124,8 @@ public:
     [[nodiscard]] QList<DeviceRow> devices() const;
     [[nodiscard]] QString devicesFailure() const { return m_devicesFailure; }
     [[nodiscard]] const std::optional<RunnerSettings>& settings() const { return m_settings; }
+    // What the runner last said about itself, or nothing from one that hasn't answered.
+    [[nodiscard]] const std::optional<RunnerStatus>& runnerStatus() const { return m_runnerStatus; }
     [[nodiscard]] RunnerSessions& sessions() { return m_sessions; }
     [[nodiscard]] RunnerNotifications* notifications() { return &m_notifications; }
     [[nodiscard]] LineForms* lineForms() { return &m_lineForms; }
@@ -134,6 +139,7 @@ signals:
     void linesChanged();
     void devicesChanged();
     void settingsChanged();
+    void runnerStatusChanged();
     void loginChanged();
     // Everything the runner sends unasked, in order, for whoever follows a session on it.
     void notified(const RunnerNotification::Any& notification);
@@ -155,6 +161,7 @@ private:
     QFuture<RunnerConnection::Answer> loadLines(const RunnerConnection::Ptr& connection);
     QFuture<RunnerConnection::Answer> loadSettings(const RunnerConnection::Ptr& connection);
     QFuture<RunnerConnection::Answer> loadDevices(const RunnerConnection::Ptr& connection);
+    void loadRunnerStatus(const RunnerConnection::Ptr& connection);
     void fail(const Failure& failure);
     void setStatus(Status status, const QString& detail = {});
     void dropLogin();
@@ -169,6 +176,7 @@ private:
     // Goes up with every start and stop, so a loop waiting on an earlier one ends.
     int m_attempt = 0;
     Status m_status = Status::Connecting;
+    bool m_isRunnerNewer = false;
     QString m_statusDetail;
     RunnerConnection::Ptr m_connection;
     QList<Line> m_lines;
@@ -180,6 +188,7 @@ private:
     QList<Device> m_devices;
     QString m_devicesFailure;
     std::optional<RunnerSettings> m_settings;
+    std::optional<RunnerStatus> m_runnerStatus;
     RunnerSessions m_sessions;
     RunnerNotifications m_notifications;
     LineForms m_lineForms;

@@ -3,6 +3,7 @@
 #include "Protocol/Line.h"
 #include "Protocol/PersonRequests.h"
 #include "Protocol/RunnerSettings.h"
+#include "Protocol/RunnerStatus.h"
 #include "Protocol/SessionFollowing.h"
 #include "Protocol/SessionSummary.h"
 
@@ -27,6 +28,11 @@ struct LineChanged {
 
 struct SettingsChanged {
     RunnerSettings settings;
+};
+
+// Sent whenever the failed pairing attempts change, carrying what `runner/status` would answer.
+struct RunnerChanged {
+    RunnerStatus runner;
 };
 
 struct PairingCompleted {
@@ -112,7 +118,7 @@ struct Other {
     QJsonObject params;
 };
 
-using Any = std::variant<Closing, LineChanged, SettingsChanged, LoginPrompt, LoginFinished, PairingCompleted, ProjectsChanged,
+using Any = std::variant<Closing, LineChanged, SettingsChanged, RunnerChanged, LoginPrompt, LoginFinished, PairingCompleted, ProjectsChanged,
                          SessionsChanged, SessionEvent, PersonAsked, PersonAnswered, LineFormAsked, LineFormResolved, SessionCaughtUp,
                          SessionReset, SessionStateChanged, Other>;
 

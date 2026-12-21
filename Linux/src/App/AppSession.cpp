@@ -5,7 +5,8 @@
 
 AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QString& stateFolder, const QString& downloadsFolder)
     : m_runners(m_keyring, RunnerLink::local()), m_localRunner(LocalRunnerService::Programs::find()),
-      m_runnerLeftBehind(m_localRunner, *m_runners.local(), QStringLiteral(TRESTLE_VERSION)), m_updater(runningCopy), m_firstRun(settings),
+      m_runnerLeftBehind(m_localRunner, *m_runners.local(), QStringLiteral(TRESTLE_VERSION)), m_updater(runningCopy),
+      m_notices(m_runners, m_localRunner, m_runnerLeftBehind, settings, AppUpdater::updatesItself()), m_firstRun(settings),
       m_dashboard(m_runners, settings), m_commands(m_dashboard, [](const QString& text) { QGuiApplication::clipboard()->setText(text); }),
       m_sessionSettings(settings), m_downloads(downloadsFolder), m_quickLook(m_downloads),
       m_tabs({.runners = m_runners, .settings = m_sessionSettings, .downloads = m_downloads, .quickLook = m_quickLook},
@@ -16,6 +17,9 @@ AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QStr
           return tab != nullptr && tab->isSeen();
       }) {
     connect(&m_localRunner, &LocalRunnerService::installed, m_runners.local(), &RunnerLink::reconnect);
+    connect(&m_updater, &AppUpdater::changed, this, [this] {
+        m_notices.setAppUpdate({.waitingVersion = m_updater.waitingVersion(), .isInstalling = m_updater.isInstalling(), .failure = m_updater.failure()});
+    });
     connect(&m_commands, &SessionCommands::openRequested, &m_tabs, &SessionTabs::open);
     connect(&m_alerts, &SessionAlerts::shown, &m_notifications, &DesktopNotifications::show);
     connect(&m_alerts, &SessionAlerts::withdrawn, &m_notifications, &DesktopNotifications::withdraw);

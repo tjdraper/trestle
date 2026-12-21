@@ -4,6 +4,7 @@
 #include "Dashboard/DashboardModel.h"
 #include "Dashboard/SessionCommands.h"
 #include "FirstRun/FirstRun.h"
+#include "Notices/NoticesStore.h"
 #include "Notifications/DesktopNotifications.h"
 #include "Notifications/SessionAlerts.h"
 #include "Pairing/DeviceKeyring.h"
@@ -34,6 +35,7 @@ class AppSession : public QObject {
     Q_PROPERTY(LocalRunnerService* localRunner READ localRunner CONSTANT)
     Q_PROPERTY(RunnerLeftBehind* runnerLeftBehind READ runnerLeftBehind CONSTANT)
     Q_PROPERTY(AppUpdater* updater READ updater CONSTANT)
+    Q_PROPERTY(NoticesStore* notices READ notices CONSTANT)
     Q_PROPERTY(FirstRun* firstRun READ firstRun CONSTANT)
     Q_PROPERTY(DashboardModel* dashboard READ dashboard CONSTANT)
     Q_PROPERTY(SessionCommands* commands READ commands CONSTANT)
@@ -65,6 +67,7 @@ public:
     [[nodiscard]] LocalRunnerService* localRunner() { return &m_localRunner; }
     [[nodiscard]] RunnerLeftBehind* runnerLeftBehind() { return &m_runnerLeftBehind; }
     [[nodiscard]] AppUpdater* updater() { return &m_updater; }
+    [[nodiscard]] NoticesStore* notices() { return &m_notices; }
     [[nodiscard]] FirstRun* firstRun() { return &m_firstRun; }
     [[nodiscard]] DashboardModel* dashboard() { return &m_dashboard; }
     [[nodiscard]] SessionCommands* commands() { return &m_commands; }
@@ -84,6 +87,7 @@ private:
     LocalRunnerService m_localRunner;
     RunnerLeftBehind m_runnerLeftBehind;
     AppUpdater m_updater;
+    NoticesStore m_notices;
     FirstRun m_firstRun;
     DashboardModel m_dashboard;
     SessionCommands m_commands;

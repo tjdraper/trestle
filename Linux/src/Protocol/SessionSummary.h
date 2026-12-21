@@ -54,12 +54,22 @@ struct SessionSummary {
 
 // A folder on a runner where sessions run (spec §7).
 struct Project {
+    // Whether the runner can list the folder. A value this client doesn't know reads as readable.
+    enum class Access : quint8 {
+        Readable,
+        // The runner lacks permission.
+        Denied,
+        // Listing hasn't finished, which on a Mac means a privacy prompt nobody has answered.
+        Waiting,
+    };
+
     QString projectId;
     QString path;
     QString name;
     QDateTime updatedAt;
     // One of the runner's favorites, which `projects/list` gives first, in their order.
     bool favorite = false;
+    Access access = Access::Readable;
 
     [[nodiscard]] static std::optional<Project> read(const QJsonObject& json);
     // The `projects` of an answer or a notification, without any that can't be read.

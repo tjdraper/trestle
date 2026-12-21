@@ -120,6 +120,7 @@ ApplicationWindow {
         id: tabBar
 
         session: tabWindow.session
+        window: tabWindow
         tabs: tabWindow.tabs
         isWindowActive: tabWindow.active
         tabFormat: tabWindow.tabFormat

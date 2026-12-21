@@ -34,7 +34,7 @@ Split in two: the engine first, then the parts a person sees and the checks on r
 
 **Session 2:**
 
-- The toolbar's notices area, ported from the Mac's `Notices/`: the app's waiting update with Install, `RunnerLeftBehind`'s progress and failure, and the runner notices, a harness's update with its Update button among them.
+- Done: the notices area (`Linux/src/Notices/`), a bell with a count at the right end of each window's tab bar, opening a panel. It holds what the Mac's does: the app's waiting update, the runner's restart into this copy's version and its failure, a runner that isn't turned on or is stopped (Turn On), and each runner's notices, a harness's update with its Update button among them. The Linux client now reads each line's `quota`, `runner/status` and `runner/changed` with `pairingFailures`, and each project's `access` (fixture 21). A copy a package manager installed offers no Check for Updates. Checked in a Debug build on Clu, in a light and a dark theme, with real notices absent and sample ones added for the check and removed after: the bell, its count, the cards with long text, one or two buttons, or none, a busy one, scrolling, and Install… opening the update sheet.
 - Where WebEngine's sandbox can't start, say why and how to fix it.
 - The first real `Scripts/release-linux.sh` run, which also builds the aarch64 Arch package and runs its containers as a normal user for the first time.
 - The checks in "done when": the AppImage in the ARM virtual machine and on Clu, Turn On from it, an update to a newer build, and `trestle update` from the tarball on Clu. A session the Clu runner runs can't do the last two on Clu, since they restart that runner. Either run them yourself, or use a scratch account.
