@@ -6,11 +6,12 @@ import TrestleKit
 import UserNotifications
 
 /// Push notifications on iPhone and iPad (§12 of the plan): it has each runner push to this
-/// device, opens the session of one a person taps, and takes away those that are no longer true.
+/// device, opens the session of one a person taps, or the runner's page in Settings for a form
+/// outside any session, and takes away those that are no longer true.
 @MainActor
 @Observable
 final class PushNotifications: NSObject, UIApplicationDelegate {
-    /// The session of the notification a person tapped, until a window opens it.
+    /// The notification a person tapped, until a window opens what it's about.
     private(set) var tapped: PushedNotification?
     private var registration: PushRegistration?
     @ObservationIgnored private var runners: RunnersStore?
@@ -78,10 +79,10 @@ final class PushNotifications: NSObject, UIApplicationDelegate {
         }
     }
 
-    /// Takes away the notifications of sessions that no longer need anyone, such as a request
-    /// answered on another device, and warnings about a build this device no longer runs.
+    /// Takes away the notifications of sessions and forms that no longer need anyone, such as a
+    /// request answered on another device, and warnings about a build this device no longer runs.
     private func removeSettled(_ runners: [RunnerSnapshot]) {
-        let needing = Dictionary(runners.map { ($0.deviceId, $0.needingYou) }, uniquingKeysWith: { first, _ in first })
+        let needing = Dictionary(runners.map { ($0.deviceId, $0) }, uniquingKeysWith: { first, _ in first })
         let build = ThisDevice.build
         Task {
             let center = UNUserNotificationCenter.current()
@@ -90,9 +91,12 @@ final class PushNotifications: NSObject, UIApplicationDelegate {
                     return warning.build.map { $0 != build } ?? false
                 }
                 guard let push = PushedNotification(userInfo: delivered.request.content.userInfo),
-                      let sessions = needing[push.deviceId]
+                      let runner = needing[push.deviceId]
                 else { return false }
-                return !sessions.contains(push.sessionId)
+                return switch push.subject {
+                case .session(let sessionId): !runner.needingYou.contains(sessionId)
+                case .form(_, let formId): !runner.waitingForms.contains(formId)
+                }
             }
             guard !settled.isEmpty else { return }
             center.removeDeliveredNotifications(withIdentifiers: settled.map(\.request.identifier))
@@ -114,20 +118,24 @@ final class PushNotifications: NSObject, UIApplicationDelegate {
         Self.logger.error("Apple gave no push token: \((error as NSError).code, privacy: .public)")
     }
 
-    /// The session to open for a tapped notification, once, or nil when the runner it came from
-    /// isn't one this device uses anymore.
-    func takeTapped(from runners: RunnersStore) -> SessionReference? {
+    /// What to open for a tapped notification, once, or nil when the runner it came from isn't one
+    /// this device uses anymore.
+    func takeTapped(from runners: RunnersStore) -> TappedNotification? {
         guard let push = tapped else { return nil }
         tapped = nil
         guard let link = runners.links.first(where: { $0.deviceId == push.deviceId }) else {
             Self.logger.info("A tapped notification came from a runner this device doesn't use")
             return nil
         }
-        return SessionReference(runnerID: link.id, sessionId: push.sessionId)
+        return switch push.subject {
+        case .session(let sessionId): .session(SessionReference(runnerID: link.id, sessionId: sessionId))
+        case .form: .runnerSettings(runnerID: link.id)
+        }
     }
 
     private func isOnScreen(_ push: PushedNotification) -> Bool {
-        runners?.links.first { $0.deviceId == push.deviceId }?.isRead(push.sessionId) == true
+        guard case .session(let sessionId) = push.subject else { return false }
+        return runners?.links.first { $0.deviceId == push.deviceId }?.isRead(sessionId) == true
     }
 }
 
@@ -163,6 +171,7 @@ private struct RunnerSnapshot: Equatable {
     let deviceId: String
     let connection: RunnerConnection
     let needingYou: Set<String>
+    let waitingForms: Set<String>
 
     @MainActor
     init?(_ link: RunnerLink) {
@@ -171,14 +180,21 @@ private struct RunnerSnapshot: Equatable {
         self.deviceId = deviceId
         self.connection = connection
         needingYou = Set(link.sessions.byID.values.filter { SessionStatus($0).needsYou }.map(\.sessionId))
+        waitingForms = Set(link.lineForms.forms.map(\.formId))
     }
 
     static func == (one: Self, other: Self) -> Bool {
         one.id == other.id && one.connection === other.connection && one.needingYou == other.needingYou
+            && one.waitingForms == other.waitingForms
     }
 }
 
-/// Opens the session of a tapped notification in the window in front.
+enum TappedNotification {
+    case session(SessionReference)
+    case runnerSettings(runnerID: String)
+}
+
+/// Opens what a tapped notification is about in the window in front.
 struct OpensTappedNotifications: ViewModifier {
     let tabs: SessionTabs
     @Environment(PushNotifications.self) private var push
@@ -196,9 +212,16 @@ struct OpensTappedNotifications: ViewModifier {
         guard scenePhase == .active, push.tapped != nil else { return }
         // A tap that launches the app can arrive before the runners are read from the keychain.
         runners.start()
-        guard let reference = push.takeTapped(from: runners) else { return }
-        tabs.isShowingSettings = false
-        tabs.open(reference, with: openWindow)
+        switch push.takeTapped(from: runners) {
+        case .session(let reference):
+            tabs.isShowingSettings = false
+            tabs.open(reference, with: openWindow)
+        case .runnerSettings(let runnerID):
+            runners.settingsRunnerID = runnerID
+            tabs.isShowingSettings = true
+        case nil:
+            break
+        }
     }
 }
 #endif

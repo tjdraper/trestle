@@ -1,9 +1,13 @@
 package sessions
 
-// News is something that happened in a session that a person may want to be told of.
+// News is something that happened in a session that a person may want to be told of, or a form
+// outside any session, which has LineID and FormID in place of SessionID.
 type News struct {
 	SessionID string
-	Title     string
+	LineID    string
+	FormID    string
+	// Title is the session's, or the name of the line that asked the form.
+	Title string
 	// NeedsYou is whether the session waits on a permission request or a form. Otherwise its turn
 	// ended.
 	NeedsYou bool
@@ -13,10 +17,23 @@ type News struct {
 	Watched bool
 }
 
-// Waiting is whether the session waits on a person.
-func (m *Coordinator) Waiting(id string) bool {
+// Subject is what the news is about, the session or the form, unique across both.
+func (n News) Subject() string {
+	if n.FormID != "" {
+		return "form:" + n.FormID
+	}
+	return n.SessionID
+}
+
+// Waiting is whether what the news is about still waits on a person.
+func (m *Coordinator) Waiting(n News) bool {
 	m.mu.Lock()
-	s := m.sessions[id]
+	if n.FormID != "" {
+		defer m.mu.Unlock()
+		r := m.requests[n.FormID]
+		return r != nil && !r.resolved
+	}
+	s := m.sessions[n.SessionID]
 	m.mu.Unlock()
 	if s == nil {
 		return false

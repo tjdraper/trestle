@@ -114,7 +114,7 @@ func start(t *testing.T) *setup {
 	s := &setup{apple: &fakeApple{}, log: &bytes.Buffer{}}
 	server := httptest.NewServer(s.apple)
 	s.Notifier = New(ctx, db, devicekeys.Files{Dir: filepath.Join(t.TempDir(), "push")}, "Ivy",
-		func(string) bool { return s.waiting.Load() }, slog.New(slog.NewTextHandler(s.log, nil)))
+		func(sessions.News) bool { return s.waiting.Load() }, slog.New(slog.NewTextHandler(s.log, nil)))
 	s.Notifier.apple.client = server.Client()
 	s.Notifier.apple.hosts = map[string]string{production: server.URL, sandbox: server.URL}
 	s.Notifier.apple.retryAfter = []time.Duration{time.Millisecond, time.Millisecond}
@@ -449,5 +449,35 @@ func TestPushesGoOnlyOverTLS13(t *testing.T) {
 		}
 		a.client.CloseIdleConnections()
 		server.Close()
+	}
+}
+
+func TestAFormOutsideAnySessionPushesItsLineAndFormOnlyWhileUnanswered(t *testing.T) {
+	for _, waiting := range []bool{true, false} {
+		// Arrange
+		s := start(t)
+		s.waiting.Store(waiting)
+
+		// Act
+		s.SessionNews(sessions.News{LineID: "claude", FormID: "fm_1", Title: "Claude", NeedsYou: true, What: "Needs you", Watched: true})
+		s.Wait()
+
+		// Assert
+		pushes := s.apple.received()
+		if !waiting {
+			if len(pushes) != 0 {
+				t.Errorf("an answered form pushed %d times", len(pushes))
+			}
+			continue
+		}
+		if len(pushes) != 2 {
+			t.Fatalf("%d pushes, want one to each device", len(pushes))
+		}
+		got, _ := json.Marshal(pushes[0].body)
+		want := `{"aps":{"alert":{"body":"Needs you","subtitle":"Ivy","title":"Claude"},"sound":"default"},` +
+			`"trestle":{"deviceId":"` + pushes[0].body["trestle"].(map[string]any)["deviceId"].(string) + `","formId":"fm_1","kind":"needsYou","lineId":"claude"}}`
+		if string(got) != want {
+			t.Errorf("payload %s, want %s", got, want)
+		}
 	}
 }

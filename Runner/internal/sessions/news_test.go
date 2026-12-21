@@ -46,7 +46,7 @@ func TestNewsOfARequestAndOfTheTurnItWasIn(t *testing.T) {
 			t.Fatal(err)
 		}
 		asked := next(t, told)
-		waitingBefore := m.Waiting(sessionA)
+		waitingBefore := m.Waiting(News{SessionID: sessionA})
 		requested := person.waitFor(t, "the request", func(m message) bool { return m.Method == "permission/requested" })
 		id, _ := requested.Params["permissionId"].(string)
 		outcome, _ := json.Marshal(map[string]string{"outcome": "selected", "optionId": "allow-once"})
@@ -55,7 +55,7 @@ func TestNewsOfARequestAndOfTheTurnItWasIn(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		waitingAfter := m.Waiting(sessionA)
+		waitingAfter := m.Waiting(News{SessionID: sessionA})
 		ended := next(t, told)
 
 		// Assert
@@ -100,5 +100,49 @@ func TestATurnWithAPromptWaitingBehindItIsNoNews(t *testing.T) {
 	}
 	if n := next(t, told); n.What != "Needs login" {
 		t.Errorf("a turn that needed a login told %+v", n)
+	}
+}
+
+func TestAFormOutsideAnySessionIsNewsAndListedUntilAnswered(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "idle.json")
+	told := tells(m)
+	ctx := context.Background()
+	person, agent := newFollower("person", true), newFollower("agent", false)
+	m.Everyone = func() []Follower { return []Follower{person, agent} }
+	asked, _ := json.Marshal(map[string]string{"mode": "url", "elicitationId": "e_1", "url": "https://mcp.example.com/login", "message": "Log in."})
+	replied := make(chan any, 1)
+
+	// Act
+	go func() {
+		reply, _ := m.LineAsked(m.lines.Line("claude"), "elicitation/create", asked)
+		replied <- reply
+	}()
+	news := next(t, told)
+	requested := person.waitFor(t, "the form", func(m message) bool { return m.Method == "form/requested" })
+	formID, _ := requested.Params["formId"].(string)
+	listedForPerson, listedForAgent := m.LineForms(person), m.LineForms(agent)
+	waitingBefore := m.Waiting(news)
+	response, _ := json.Marshal(map[string]string{"action": "decline"})
+	if _, err := call(func(a Answer) {
+		m.AnswerRequest(ctx, person, AnswerParams{FormID: formID, Response: response, ByPerson: true}, true, a)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	<-replied
+	waitingAfter, listedAfter := m.Waiting(news), m.LineForms(person)
+
+	// Assert
+	if news.LineID != "claude" || news.FormID != formID || news.SessionID != "" || news.Title != "Claude" || !news.NeedsYou || !news.Watched {
+		t.Errorf("the form told %+v", news)
+	}
+	if len(listedForPerson) != 1 || listedForPerson[0]["formId"] != formID || listedForPerson[0]["lineId"] != "claude" {
+		t.Errorf("listed %v for a person, want the form", listedForPerson)
+	}
+	if len(listedForAgent) != 0 || len(agent.messages()) != 0 {
+		t.Errorf("a connection with no person behind it was given %v and sent %v", listedForAgent, agent.messages())
+	}
+	if !waitingBefore || waitingAfter || len(listedAfter) != 0 {
+		t.Errorf("waiting was %v before the answer and %v after, which listed %v", waitingBefore, waitingAfter, listedAfter)
 	}
 }

@@ -1,8 +1,8 @@
 import SwiftUI
 import TrestleKit
 
-/// One runner: how it's reached, its lines and their logins, the devices paired with it, and its
-/// settings.
+/// One runner: how it's reached, the forms its lines ask outside any session, its lines and their
+/// logins, the devices paired with it, and its settings.
 struct RunnerDetailView: View {
     @Environment(RunnersStore.self) private var runners
     let link: RunnerLink
@@ -10,6 +10,9 @@ struct RunnerDetailView: View {
 
     var body: some View {
         Form {
+            if link.status == .connected {
+                LineFormsSection(link: link)
+            }
             #if os(macOS)
             if link.isLocal {
                 ThisMacSection(link: link)

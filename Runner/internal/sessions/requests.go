@@ -23,6 +23,10 @@ type request struct {
 	options       []string
 	elicitationID string
 	reply         chan json.RawMessage
+	// asked is what form/requested carried, kept for a form outside any session, so a connection
+	// that signs in later can list it.
+	asked   map[string]any
+	askedAt time.Time
 
 	resolved   bool
 	answeredBy any
@@ -50,7 +54,7 @@ func (m *Coordinator) permissionRequested(l *lines.Line, params json.RawMessage)
 	for _, o := range p.Options {
 		r.options = append(r.options, o.OptionID)
 	}
-	outcome := m.ask(r, "permission/requested", "permissionId", withoutSessionID(params))
+	outcome := m.ask(r, "permission/requested", "permissionId", withoutSessionID(params), "")
 	return map[string]any{"outcome": outcome}, nil
 }
 
@@ -69,7 +73,7 @@ func (m *Coordinator) formRequested(l *lines.Line, params json.RawMessage) (any,
 			return map[string]string{"action": "cancel"}, nil
 		}
 	}
-	return m.ask(r, "form/requested", "formId", withoutSessionID(params)), nil
+	return m.ask(r, "form/requested", "formId", withoutSessionID(params), l.Manifest().Name), nil
 }
 
 func withoutSessionID(params json.RawMessage) map[string]json.RawMessage {
@@ -80,13 +84,17 @@ func withoutSessionID(params json.RawMessage) map[string]json.RawMessage {
 }
 
 // ask sends the request to whoever should answer it, and waits for the first answer, or for the
-// request to be cancelled.
-func (m *Coordinator) ask(r *request, method, idField string, body map[string]json.RawMessage) json.RawMessage {
+// request to be cancelled. lineName names the line that asked a form outside any session.
+func (m *Coordinator) ask(r *request, method, idField string, body map[string]json.RawMessage, lineName string) json.RawMessage {
+	params := map[string]any{idField: r.id, "request": body}
+	if r.s == nil {
+		params["lineId"] = r.lineID
+		r.asked, r.askedAt = params, time.Now()
+	}
 	m.mu.Lock()
 	m.requests[r.id] = r
 	m.mu.Unlock()
 
-	params := map[string]any{idField: r.id, "request": body}
 	if r.subagent != "" {
 		params["subagent"] = r.subagent
 	}
@@ -100,9 +108,13 @@ func (m *Coordinator) ask(r *request, method, idField string, body map[string]js
 		}
 		s.mu.Unlock()
 	} else {
-		params["lineId"] = r.lineID
 		for _, f := range m.interactive() {
 			f.Notify(method, params)
+		}
+		if m.Tell != nil {
+			// It goes to every app that's open, so as with a session someone is reading, it's
+			// pushed only if it waits on past the delay.
+			m.Tell(News{LineID: r.lineID, FormID: r.id, Title: lineName, NeedsYou: true, What: "Needs you", Watched: true})
 		}
 	}
 
@@ -133,6 +145,28 @@ func (m *Coordinator) interactive() []Follower {
 		}
 	}
 	return fs
+}
+
+// LineForms answers lineForms/list with the forms outside any session still waiting on a person,
+// oldest first. Only a connection where a person can answer gets them, as with form/requested.
+func (m *Coordinator) LineForms(f Follower) []map[string]any {
+	forms := []map[string]any{}
+	if !f.Interactive() {
+		return forms
+	}
+	m.mu.Lock()
+	var waiting []*request
+	for _, r := range m.requests {
+		if r.form && r.s == nil && !r.resolved {
+			waiting = append(waiting, r)
+		}
+	}
+	m.mu.Unlock()
+	slices.SortFunc(waiting, func(a, b *request) int { return a.askedAt.Compare(b.askedAt) })
+	for _, r := range waiting {
+		forms = append(forms, r.asked)
+	}
+	return forms
 }
 
 // AnswerParams are permission/answer's and form/answer's parameters.

@@ -101,3 +101,6 @@ Add a check here whenever a slice leaves one, with the slice it came from. Check
 - [x] **F8:** On the home network with Tailscale on, the iPhone app chooses the runner's LAN address. Tailscale still carries it when the tailnet has a route to that address, as Ivy's does.
 - [x] **F6:** Flicking up through a long session, with many collapsed tool calls, glides smoothly on the iPhone and the iPad, with nothing jumping back during the glide or as it stops.
 - [ ] **F6:** Photo Library in the + menu offers videos beside photos, on the iPhone and the iPad. A chosen video attaches under its own name and reaches the agent as a file.
+- [ ] **F9:** With the Form Asker line on Ivy (`Scripts/scratch-lines/README.md`) and the app closed on the iPhone, a form outside any session notifies the iPhone about 30 seconds after it's asked, titled "Form Asker", with "Ivy" and "Needs you". Tapping it opens Settings at Ivy, with the form first on the page.
+- [ ] **F9:** Answering it on the iPhone takes it off Ivy's page on the Mac, and its notification off the Mac. Answering one on the Mac takes it off the iPhone's page, and its notification off the iPhone the next time Trestle opens there.
+- [ ] **F9:** With "When a session needs you" off for Ivy on the iPhone, a new form doesn't notify the iPhone, and still shows on Ivy's page and as a notice there.

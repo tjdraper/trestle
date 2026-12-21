@@ -95,16 +95,48 @@ struct NotificationTests {
         #expect(session == nil)
     }
 
-    @Test func aPushNamesItsSessionAndATestNamesNone() {
+    @Test func aPushNamesItsSessionOrFormAndATestNamesNeither() {
         // Act
         let session = PushedNotification(userInfo: [
             "aps": [:], "trestle": ["deviceId": "d_2kq7", "sessionId": "claude:1", "kind": "needsYou"],
+        ])
+        let form = PushedNotification(userInfo: [
+            "aps": [:], "trestle": ["deviceId": "d_2kq7", "lineId": "claude", "formId": "fm_7", "kind": "needsYou"],
         ])
         let test = PushedNotification(userInfo: ["aps": [:], "trestle": ["deviceId": "d_2kq7", "kind": "test"]])
 
         // Assert
         #expect(session?.deviceId == "d_2kq7")
-        #expect(session?.sessionId == "claude:1")
+        #expect(session?.subject == .session("claude:1"))
+        #expect(form?.subject == .form(lineId: "claude", formId: "fm_7"))
         #expect(test == nil)
+    }
+
+    @Test func phoneListsAFormAskedOutsideAnySessionAndAnswersIt() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("22-notifications.json"), connection: "phone")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        _ = try? await connection.notifications()
+        _ = try await connection.call("auth/token", ["deviceId": "d_2kq7", "token": "t_exampleToken0001"])
+        let registration = PushRegistration(deviceToken: Data([0x00, 0xaa, 0x0f]), environment: .production, topic: "com.example.Trestle")
+        try await connection.registerForPush(registration)
+        let before = try await connection.notifications()
+        _ = try? await connection.testNotification()
+        try await connection.testNotification()
+        var choices = before.notifications
+        choices.finished = false
+        choices.buildExpiry = false
+        _ = try await connection.chooseNotifications(choices, from: before.notifications)
+
+        // Act
+        let forms = try await connection.lineForms()
+        try await connection.answerForm("fm_7", action: "decline")
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(forms.map(\.formId) == ["fm_7"])
+        #expect(forms.first?.lineId == "claude")
+        #expect(forms.first?.sessionId == nil)
+        #expect(forms.first?.request["mode"] == .string("url"))
     }
 }

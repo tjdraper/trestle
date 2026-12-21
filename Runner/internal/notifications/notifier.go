@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/url"
 	"regexp"
 	"strings"
@@ -32,8 +33,8 @@ type Notifier struct {
 	runner string
 	log    *slog.Logger
 	apple  *apple
-	// waiting is whether a session still waits on a person.
-	waiting      func(sessionID string) bool
+	// waiting is whether what news is about still waits on a person.
+	waiting      func(sessions.News) bool
 	watchedDelay time.Duration
 	now          func() time.Time
 	// buildsChanged asks the build watcher to look again.
@@ -43,13 +44,14 @@ type Notifier struct {
 
 	mu  sync.Mutex
 	key *Key
-	// held stops the push held back for each session a person seems to be looking at.
+	// held stops the push held back for each session a person seems to be looking at, and each
+	// form outside any session, by the news's subject.
 	held map[string]context.CancelFunc
 }
 
 // New makes a notifier for the runner named runner, which keeps its key in keys. waiting is whether
-// a session still waits on a person.
-func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner string, waiting func(string) bool, log *slog.Logger) *Notifier {
+// what news is about still waits on a person.
+func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner string, waiting func(sessions.News) bool, log *slog.Logger) *Notifier {
 	return &Notifier{
 		ctx: ctx, store: db, keys: keys, runner: runner, log: log, apple: newApple(), waiting: waiting,
 		watchedDelay: watchedDelay, now: time.Now, buildsChanged: make(chan struct{}, 1), held: map[string]context.CancelFunc{},
@@ -59,15 +61,16 @@ func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner stri
 // Wait waits for pushes under way to stop, once the notifier's context is cancelled.
 func (n *Notifier) Wait() { n.wg.Wait() }
 
-// SessionNews pushes news of a session to every device that wants it. It returns at once, since a
-// session calls it while it's locked.
+// SessionNews pushes news of a session, or of a form outside any session, to every device that
+// wants it. It returns at once, since a session calls it while it's locked.
 func (n *Notifier) SessionNews(news sessions.News) {
+	subject := news.Subject()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	// Whatever was held back for the session is old news now.
-	if stop := n.held[news.SessionID]; stop != nil {
+	if stop := n.held[subject]; stop != nil {
 		stop()
-		delete(n.held, news.SessionID)
+		delete(n.held, subject)
 	}
 	if news.Watched && !news.NeedsYou {
 		return
@@ -77,13 +80,13 @@ func (n *Notifier) SessionNews(news sessions.News) {
 		return
 	}
 	ctx, stop := context.WithCancel(n.ctx)
-	n.held[news.SessionID] = stop
+	n.held[subject] = stop
 	n.wg.Go(func() {
 		defer stop()
 		select {
 		case <-ctx.Done():
 		case <-time.After(n.watchedDelay):
-			if n.waiting(news.SessionID) {
+			if n.waiting(news) {
 				n.push(news)
 			}
 		}
@@ -123,10 +126,14 @@ func (n *Notifier) push(news sessions.News) {
 	if title == "" {
 		title = "Untitled Session"
 	}
+	about := map[string]string{"sessionId": news.SessionID}
+	if news.FormID != "" {
+		about = map[string]string{"lineId": news.LineID, "formId": news.FormID}
+	}
 	for _, d := range wanting {
 		n.wg.Go(func() {
 			started := time.Now()
-			err := n.apple.send(n.ctx, key, d.Push, collapseID(news.SessionID), n.payload(d.DeviceID, kind, title, news.What, map[string]string{"sessionId": news.SessionID}), true)
+			err := n.apple.send(n.ctx, key, d.Push, collapseID(news.Subject()), n.payload(d.DeviceID, kind, title, news.What, maps.Clone(about)), true)
 			n.sent(d, kind, err, time.Since(started))
 		})
 	}
@@ -171,10 +178,10 @@ func (n *Notifier) payload(deviceID, kind, title, what string, about map[string]
 	return body
 }
 
-// collapseID is the same for every push about a session. Apple allows 64 bytes, and a harness can
-// name its sessions as it likes.
-func collapseID(sessionID string) string {
-	sum := sha256.Sum256([]byte(sessionID))
+// collapseID is the same for every push about a session or form. Apple allows 64 bytes, and a
+// harness can name its sessions as it likes.
+func collapseID(subject string) string {
+	sum := sha256.Sum256([]byte(subject))
 	return hex.EncodeToString(sum[:16])
 }
 

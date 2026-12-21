@@ -46,6 +46,7 @@ final class RunnerLink: Identifiable {
     let sessions = RunnerSessions()
     let harnessUpdates = HarnessUpdates()
     let notifications = RunnerNotifications()
+    let lineForms = LineForms()
     /// The sessions this device's windows follow, which follow again after reconnecting.
     private var followers: [String: SessionFollower] = [:]
     private var viewers = SessionViewers()
@@ -160,6 +161,7 @@ final class RunnerLink: Identifiable {
         devices = try await connection.devices()
         runnerStatus = try? await connection.status()
         await notifications.load(from: connection)
+        await lineForms.load(from: connection)
         try await sessions.load(from: connection)
         status = .connected
         Self.logger.info("Connected to a runner")
@@ -207,6 +209,7 @@ final class RunnerLink: Identifiable {
         case .sessionStarted(let opened):
             followNew(opened)
         default:
+            lineForms.receive(notification)
             if let sessionId = notification.sessionId { followers[sessionId]?.receive(notification) }
             if case .sessionCaughtUp = notification { pieceLoader?.wake() }
         }
@@ -334,38 +337,6 @@ extension RunnerLink {
             Task { try? await connection.cancelLogin(loginId: loginId) }
         }
         login = nil
-    }
-}
-
-extension RunnerLink {
-    /// Back in the foreground, where iOS may have closed the connection while the app was suspended
-    /// without either end noticing, so it's checked at once rather than at the next attempt.
-    func checkAfterBackground() {
-        guard status == .connected, let connection else {
-            if case .refused = status { return }
-            reconnect()
-            return
-        }
-        Task {
-            if await !Self.isAnswering(connection, wait: .seconds(5)), self.connection === connection { reconnect() }
-        }
-    }
-
-    /// Whether the runner answers, or keeps sending something until it does, since on a slow link the
-    /// answer can be behind a piece of a session that takes longer than `wait`.
-    static func isAnswering(_ connection: RunnerConnection, wait: Duration) async -> Bool {
-        let (outcomes, outcome) = AsyncStream.makeStream(of: Bool.self)
-        Task { outcome.yield((try? await connection.status()) != nil) }
-        let silence = Task {
-            while !Task.isCancelled {
-                let start = ContinuousClock.now
-                try? await Task.sleep(for: wait)
-                if await connection.lastArrival <= start { outcome.yield(false) }
-            }
-        }
-        defer { silence.cancel() }
-        for await answered in outcomes { return answered }
-        return false
     }
 }
 

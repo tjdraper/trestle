@@ -13,6 +13,8 @@ struct Notice: Identifiable {
         case openLoginItems
         case openPrivacySettings
         case openSettings
+        /// Opens the runner's page in Settings, where its forms outside any session are answered.
+        case answerForms(RunnerLink)
         case reconnect(RunnerLink)
         case recheckLines(RunnerLink)
         case updateHarness(RunnerLink, Line)
@@ -29,6 +31,7 @@ struct Notice: Identifiable {
             case .openLoginItems: "Open Login Items"
             case .openPrivacySettings: "Open Privacy Settings"
             case .openSettings: "Open Settings…"
+            case .answerForms: "Answer…"
             case .reconnect: "Try Again"
             case .recheckLines: "Check Again"
             case .updateHarness: "Update"

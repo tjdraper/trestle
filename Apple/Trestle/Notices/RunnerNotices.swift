@@ -1,8 +1,8 @@
 import Foundation
 import TrestleKit
 
-/// What's wrong with one runner: reaching it, its lines and their harnesses, the folders its
-/// sessions can't open, and pairing attempts that failed there.
+/// What's wrong with one runner: reaching it, forms its lines ask outside any session, its lines
+/// and their harnesses, the folders its sessions can't open, and pairing attempts that failed there.
 struct RunnerNotices {
     let link: RunnerLink
     /// The latest failed pairing attempt the person already dismissed.
@@ -28,7 +28,7 @@ struct RunnerNotices {
                 actions: runnerIsNewer ? [.checkForAppUpdates] : []
             )]
         case .connected:
-            link.lines.flatMap(lineNotices) + folderNotices + pairingNotices
+            formNotices + link.lines.flatMap(lineNotices) + folderNotices + pairingNotices
         }
     }
 
@@ -39,6 +39,16 @@ struct RunnerNotices {
             detail: "Trestle keeps trying, and connects once it’s back.",
             actions: [.reconnect(link)]
         )
+    }
+
+    private var formNotices: [Notice] {
+        link.lineForms.forms.map { form in
+            let lineName = link.lines.first { $0.lineId == form.lineId }?.name ?? "An agent"
+            return Notice(
+                id: "\(link.id)/form/\(form.formId)", symbol: "questionmark.bubble", title: "\(lineName) on \(link.name) needs you",
+                detail: "It asks outside any session, such as for an MCP server’s login.", actions: [.answerForms(link)]
+            )
+        }
     }
 
     private func lineNotices(_ line: Line) -> [Notice] {

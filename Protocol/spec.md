@@ -440,6 +440,7 @@ When a line asks for permission, every connection following the session gets it,
 - **`permission/resolved`** goes to every follower once it's answered, with the `outcome` and `answeredBy`, `{"name"}` naming the device, or `null` when it was cancelled. A later answer gets `alreadyAnswered` (1013), with the same `answeredBy` in `data`.
 - **Forms** are ACP's elicitation and work the same way: `form/requested` with a `formId` and `request`, the `elicitation/create` parameters without `sessionId`; `form/answer` with `formId`, `response` (ACP's `{"action", "content"}`), and `"byPerson": true`; and `form/resolved` with the `response` and `answeredBy`. For a URL form, a client shows the whole URL and opens it in the browser only after the person agrees.
 - **A form outside any session,** such as an MCP server's login, has `lineId` in place of `sessionId` and no `position`, and goes to every signed-in connection that said `"interactive": true`. ACP's `elicitation/complete` for a URL form arrives as `form/resolved` with `"completed": true` and no `response`.
+- **`lineForms/list`** answers with `forms`, the forms outside any session still waiting, oldest first, each as `form/requested` carried it, so a client that connects after one was asked, such as an iPhone opened from its push (§12), can answer it. A connection that didn't say `"interactive": true` gets none.
 
 ## 11. Attachments
 
@@ -496,6 +497,8 @@ A device is told when a session needs a person or finishes (§12 of the plan). T
 **When the runner pushes.** A session that a person is reading (§8) doesn't push when it finishes. When it needs a person, the runner waits 30 seconds and pushes if the request is still unanswered, since a window left open doesn't mean anyone is at it. A turn someone cancelled isn't pushed, nor one with a prompt waiting behind it.
 
 **What a push holds.** The session's title, the runner's name, a word or two such as "Needs you" or "Finished", and in `trestle` the `deviceId` this runner gave the device, the `sessionId`, and `kind`, `needsYou`, `finished`, `buildExpiry`, or `test`. Nothing else from the session goes to Apple. A session's newest push replaces the one before it.
+
+**A form outside any session** (§10) is pushed as a session that needs a person is, with `kind` `needsYou`, to each device that wants `needsYou`, after the same 30 seconds and only if it's still unanswered, since it goes to every app that's open. Its title is the line's name, and `trestle` holds `lineId` and `formId` in place of `sessionId`. Nothing of the form itself goes to Apple.
 
 **Warning before a build expires.** While `buildExpiryWarnings` is on (§6), the runner looks each hour, and whenever a device reports its build, for builds that paired devices last signed in with and that expire. It warns 14 days before a build expires and 3 days before, once each per build, however many devices run it, by pushing to every device that wants `buildExpiry`. A build first reported with under 3 days left gets only the last warning, and an expired one gets none. Once no device signs in with a build, its warnings are forgotten, so a device that signs in with it again is warned again. Without a push key, or with no device that wants one, a warning waits until there is. The push says how many days are left and names the build, and the devices running it when they aren't the one it's sent to. Its `kind` is `buildExpiry`, and `build` is the build's `build` when the device it's sent to runs that build. A build's newer warning replaces the older one.
 
@@ -604,6 +607,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `session/delete` | client | | | §9 |
 | `permission/answer` | client | | always | §10 |
 | `form/answer` | client | | always | §10 |
+| `lineForms/list` | client | | | §10 |
 | `attachment/start` | client | | | §11 |
 | `attachment/append` | client | | | §11 |
 | `attachment/finish` | client | | | §11 |

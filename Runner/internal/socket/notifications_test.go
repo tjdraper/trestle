@@ -8,13 +8,14 @@ import (
 
 	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
 	"github.com/tjdraper/trestle/Runner/internal/notifications"
+	"github.com/tjdraper/trestle/Runner/internal/sessions"
 )
 
 func TestNotificationsAreEachDevicesOwnAndTheKeyIsNotARunnersToChange(t *testing.T) {
 	// Arrange
 	f := startNetwork(t, true)
 	f.server.Notifications = notifications.New(context.Background(), f.network.Store, devicekeys.Files{Dir: t.TempDir()}, "Ivy",
-		func(string) bool { return false }, slog.New(slog.DiscardHandler))
+		func(sessions.News) bool { return false }, slog.New(slog.DiscardHandler))
 	_, code := f.openWindow(t)
 	d, _ := f.pairWith(t, code.Token)
 	phone, _ := f.signIn(t, d)

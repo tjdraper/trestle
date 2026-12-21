@@ -61,6 +61,13 @@ extension RunnerConnection {
         try await call("permission/answer", params)
     }
 
+    /// The forms outside any session the runner's lines are still waiting on, oldest first, such as
+    /// one asked while this device wasn't connected.
+    public func lineForms() async throws -> [FormRequest] {
+        struct Listed: Decodable { let forms: [FormRequest] }
+        return try await call("lineForms/list", as: Listed.self).forms
+    }
+
     /// Answers a form with ACP's `action`, `accept`, `decline`, or `cancel`, and the content when it
     /// accepts. Only for a choice a person made in the app's own interface (spec §5).
     public func answerForm(_ formId: String, action: String, content: [String: JSONValue]? = nil) async throws {

@@ -1,5 +1,5 @@
 {
-  "description": "A phone registers for push notifications and chooses which it gets, turning off finished sessions and builds about to expire. A test fails until the Mac app gives the runner its key for Apple's push service, and one with a malformed team ID is refused. The phone's choice leaves the Mac's alone, and no answer ever holds the key.",
+  "description": "A phone registers for push notifications and chooses which it gets, turning off finished sessions and builds about to expire. A test fails until the Mac app gives the runner its key for Apple's push service, and one with a malformed team ID is refused. The phone's choice leaves the Mac's alone, and no answer ever holds the key. Then an MCP server asks for a login outside any session, which both apps get; the phone lists it, as it would on opening from the push, and answering it takes it away on both.",
   "connections": {
     "mac": {"transport": "local", "interactive": true},
     "phone": {"transport": "tls", "interactive": true}
@@ -30,6 +30,14 @@
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "notifications/get", "params": {}}},
     {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": "ABC123DEFG", "registered": false}}}},
     {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "notifications/removeKey", "params": {}}},
-    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": null, "registered": false}}}}
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"notifications": {"needsYou": true, "finished": true, "buildExpiry": true}, "push": {"keyId": null, "registered": false}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/requested", "params": {"lineId": "claude", "formId": "fm_7", "request": {"mode": "url", "elicitationId": "mcp-oauth-002", "url": "https://mcp.example.com/authorize?state=example", "message": "Log in to the example MCP server."}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/requested", "params": {"lineId": "claude", "formId": "fm_7", "request": {"mode": "url", "elicitationId": "mcp-oauth-002", "url": "https://mcp.example.com/authorize?state=example", "message": "Log in to the example MCP server."}}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 9, "method": "lineForms/list", "params": {}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 9, "result": {"forms": [{"lineId": "claude", "formId": "fm_7", "request": {"mode": "url", "elicitationId": "mcp-oauth-002", "url": "https://mcp.example.com/authorize?state=example", "message": "Log in to the example MCP server."}}]}}},
+    {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 10, "method": "form/answer", "params": {"formId": "fm_7", "response": {"action": "decline"}, "byPerson": true}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 10, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/resolved", "params": {"lineId": "claude", "formId": "fm_7", "response": {"action": "decline"}, "answeredBy": {"name": "Example's iPhone"}}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "method": "form/resolved", "params": {"lineId": "claude", "formId": "fm_7", "response": {"action": "decline"}, "answeredBy": {"name": "Example's iPhone"}}}}
   ]
 }

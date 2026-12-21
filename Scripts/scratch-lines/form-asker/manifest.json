@@ -1,0 +1,6 @@
+{
+  "id": "form-asker",
+  "name": "Form Asker",
+  "agent": {"command": "python3", "args": ["${lineDir}/agent.py"]},
+  "oversight": {"modes": ["default"]}
+}

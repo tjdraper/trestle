@@ -68,20 +68,28 @@ public struct BuildExpiryWarning: Sendable, Equatable {
     }
 }
 
-/// A session's push, from its `trestle` fields (spec §12).
+/// A push about a session, or about a form outside any session, from its `trestle` fields (spec §12).
 public struct PushedNotification: Sendable, Equatable {
+    public enum Subject: Sendable, Equatable {
+        case session(String)
+        case form(lineId: String, formId: String)
+    }
+
     /// The ID the runner that sent it gave this device, which tells the runners apart.
     public let deviceId: String
-    public let sessionId: String
+    public let subject: Subject
 
-    /// Nil for a push about no session, such as a test.
+    /// Nil for a push about neither, such as a test.
     public init?(userInfo: [AnyHashable: Any]) {
-        guard let about = userInfo["trestle"] as? [String: Any],
-              let deviceId = about["deviceId"] as? String,
-              let sessionId = about["sessionId"] as? String
-        else { return nil }
+        guard let about = userInfo["trestle"] as? [String: Any], let deviceId = about["deviceId"] as? String else { return nil }
+        if let sessionId = about["sessionId"] as? String {
+            subject = .session(sessionId)
+        } else if let lineId = about["lineId"] as? String, let formId = about["formId"] as? String {
+            subject = .form(lineId: lineId, formId: formId)
+        } else {
+            return nil
+        }
         self.deviceId = deviceId
-        self.sessionId = sessionId
     }
 }
 

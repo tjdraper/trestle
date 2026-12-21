@@ -87,6 +87,9 @@ struct NoticesButton: View {
         case .updateHarness(let link, let line): link.harnessUpdates.update(line, on: link.connection)
         case .logIn(let link, let line): logIn(line, on: link)
         case .dismissPairingFailures(let link, let failures): store.dismissPairingFailures(on: link, through: failures)
+        case .answerForms(let link):
+            runners.settingsRunnerID = link.id
+            perform(.openSettings)
         case .openSettings:
             isShown = false
             #if os(macOS)

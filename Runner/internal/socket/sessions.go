@@ -228,6 +228,11 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
 			return decode(m, hasSession, func(p idParams) { sm.Delete(ctx, p.SessionID, answer) })
 		}
+	case "lineForms/list":
+		return func(_ context.Context, c *conn, _ request, answer sessions.Answer) bool {
+			answer(map[string]any{"forms": sm.LineForms(c)}, nil)
+			return true
+		}
 	case "permission/answer", "form/answer":
 		form := method == "form/answer"
 		return func(ctx context.Context, c *conn, m request, answer sessions.Answer) bool {

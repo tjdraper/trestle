@@ -84,6 +84,7 @@ var Messages = []Message{
 	{Method: "session/delete", Sender: SentByClient, NotForRunners: true},
 	{Method: "permission/answer", Sender: SentByClient, Person: NeedsPerson},
 	{Method: "form/answer", Sender: SentByClient, Person: NeedsPerson},
+	{Method: "lineForms/list", Sender: SentByClient},
 	{Method: "attachment/start", Sender: SentByClient},
 	{Method: "attachment/append", Sender: SentByClient},
 	{Method: "attachment/finish", Sender: SentByClient},

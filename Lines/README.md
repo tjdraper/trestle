@@ -7,7 +7,7 @@ A line connects Trestle to one harness: an ACP agent the runner starts, plus the
 - **Lines Trestle ships with** are in `lines/` next to the `trestle` binary, one folder per line. `Scripts/fetch-claude-adapter.sh` puts the Claude line there, and `Scripts/install-test-build.sh --runner` runs it.
 - **Lines you add** go in `lines/` in the runner's data directory: `~/Library/Application Support/Trestle/lines/` on the Mac, and `$XDG_STATE_HOME/trestle/lines/` on Linux. Restart the runner after adding one.
 
-A shipped line wins over an added one with the same ID. A broken manifest is skipped and logged, and the other lines still run.
+A shipped line wins over an added one with the same ID. A broken manifest is skipped and logged, and the other lines still run. `Scripts/scratch-lines/` holds lines for checking by hand, such as one that asks forms outside any session.
 
 ## The manifest
 
