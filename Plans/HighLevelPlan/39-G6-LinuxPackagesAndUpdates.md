@@ -17,3 +17,25 @@ Adapted from Locus Git Gui's `Linux/packaging/` and `Scripts/release-linux.sh`.
 - **`bin/install`** for test builds, as Locus Git Gui has it.
 
 **Done when:** the AppImage runs on Clu and in the ARM virtual machine on Ivy, installs the runner, and updates itself to a newer build; and the tarball on Clu updates itself with `trestle update`.
+
+## Progress
+
+Split in two: the engine first, then the parts a person sees and the checks on real systems.
+
+**Session 1 (done):**
+
+- Linux releases share the Mac's version, tag, and GitHub release, since apps compare a runner's version with their own. `Scripts/release-linux.sh <version>` builds from the tag, after the Mac release is pushed (`Scripts/README.md`).
+- The AppImage (`Linux/bin/package-appimage`): built and run offscreen on Clu, and built on Ivy, whose tests passed there with the sandbox on. Not yet run in the ARM virtual machine.
+- The Arch package (`Linux/bin/package-arch`, `Linux/packaging/arch/`, `Linux/bin/install`): the x86_64 package was built in its pinned container, and its install checker accepts it and refuses tampered copies. aarch64 hasn't been built.
+- The runner goes in `usr/lib/trestle/` in both, with `/usr/bin/trestle` a link to it in the Arch package. An AppImage copies it to `~/.local/share/trestle/runner` before Turn On, and after an update `RunnerLeftBehind` replaces that copy and calls `runner/restart`.
+- AppImage updates: `AppUpdater` checks `docs/linux-appcast.xml` at launch and daily, and checks each download against the update key with OpenSSL. Help > Check for Updates… opens `UpdateSheet` to install.
+- The runner's tarball and `trestle update`, which checks `docs/linux-runner-appcast.xml` and the key, replaces `trestle` and its lines in place, and restarts the runner it replaced through `runner/restart`.
+- Signing uses the Mac's Sparkle key from the Secret Service, through `openssl`.
+
+**Session 2:**
+
+- The toolbar's notices area, ported from the Mac's `Notices/`: the app's waiting update with Install, `RunnerLeftBehind`'s progress and failure, and the runner notices, a harness's update with its Update button among them.
+- Where WebEngine's sandbox can't start, say why and how to fix it.
+- The first real `Scripts/release-linux.sh` run, which also builds the aarch64 Arch package and runs its containers as a normal user for the first time.
+- The checks in "done when": the AppImage in the ARM virtual machine and on Clu, Turn On from it, an update to a newer build, and `trestle update` from the tarball on Clu. A session the Clu runner runs can't do the last two on Clu, since they restart that runner. Either run them yourself, or use a scratch account.
+- Set up `trestle-install-package` and its sudoers rule on Clu, if `bin/install` should install without a password.

@@ -63,6 +63,11 @@ bool RunningCopy::claim() {
     return true;
 }
 
+void RunningCopy::release() {
+    m_server.close();
+    m_lock.unlock();
+}
+
 bool RunningCopy::handOff(const QString& activationToken) const {
     const QJsonObject message{{QStringLiteral("activationToken"), activationToken}};
     QLocalSocket socket;

@@ -48,6 +48,7 @@ qt_add_executable(trestle-app
     Pairing/DeviceKeyring.cpp Pairing/DeviceKeyring.h
     Pairing/PresenceKey.cpp Pairing/PresenceKey.h
     Runners/FailureText.cpp Runners/FailureText.h
+    Runners/ThisComputer/RunnerFiles.cpp Runners/ThisComputer/RunnerFiles.h
     Runners/ThisDevice.cpp Runners/ThisDevice.h
     Session/Files/ShowInFiles.cpp Session/Files/ShowInFiles.h
     Session/SessionContext.h
@@ -64,6 +65,8 @@ qt_add_executable(trestle-app
     Shared/JsonFile.cpp Shared/JsonFile.h
     Shared/PortalFileChooser.cpp Shared/PortalFileChooser.h
     Tabs/OpenWindows.cpp Tabs/OpenWindows.h
+    Updates/Appcast.cpp Updates/Appcast.h
+    Updates/UpdateSignature.cpp Updates/UpdateSignature.h
 )
 
 # A transcript's page waits, loaded, for the next tab, so there's one of these for the app.
@@ -150,6 +153,7 @@ qt_add_qml_module(trestle-app
         Shared/TwoLines.qml
         Tabs/SessionTabBar.qml
         Tabs/TabWindow.qml
+        Updates/UpdateSheet.qml
     SOURCES
         App/AppSession.cpp App/AppSession.h
         CommandPalette/CommandPalette.cpp CommandPalette/CommandPalette.h
@@ -186,6 +190,7 @@ qt_add_qml_module(trestle-app
         Runners/RunnersStore.cpp Runners/RunnersStore.h
         Runners/Settings/RunnerSettingsForm.cpp Runners/Settings/RunnerSettingsForm.h
         Runners/ThisComputer/LocalRunnerService.cpp Runners/ThisComputer/LocalRunnerService.h
+        Runners/ThisComputer/RunnerLeftBehind.cpp Runners/ThisComputer/RunnerLeftBehind.h
         Session/Bar/FormAnswers.cpp Session/Bar/FormAnswers.h
         Session/Bar/FormQuestion.cpp Session/Bar/FormQuestion.h
         Session/Bar/SessionBar.cpp Session/Bar/SessionBar.h
@@ -198,6 +203,7 @@ qt_add_qml_module(trestle-app
         Session/Transcript/TranscriptPort.h
         Session/Transcript/TranscriptSource.cpp Session/Transcript/TranscriptSource.h
         Session/Transcript/WholePixels.cpp Session/Transcript/WholePixels.h
+        Updates/AppUpdater.cpp Updates/AppUpdater.h
         Tabs/SessionTab.cpp Tabs/SessionTab.h
         Tabs/SessionTabs.cpp Tabs/SessionTabs.h
         Tabs/WindowTabs.cpp Tabs/WindowTabs.h
@@ -230,11 +236,12 @@ qt_add_resources(trestle-app transcript
 # recompiles from source if it doesn't match.
 set_target_properties(trestle-app PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
 
-target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSION}"
+    TRESTLE_UPDATES_FEED="${TRESTLE_UPDATES_FEED}" TRESTLE_UPDATES_KEY="${TRESTLE_UPDATES_KEY}")
 # QML type registration includes each QML_ELEMENT's header by its bare name, so every
 # folder with one is on the include path.
 target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Notifications Pairing QuickLook
-    Runners Runners/LineForms Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme)
+    Runners Runners/LineForms Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme Updates)
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent
     Qt6::WebChannel Qt6::WebEngineQuick
@@ -250,3 +257,7 @@ install(FILES ../packaging/trestle.desktop ../packaging/trestle-quick-look.deskt
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES ../packaging/trestle.svg
     DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+foreach(size 16x16 24x24 32x32 48x48 64x64 128x128 256x256 512x512)
+    install(FILES ../packaging/icons/${size}/trestle.png
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}/apps)
+endforeach()

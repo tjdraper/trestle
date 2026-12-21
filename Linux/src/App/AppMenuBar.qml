@@ -213,4 +213,12 @@ MenuBar {
             action: menuBar.actions.mergeWindows
         }
     }
+
+    FittedMenu {
+        title: qsTr("&Help")
+
+        CommandItem {
+            action: menuBar.actions.checkForUpdates
+        }
+    }
 }

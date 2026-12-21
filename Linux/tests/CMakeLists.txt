@@ -5,6 +5,8 @@ function(trestle_test name)
     target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     target_compile_definitions(${name} PRIVATE
         TRESTLE_VERSION="${PROJECT_VERSION}"
+        TRESTLE_UPDATES_FEED=""
+        TRESTLE_UPDATES_KEY=""
         FIXTURES="${PROJECT_SOURCE_DIR}/../Protocol/fixtures"
     )
     target_link_libraries(${name} PRIVATE Qt6::Test ${TEST_LIBRARIES})
@@ -62,8 +64,13 @@ trestle_test(RunnerLinkTests
 )
 
 trestle_test(LocalRunnerServiceTests
-    SOURCES Runners/LocalRunnerServiceTests.cpp ${APP}/Runners/ThisComputer/LocalRunnerService.cpp
-    LIBRARIES Qt6::Core Qt6::Qml QCoro6::Core
+    SOURCES Runners/LocalRunnerServiceTests.cpp ${APP}/Runners/ThisComputer/LocalRunnerService.cpp ${APP}/Runners/ThisComputer/RunnerFiles.cpp
+    LIBRARIES Qt6::Core Qt6::Qml Qt6::Concurrent QCoro6::Core
+)
+
+trestle_test(UpdatesTests
+    SOURCES Updates/UpdatesTests.cpp ${APP}/Updates/Appcast.cpp ${APP}/Updates/UpdateSignature.cpp ${APP}/Runners/ThisComputer/RunnerFiles.cpp
+    LIBRARIES Qt6::Core OpenSSL::Crypto
 )
 
 trestle_test(PairingTests

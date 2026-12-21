@@ -87,6 +87,15 @@ ApplicationWindow {
         onPaletteRequested: paletteView.toggle()
         onCloseWindowRequested: tabWindow.close()
         onFullScreenRequested: tabWindow.visibility = tabWindow.visibility === Window.FullScreen ? Window.AutomaticVisibility : Window.FullScreen
+        onUpdatesRequested: tabWindow.present(updateSheet, {
+            updater: tabWindow.session.updater
+        })
+    }
+
+    Component {
+        id: updateSheet
+
+        UpdateSheet {}
     }
 
     Connections {

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Builds a Release of the app, runs its tests, and packs what it installs, with the runner and the
+# Claude line's folder, into the tarball the Arch package is made from: usr/ as it lands on the
+# computer, and LICENSE for the PKGBUILD to install.
+#
+#   bin/package-arch <tarball.tar.zst>
+#
+# RUNNER_DIR is the runner's build for this architecture, which Scripts/build-runner-linux.sh
+# makes (build/runner-linux/<arch>). Runs on an Arch system: the pinned build container or the Arch
+# Linux ARM machine for a release, or Clu itself for bin/install.
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+OUT="${1:?usage: bin/package-arch <tarball.tar.zst>}"
+BUILD_DIR="$ROOT/${BUILD_DIR:-build/arch-release}"
+STAGE="$BUILD_DIR/stage"
+RUNNER_DIR="${RUNNER_DIR:-$ROOT/../build/runner-linux/$(uname -m)}"
+
+[ -x "$RUNNER_DIR/trestle" ] || { echo "error: no runner build in $RUNNER_DIR (Scripts/build-runner-linux.sh)" >&2; exit 1; }
+
+# clang-tidy runs in Clu's Debug build; a release only needs to compile. The linker
+# flags are the hardening and trimming Arch's makepkg.conf gives its own packages.
+cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRESTLE_CLANG_TIDY=OFF \
+    -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_EXE_LINKER_FLAGS="-Wl,--as-needed -Wl,-z,relro -Wl,-z,now" >/dev/null
+cmake --build "$BUILD_DIR"
+QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure
+
+rm -rf "$STAGE"
+DESTDIR="$STAGE" cmake --install "$BUILD_DIR" --strip >/dev/null
+
+# After the install, which strips: the adapter is a Bun executable whose appended code a strip would cut off.
+mkdir -p "$STAGE/usr/lib/trestle"
+cp -a "$RUNNER_DIR/." "$STAGE/usr/lib/trestle/"
+cp "$ROOT/../LICENSE" "$STAGE/LICENSE"
+
+mkdir -p "$(dirname -- "$OUT")"
+tar --create --zstd --file "$OUT" --directory "$STAGE" \
+    --owner=0 --group=0 --numeric-owner --sort=name usr LICENSE
+echo "$OUT"

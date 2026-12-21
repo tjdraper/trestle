@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"syscall"
@@ -39,6 +40,16 @@ type Env struct {
 	HideInput func() (func(), error)
 	// Getenv reads the environment, where a session's runner names its line and session.
 	Getenv func(string) string
+	// Executable is the running trestle's real path, which trestle update replaces.
+	Executable string
+	// UpdatesFeed and UpdatesKey are the release's feed and the update key's public half, or
+	// empty in a build that never updates itself.
+	UpdatesFeed string
+	UpdatesKey  string
+	// HTTP fetches the feed and the update, or is nil for the default client.
+	HTTP *http.Client
+	// LoginProgram is the binary systemd starts the runner from, or empty.
+	LoginProgram func(context.Context) string
 }
 
 // The exit codes a script can act on, which the usage lists.
@@ -96,6 +107,7 @@ func commandList() []command {
 		{name: "devices", usage: "[--yes] [--json] [revoke <device>]", summary: "List the devices paired with the runner, or revoke one", run: runDevices, choices: []string{"revoke"}, help: "  --yes  revoke without asking first"},
 		{name: "listen", usage: "[--port <port>] [--json] [<address>... | all | none]", summary: "Show or set the addresses the runner serves paired devices on", run: runListen, help: "  --port <port>  the port to serve on\nGive addresses to listen on, all for every address, or none for the Unix socket alone."},
 		{name: "self", usage: "[--json]", summary: "Name the session this runs in and its runner, so another runner's session can report back", run: runSelf},
+		{name: "update", usage: "[--check] [--json]", summary: "Update trestle and its lines to the newest release, on Linux, and restart the runner", run: runUpdate, help: "  --check  only say whether there's a newer release\nThe runner restarts once the turns under way end, for up to 10 minutes."},
 		{name: "completion", usage: "bash|zsh|fish", summary: "Print a shell completion script", run: runCompletion, choices: []string{"bash", "zsh", "fish"}},
 	}
 }

@@ -29,9 +29,11 @@ Item {
     signal paletteRequested
     signal closeWindowRequested
     signal fullScreenRequested
+    signal updatesRequested
 
     property alias newSession: newSession
     property alias settings: settings
+    property alias checkForUpdates: checkForUpdates
     property alias closeTab: closeTab
     property alias closeWindow: closeWindow
     property alias quit: quit
@@ -85,6 +87,14 @@ Item {
                 actions.session.newSessionLike(tab);
             }
         }
+    }
+
+    Action {
+        id: checkForUpdates
+
+        text: qsTr("Check for Updates…")
+        enabled: !actions.isBlocked
+        onTriggered: actions.updatesRequested()
     }
 
     Action {

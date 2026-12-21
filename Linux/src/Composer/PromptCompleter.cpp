@@ -29,12 +29,12 @@ void PromptCompleter::setCommands(const QList<SessionCommand>& commands) {
 }
 
 void PromptCompleter::update() {
-    std::optional<CompletionTrigger> trigger = CompletionTrigger::read(m_prompt.document(), m_prompt.caret());
-    if (!trigger) {
+    const std::optional<CompletionTrigger> read = CompletionTrigger::read(m_prompt.document(), m_prompt.caret());
+    if (!read) {
         m_dismissedAt = -1;
-    } else if (trigger->start == m_dismissedAt) {
-        trigger.reset();
     }
+    // Chosen rather than reset afterwards: GCC 16's optimizer warns that a reset trigger's fields are read.
+    const std::optional<CompletionTrigger> trigger = read && read->start == m_dismissedAt ? std::nullopt : read;
     if (trigger == m_trigger) {
         return;
     }

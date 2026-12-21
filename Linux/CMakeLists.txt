@@ -27,6 +27,11 @@ function(trestle_strict target)
     endif()
 endfunction()
 
+# An AppImage release sets both, from the release's gitignored config, so a copy someone else
+# builds never updates to one signed with our key. Left empty, the app never updates itself.
+set(TRESTLE_UPDATES_FEED "" CACHE STRING "The AppImage's update feed, an https:// URL")
+set(TRESTLE_UPDATES_KEY "" CACHE STRING "The update key's public half, in base64, as Sparkle prints it")
+
 include(cmake/Dependencies.cmake)
 
 # A copy `bin/build` refreshes only when the bundle changed, so the app isn't linked again for nothing.

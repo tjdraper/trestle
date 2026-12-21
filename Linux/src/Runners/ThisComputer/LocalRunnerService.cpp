@@ -1,14 +1,17 @@
 #include "Runners/ThisComputer/LocalRunnerService.h"
 
-#include <QCoreApplication>
+#include "Runners/ThisComputer/RunnerFiles.h"
+
+#include <QCoro/QCoroFuture>
 #include <QCoro/QCoroProcess>
-#include <QFileInfo>
 #include <QLoggingCategory>
 #include <QPointer>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QtConcurrentRun>
 
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace {
@@ -50,14 +53,39 @@ LocalRunnerService::State stateShown(const QString& output) {
     return isRunning ? LocalRunnerService::State::On : LocalRunnerService::State::Stopped;
 }
 
+// The path in what `systemctl show` says the unit starts, such as
+// "ExecStart={ path=/home/a/trestle ; argv[]=/home/a/trestle runner ; … }".
+QString loginProgramShown(const QString& output) {
+    for (const QString& line : output.split(u'\n')) {
+        if (!line.startsWith(u"ExecStart=")) {
+            continue;
+        }
+        for (const QString& field : line.split(QStringLiteral(" ; "))) {
+            const QString trimmed = field.trimmed().remove(QStringLiteral("ExecStart=")).remove(QStringLiteral("{ "));
+            if (trimmed.startsWith(u"path=")) {
+                return trimmed.mid(5);
+            }
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 LocalRunnerService::Programs LocalRunnerService::Programs::find() {
-    const QString beside = QCoreApplication::applicationDirPath() + QStringLiteral("/trestle");
-    return {
-        .systemctl = QStandardPaths::findExecutable(QStringLiteral("systemctl")),
-        .trestle = QFileInfo(beside).isExecutable() ? beside : QStandardPaths::findExecutable(QStringLiteral("trestle")),
-    };
+    Programs programs{
+        .systemctl = QStandardPaths::findExecutable(QStringLiteral("systemctl")), .trestle = {}, .copyFrom = {}, .copyTo = {}};
+    const QString bundled = RunnerFiles::bundledFolder();
+    if (bundled.isEmpty()) {
+        programs.trestle = QStandardPaths::findExecutable(QStringLiteral("trestle"));
+    } else if (RunnerFiles::isAppImage()) {
+        programs.copyFrom = bundled;
+        programs.copyTo = RunnerFiles::lastingFolder();
+        programs.trestle = programs.copyTo + QStringLiteral("/trestle");
+    } else {
+        programs.trestle = bundled + QStringLiteral("/trestle");
+    }
+    return programs;
 }
 
 LocalRunnerService::LocalRunnerService(Programs programs, QObject* parent) : QObject(parent), m_programs(std::move(programs)) {}
@@ -71,13 +99,14 @@ QCoro::Task<> LocalRunnerService::check() {
     State state = State::NoSystemd;
     if (!m_programs.systemctl.isEmpty()) {
         const QStringList arguments{QStringLiteral("--user"), QStringLiteral("show"), unit,
-                                    QStringLiteral("--property=UnitFileState,ActiveState")};
+                                    QStringLiteral("--property=UnitFileState,ActiveState,ExecStart")};
         const Finished shown = co_await run(m_programs.systemctl, arguments);
         if (self.isNull()) {
             co_return;
         }
         if (shown.succeeded) {
             state = stateShown(shown.output);
+            m_loginProgram = loginProgramShown(shown.output);
         }
     }
     if ((state == State::Off || state == State::Stopped) && m_programs.trestle.isEmpty()) {
@@ -101,6 +130,19 @@ QCoro::Task<> LocalRunnerService::runInstall() {
     m_isInstalling = true;
     m_failure.clear();
     emit changed();
+    if (!m_programs.copyFrom.isEmpty()) {
+        const std::optional<QString> copyFailure = co_await QtConcurrent::run(RunnerFiles::copy, m_programs.copyFrom, m_programs.copyTo);
+        if (self.isNull()) {
+            co_return;
+        }
+        if (copyFailure) {
+            qCWarning(lcRunners) << "Copying the AppImage's runner failed";
+            m_isInstalling = false;
+            m_failure = *copyFailure;
+            emit changed();
+            co_return;
+        }
+    }
     const QStringList arguments{QStringLiteral("runner"), QStringLiteral("install")};
     const Finished finished = co_await run(m_programs.trestle, arguments);
     if (self.isNull()) {

@@ -14,3 +14,6 @@ func Install(context.Context) error { return errAppRunsRunner }
 
 // Uninstall refuses on the Mac.
 func Uninstall(context.Context) error { return errAppRunsRunner }
+
+// LoginProgram is empty on the Mac, where Trestle.app carries the runner and updates it.
+func LoginProgram(context.Context) string { return "" }

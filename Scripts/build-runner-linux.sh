@@ -7,7 +7,9 @@
 #   build/runner-linux/<x86_64|aarch64>/trestle
 #   build/runner-linux/<x86_64|aarch64>/lines/claude/{claude-agent-acp,manifest.json,plugin/}
 #
-# G6 packages these. The version defaults to the working tree's git description.
+# The AppImage, the Arch package, and the runner's tarball carry these. The version defaults to the
+# working tree's git description. A release sets TRESTLE_UPDATES_FEED and TRESTLE_UPDATES_KEY, the
+# feed `trestle update` reads and the update key's public half; without them it never updates.
 #
 # Usage: Scripts/build-runner-linux.sh [version]
 
@@ -31,9 +33,10 @@ docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
         set -eu
         for arch in amd64:x86_64 arm64:aarch64; do
             GOARCH="${arch%%:*}" go build -trimpath -buildvcs=false \
-                -ldflags "-X main.version=$1" -o "/src/$2/${arch##*:}/trestle" ./cmd/trestle
+                -ldflags "-X main.version=$1 -X main.updatesFeed=$3 -X main.updatesKey=$4" \
+                -o "/src/$2/${arch##*:}/trestle" ./cmd/trestle
         done
-    ' build "$version" "$out"
+    ' build "$version" "$out" "${TRESTLE_UPDATES_FEED:-}" "${TRESTLE_UPDATES_KEY:-}"
 
 Scripts/fetch-claude-adapter.sh linux-x64 "$out/x86_64/lines/claude"
 Scripts/fetch-claude-adapter.sh linux-arm64 "$out/aarch64/lines/claude"

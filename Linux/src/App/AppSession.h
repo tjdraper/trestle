@@ -10,9 +10,11 @@
 #include "QuickLook/QuickLook.h"
 #include "Runners/RunnersStore.h"
 #include "Runners/ThisComputer/LocalRunnerService.h"
+#include "Runners/ThisComputer/RunnerLeftBehind.h"
 #include "Session/Files/FileDownloads.h"
 #include "Session/SessionSettings.h"
 #include "Tabs/SessionTabs.h"
+#include "Updates/AppUpdater.h"
 
 #include <QCoro/QCoroTask>
 #include <QObject>
@@ -21,6 +23,8 @@
 #include <QtQmlIntegration>
 
 // What every window shares, from launch until the app quits.
+class RunningCopy;
+
 class AppSession : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -28,6 +32,8 @@ class AppSession : public QObject {
 
     Q_PROPERTY(RunnersStore* runners READ runners CONSTANT)
     Q_PROPERTY(LocalRunnerService* localRunner READ localRunner CONSTANT)
+    Q_PROPERTY(RunnerLeftBehind* runnerLeftBehind READ runnerLeftBehind CONSTANT)
+    Q_PROPERTY(AppUpdater* updater READ updater CONSTANT)
     Q_PROPERTY(FirstRun* firstRun READ firstRun CONSTANT)
     Q_PROPERTY(DashboardModel* dashboard READ dashboard CONSTANT)
     Q_PROPERTY(SessionCommands* commands READ commands CONSTANT)
@@ -40,7 +46,7 @@ class AppSession : public QObject {
 public:
     // `stateFolder` holds what the app remembers between launches, such as its open windows, and
     // `downloadsFolder` the files it reads from runners for a person.
-    AppSession(QSettings& settings, const QString& stateFolder, const QString& downloadsFolder);
+    AppSession(QSettings& settings, RunningCopy& runningCopy, const QString& stateFolder, const QString& downloadsFolder);
 
     // Brings back the windows, connects to every runner, and opens the first run when it's needed.
     QCoro::Task<> start();
@@ -57,6 +63,8 @@ public:
 
     [[nodiscard]] RunnersStore* runners() { return &m_runners; }
     [[nodiscard]] LocalRunnerService* localRunner() { return &m_localRunner; }
+    [[nodiscard]] RunnerLeftBehind* runnerLeftBehind() { return &m_runnerLeftBehind; }
+    [[nodiscard]] AppUpdater* updater() { return &m_updater; }
     [[nodiscard]] FirstRun* firstRun() { return &m_firstRun; }
     [[nodiscard]] DashboardModel* dashboard() { return &m_dashboard; }
     [[nodiscard]] SessionCommands* commands() { return &m_commands; }
@@ -74,6 +82,8 @@ private:
     SecretServiceKeyring m_keyring;
     RunnersStore m_runners;
     LocalRunnerService m_localRunner;
+    RunnerLeftBehind m_runnerLeftBehind;
+    AppUpdater m_updater;
     FirstRun m_firstRun;
     DashboardModel m_dashboard;
     SessionCommands m_commands;

@@ -32,10 +32,14 @@ public:
     };
     Q_ENUM(State)
 
-    // Tests pass stand-ins for both. An empty path is a missing program.
+    // Tests pass stand-ins. An empty path is a missing program.
     struct Programs {
         QString systemctl;
         QString trestle;
+        // An AppImage's runner, which is copied from `copyFrom` to `copyTo` before it's turned on,
+        // since the AppImage's own files are gone once it quits (`RunnerFiles`). Empty otherwise.
+        QString copyFrom;
+        QString copyTo;
 
         [[nodiscard]] static Programs find();
     };
@@ -53,6 +57,9 @@ public:
     [[nodiscard]] bool isInstalling() const { return m_isInstalling; }
     [[nodiscard]] QString summary() const;
     [[nodiscard]] QString failure() const { return m_failure; }
+    [[nodiscard]] const Programs& programs() const { return m_programs; }
+    // The binary the systemd unit starts, as of the last check, or empty when there's no unit.
+    [[nodiscard]] QString loginProgram() const { return m_loginProgram; }
 
 signals:
     void changed();
@@ -65,5 +72,6 @@ private:
     Programs m_programs;
     State m_state = State::Checking;
     QString m_failure;
+    QString m_loginProgram;
     bool m_isInstalling = false;
 };

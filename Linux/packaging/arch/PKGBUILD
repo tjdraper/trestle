@@ -1,0 +1,44 @@
+# Maintainer: TJ Draper
+#
+# A binary package: it installs the release's build for this computer's
+# architecture, made by Scripts/release-linux.sh, which also writes pkgver,
+# pkgrel, and _qt. The build uses the system's Qt, so it needs at least the Qt
+# minor it was built against. It never updates itself; pacman does.
+
+pkgname=trestle
+pkgver=0.1.0
+pkgrel=1
+_qt=6.12
+pkgdesc='A front-end for coding agent harnesses, such as Claude Code'
+arch=(x86_64 aarch64)
+url='https://github.com/tjdraper/trestle'
+license=(MIT)
+depends=(
+    "qt6-base>=$_qt"
+    "qt6-declarative>=$_qt"
+    "qt6-svg>=$_qt"
+    "qt6-wayland>=$_qt"
+    "qt6-webchannel>=$_qt"
+    qt6-webengine
+    libsecret
+    openssl
+    glib2
+    glibc
+    hicolor-icon-theme
+    systemd
+)
+# claude-agent-acp is a Bun executable with its code appended to the file, which
+# stripping would cut off.
+options=(!debug !strip)
+source_x86_64=("https://github.com/tjdraper/trestle/releases/download/v$pkgver/$pkgname-$pkgver-$pkgrel-x86_64.tar.zst")
+source_aarch64=("https://github.com/tjdraper/trestle/releases/download/v$pkgver/$pkgname-$pkgver-$pkgrel-aarch64.tar.zst")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+    cp -a usr "$pkgdir/"
+    # The runner finds its lines beside its own resolved path, so this is a link and not a copy.
+    install -d "$pkgdir/usr/bin"
+    ln -s /usr/lib/trestle/trestle "$pkgdir/usr/bin/trestle"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

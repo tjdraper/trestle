@@ -1,0 +1,172 @@
+#!/bin/sh
+# Builds a Release of the app, runs its tests, and makes the AppImage from what it
+# installs, with the Qt it was built against and the runner bundled. Writes the notices
+# of every library it bundled into the AppImage for the About window, and puts Qt's
+# configure options beside the AppImage for the release.
+#
+#   bin/package-appimage <file.AppImage>
+#
+# Runs in the AppImage image (packaging/appimage/Dockerfile): the release script runs it
+# there, and `bin/package-appimage --docker <file.AppImage>` does from Clu, for x86_64.
+# The runner comes from RUNNER_DIR, which Scripts/build-runner-linux.sh fills, and the
+# update feed and key from TRESTLE_UPDATES_FEED and TRESTLE_UPDATES_KEY.
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+
+if [ "${1:-}" = "--docker" ]; then
+    shift
+    OUT="$(realpath -m -- "${1:?usage: bin/package-appimage --docker <file.AppImage>}")"
+    BASE=trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5-ssl-webengine
+    IMAGE=trestle-appimage-x86_64:qt-6.12.1-webengine
+    RUNNER="$(realpath -- "$ROOT/../build/runner-linux/x86_64")"
+    [ -x "$RUNNER/trestle" ] || { echo "error: $RUNNER/trestle is missing; run Scripts/build-runner-linux.sh" >&2; exit 1; }
+    docker image inspect "$BASE" >/dev/null 2>&1 || docker build -t "$BASE" "$ROOT/packaging/ubuntu-22.04"
+    docker image inspect "$IMAGE" >/dev/null 2>&1 ||
+        docker build --build-arg BASE="$BASE" --build-arg ARCH=x86_64 -t "$IMAGE" "$ROOT/packaging/appimage"
+    mkdir -p "$(dirname -- "$OUT")"
+    # The protocol's fixtures too, where /src/.. puts them, since the tests read them.
+    exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+        --env TRESTLE_UPDATES_FEED="${TRESTLE_UPDATES_FEED:-}" --env TRESTLE_UPDATES_KEY="${TRESTLE_UPDATES_KEY:-}" \
+        --env RUNNER_DIR=/runner \
+        --volume "$ROOT/../Protocol:/Protocol:ro" --volume "$RUNNER:/runner:ro" \
+        --volume "$ROOT:/src" --volume "$(dirname -- "$OUT"):/out" --workdir /src "$IMAGE" \
+        sh -c 'BUILD_DIR=build/appimage bin/package-appimage "/out/$1"' build "$(basename -- "$OUT")"
+fi
+
+OUT="${1:?usage: bin/package-appimage <file.AppImage>}"
+ARCH="$(uname -m)"
+BUILD_DIR="$ROOT/${BUILD_DIR:-build/appimage}"
+APPDIR="$BUILD_DIR/AppDir"
+RUNNER_DIR="${RUNNER_DIR:-$ROOT/../build/runner-linux/$ARCH}"
+QT_PREFIX="$(qtpaths6 --query QT_INSTALL_PREFIX 2>/dev/null || echo "${CMAKE_PREFIX_PATH:?}")"
+TOOLS=/opt/appimage-tools
+
+[ -x "$RUNNER_DIR/trestle" ] || { echo "error: no trestle in $RUNNER_DIR; run Scripts/build-runner-linux.sh or set RUNNER_DIR" >&2; exit 1; }
+
+cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRESTLE_CLANG_TIDY=OFF \
+    -DCMAKE_INSTALL_PREFIX=/usr -DTRESTLE_UPDATES_FEED="${TRESTLE_UPDATES_FEED:-}" \
+    -DTRESTLE_UPDATES_KEY="${TRESTLE_UPDATES_KEY:-}" >/dev/null
+cmake --build "$BUILD_DIR"
+QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure
+
+rm -rf "$APPDIR"
+DESTDIR="$APPDIR" cmake --install "$BUILD_DIR" --strip >/dev/null
+
+# Qt's plugin finds the Qt modules the app links, and the QML modules it imports. The
+# Wayland platform plugin, Wayland's shell, decoration and graphics plugins, and the
+# Fusion style, which the app picks in code where the scan can't see it, are named. So is
+# the offscreen platform plugin, which lets a check run the AppImage with no display.
+# GLib, GObject and GIO stay the computer's own, since the computer's libsecret has to
+# share them with the app, and nothing from OpenSSL is bundled: Qt loads the
+# computer's for HTTPS, and the app links its libcrypto.
+export QMAKE="$QT_PREFIX/bin/qmake"
+export LD_LIBRARY_PATH="$QT_PREFIX/lib"
+export QML_SOURCES_PATHS="$ROOT/src"
+export EXTRA_PLATFORM_PLUGINS="libqwayland.so;libqoffscreen.so"
+export EXTRA_QT_MODULES="waylandcompositor"
+export EXTRA_QT_PLUGINS="wayland-shell-integration;wayland-decoration-client;wayland-graphics-integration-client"
+"$TOOLS/linuxdeploy" --appdir "$APPDIR" \
+    --desktop-file "$APPDIR/usr/share/applications/trestle.desktop" \
+    --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/trestle.png" \
+    --exclude-library 'libglib-2.0.so*' --exclude-library 'libgobject-2.0.so*' \
+    --exclude-library 'libgio-2.0.so*' --exclude-library 'libgmodule-2.0.so*' \
+    --exclude-library 'libssl.so*' --exclude-library 'libcrypto.so*' \
+    --exclude-library 'libbrotlicommon.so*' --exclude-library 'libbrotlidec.so*' \
+    --plugin qt
+# Qt's plugin bundles the libraries its plugins link without linuxdeploy's exclusions,
+# and Qt's own binaries link GLib, so they come out here. PCRE is only GLib's. Brotli stays
+# the computer's too: the computer's FreeType loads its own libbrotlidec, which fails against an
+# older bundled libbrotlicommon of the same name.
+rm -f "$APPDIR"/usr/lib/libglib-2.0.so* "$APPDIR"/usr/lib/libgthread-2.0.so* "$APPDIR"/usr/lib/libgobject-2.0.so* \
+    "$APPDIR"/usr/lib/libgio-2.0.so* "$APPDIR"/usr/lib/libgmodule-2.0.so* "$APPDIR"/usr/lib/libpcre.so* \
+    "$APPDIR"/usr/lib/libbrotli*.so*
+# Importing QtQuick.Controls brings every style; the app only loads Fusion, which
+# builds on Basic.
+[ -d "$APPDIR/usr/qml/QtQuick/Controls/Fusion" ] || cp -a "$QT_PREFIX/qml/QtQuick/Controls/Fusion" "$APPDIR/usr/qml/QtQuick/Controls/"
+for style in FluentWinUI3 Imagine Material Universal; do
+    rm -rf "$APPDIR/usr/qml/QtQuick/Controls/$style" "$APPDIR"/usr/lib/libQt6QuickControls2"$style"*.so*
+done
+for folder in wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client; do
+    [ -d "$APPDIR/usr/plugins/$folder" ] || cp -a "$QT_PREFIX/plugins/$folder" "$APPDIR/usr/plugins/"
+done
+# Only the Positioning plugins link SerialPort, and the app uses no location.
+rm -rf "$APPDIR/usr/plugins/position" "$APPDIR"/usr/lib/libQt6SerialPort.so*
+
+# linuxdeploy points the root icon at the SVG when there is one; the root's is the 256 px PNG.
+rm -f "$APPDIR/trestle.svg" "$APPDIR/.DirIcon"
+ln -s usr/share/icons/hicolor/256x256/apps/trestle.png "$APPDIR/trestle.png"
+ln -s trestle.png "$APPDIR/.DirIcon"
+
+# Anything bundled that the scan above would have left out.
+if find "$APPDIR" -name 'libglib-2.0.so*' -o -name 'libgio-2.0.so*' -o -name 'libgobject-2.0.so*' \
+    -o -name 'libssl.so*' -o -name 'libcrypto.so*' | grep -q .; then
+    echo "error: GLib or OpenSSL was bundled" >&2
+    exit 1
+fi
+
+# The notices for what was bundled: Qt's own libraries and plugins are covered by the
+# app's Qt notice, ICU came with Qt's binaries, and the rest came from Ubuntu packages,
+# whose copyright files hold their licenses.
+. /etc/os-release
+ICU_VERSION="$(find "$APPDIR/usr/lib" -maxdepth 1 -name 'libicuuc.so.*' -printf '%f\n' | head -1 | sed 's/^libicuuc\.so\.//; s/\..*//')"
+if [ -n "$ICU_VERSION" ] && [ "$ICU_VERSION" != 73 ]; then
+    echo "error: Qt bundles ICU $ICU_VERSION, but the pinned license is ICU 73's; update tools.sha256 and the Dockerfile" >&2
+    exit 1
+fi
+NOTICES="$APPDIR/usr/share/trestle/BundledLibraries.txt"
+mkdir -p "$(dirname -- "$NOTICES")"
+{
+    echo "The AppImage of Trestle also bundles these libraries, besides Qt:"
+    packages=""
+    for library in $(find "$APPDIR/usr/lib" -maxdepth 1 -name '*.so*' -printf '%f\n' | sort); do
+        case "$library" in
+            libQt6*) continue ;;
+            libicu*) echo "  $library (ICU $ICU_VERSION, with Qt's binaries)" ;;
+            *)
+                package="$(dpkg -S "*/$library" 2>/dev/null | head -1 | cut -d: -f1)"
+                [ -n "$package" ] || { echo "error: no package owns $library, so its license is unknown" >&2; exit 1; }
+                echo "  $library ($package)"
+                packages="$packages $package"
+                ;;
+        esac
+    done
+    echo
+    echo "--"
+    echo
+    echo "ICU"
+    echo "https://icu.unicode.org"
+    echo
+    cat "$TOOLS/ICU-73.LICENSE"
+    for package in $(echo "$packages" | tr ' ' '\n' | sort -u); do
+        echo
+        echo "--"
+        echo
+        echo "$package, from Ubuntu $VERSION_ID"
+        echo
+        cat "/usr/share/doc/$package/copyright"
+    done
+} >"$NOTICES"
+
+# After linuxdeploy, so nothing strips or patches them: the Claude line's adapter is a Bun
+# executable whose appended payload breaks if stripped.
+mkdir -p "$APPDIR/usr/lib/trestle"
+cp -a "$RUNNER_DIR/trestle" "$RUNNER_DIR/lines" "$APPDIR/usr/lib/trestle/"
+
+mkdir -p "$(dirname -- "$OUT")"
+ARCH="$ARCH" "$TOOLS/appimagetool" --no-appstream --runtime-file "$TOOLS/runtime" "$APPDIR" "$OUT" >&2
+
+# The LGPL asks that the exact Qt source and how it was configured go with the release.
+QT_VERSION="$("$QMAKE" -query QT_VERSION)"
+{
+    echo "Qt $QT_VERSION, as bundled in the $ARCH AppImage of Trestle"
+    echo "Source: https://download.qt.io/archive/qt/${QT_VERSION%.*}/$QT_VERSION/single/qt-everywhere-src-$QT_VERSION.tar.xz"
+    for options in "$QT_PREFIX"/config_*.opt; do
+        [ -e "$options" ] || continue
+        echo
+        echo "$(basename -- "$options" .opt | sed 's/^config_//') configured with:"
+        if [ -s "$options" ]; then tr '\n' ' ' <"$options"; else printf "Qt's defaults"; fi
+        echo
+    done
+} >"${OUT%.AppImage}.qt-source.txt"
+echo "$OUT"

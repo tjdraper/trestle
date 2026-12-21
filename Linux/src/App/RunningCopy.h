@@ -23,6 +23,9 @@ public:
     bool claim();
     // Hands a launch to the copy that holds the claim. Needs no QCoreApplication.
     [[nodiscard]] bool handOff(const QString& activationToken) const;
+    // Gives the claim up, so a copy started to replace this one, such as after an update, keeps
+    // its launch rather than handing it here.
+    void release();
 
 signals:
     void launched(const QString& activationToken);

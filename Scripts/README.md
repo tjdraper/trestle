@@ -33,6 +33,34 @@ A build from this Mac carries no quarantine flag, so Gatekeeper never checks it,
 
 Installing a build replaces the runner sessions run under. A session started by this Mac's runner (`TRESTLE_LINE` is set) ends its own turn by doing so, so it builds the rehearsal and leaves installing to you.
 
+## Linux
+
+```
+Scripts/release-linux.sh 2026.1
+```
+
+Run on Clu after the Mac release of the same version is pushed, since Linux shares its tag and its GitHub release: one version names the same code everywhere, and the apps compare a runner's version with their own. It builds from the tag, not the working tree: the AppImages, in Ubuntu 22.04 on Clu and Ubuntu 24.04 on Ivy; the Arch package's tarballs, in a container pinned to a day of the Arch Linux Archive on Clu and in Arch Linux ARM on Ivy; and the runner's tarballs, holding `trestle` and its lines, for computers that only run sessions. It signs the AppImages and the runner's tarballs with the update key, adds them to `docs/linux-appcast.xml` and `docs/linux-runner-appcast.xml`, and writes the version and checksums into `Linux/packaging/arch/PKGBUILD`. It publishes nothing: it prints the `gh release upload` and `git` commands, in the order that puts the downloads live before the feeds and the PKGBUILD point at them.
+
+`Scripts/release-linux.sh --rebuild 2026.1` rebuilds only the Arch tarballs with a new `pkgrel`, for when Arch moves to a new Qt minor. Move `ARCHIVE_DATE` in `Linux/packaging/arch/Dockerfile` to a day that has it, and commit that first.
+
+### How an update reaches Linux
+
+- **The AppImage** checks its feed at launch and once a day. An update waits until you install it, from Help > Check for Updates…, which replaces the AppImage beside itself and restarts it. Its runner runs from a copy in `~/.local/share/trestle/runner`, since an AppImage's files are gone once it quits, so the restarted app copies the new runner there and asks it to restart once the turns under way finish.
+- **The runner's tarball** updates with `trestle update`, which replaces `trestle` and its lines where they are and restarts the runner the same way.
+- **The Arch package** updates with pacman. Neither it nor a copy built from source updates itself.
+
+To try an AppImage update before publishing it, serve the staged feed and downloads on this computer's loopback address and start the AppImage with `TRESTLE_UPDATES_FEED_URL=http://127.0.0.1:<port>/linux-appcast.xml`. The download is still checked against the update key.
+
+### One-time setup
+
+Copy `Linux/packaging/Updates.template.env` to `Linux/packaging/Updates.local.env`, with the same `UPDATES_SITE` and `UPDATES_PUBLIC_KEY` as the Mac's. Linux uses the Mac's Sparkle key: export it on the Mac with `Scripts/sparkle-tools.sh generate_keys -x <file>`, store it on Clu, and delete the file:
+
+```
+secret-tool store --label='Trestle update key' application trestle key update < <file>
+```
+
+The script checks that the stored key's public half is `UPDATES_PUBLIC_KEY`. It also needs Docker, npm, makepkg, and `secret-tool` on Clu, and SSH to Ivy, whose OrbStack it starts and stops again if it wasn't running.
+
 ## iPhone and iPad
 
 ```

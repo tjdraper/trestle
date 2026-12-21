@@ -1,0 +1,48 @@
+#!/bin/sh
+# Builds an Arch package of the working tree against Clu's own Qt and installs it
+# with pacman, as Scripts/install-test-build.sh installs a test build on the Mac.
+# The installed copy is what the launcher and file managers start, through its
+# .desktop file, so anything touching those is tried with this.
+#
+# It never stops or restarts the runner's service: the runner this installs is the
+# one a running service already has open, and a new one takes over when the user
+# restarts the service.
+#
+# With the passwordless installer set up (Linux/AGENTS.md), it installs without asking.
+# Without it, pacman asks for your password, so run it in a terminal.
+set -eu
+
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
+WORK="$ROOT/build/install"
+INSTALLED=/usr/bin/trestle-app
+INSTALLER=/usr/local/sbin/trestle-install-package
+VERSION="$(sed -n 's/^project(Trestle VERSION \([^ ]*\) .*/\1/p' "$ROOT/CMakeLists.txt")"
+RUNNER_DIR="$ROOT/../build/runner-linux/$(uname -m)"
+
+[ -x "$RUNNER_DIR/trestle" ] || "$ROOT/../Scripts/build-runner-linux.sh"
+
+rm -rf "$WORK"
+mkdir -p "$WORK"
+sed "s/^pkgver=.*/pkgver=$VERSION/" "$ROOT/packaging/arch/PKGBUILD" >"$WORK/PKGBUILD"
+# makepkg uses a source file already beside the PKGBUILD rather than downloading it.
+TARBALL="$(cd "$WORK" && . ./PKGBUILD && echo "$pkgname-$pkgver-$pkgrel-$(uname -m).tar.zst")"
+BUILD_DIR=build/clu-release RUNNER_DIR="$RUNNER_DIR" "$ROOT/bin/package-arch" "$WORK/$TARBALL"
+
+# pacman installs the dependencies, so makepkg doesn't check them.
+(cd "$WORK" && makepkg --force --nodeps --skipchecksums)
+PACKAGE="$(cd "$WORK" && makepkg --packagelist)"
+
+# A copy left running would be handed the next launch, so the new one would never start.
+# Matched by path, so a copy run from the build folder is left alone.
+if pkill -TERM -f "^$INSTALLED( |\$)"; then
+    for _ in $(seq 50); do
+        pgrep -f "^$INSTALLED( |\$)" >/dev/null || break
+        sleep 0.1
+    done
+fi
+
+if sudo -n -l "$INSTALLER" >/dev/null 2>&1; then
+    sudo -n "$INSTALLER" "$PACKAGE"
+else
+    sudo pacman -U -- "$PACKAGE"
+fi

@@ -35,6 +35,17 @@ The transcript is a `WebEngineView` (§10 of the plan). A4 ran one in a throwawa
 - **To check resizing without the screen,** run Sway with `WLR_BACKENDS=headless`, a temporary `XDG_RUNTIME_DIR`, and an output scaled to 1.5, then resize the window with `swaymsg` and capture it with `grim`. It has no pointer of its own. For clicks, run a second `agent-pointerd` on it, with its own FIFO.
 - **To measure in the page,** start a Debug build with Qt's `QTWEBENGINE_REMOTE_DEBUGGING=127.0.0.1:<port>` and drive it over Chromium's protocol, with only scratch sessions open, since any program on the computer can read the page through that port.
 
+## Packaging
+
+- `bin/package-appimage <file.AppImage>` builds a Release, runs the tests offscreen, installs into an AppDir, and runs linuxdeploy with its Qt plugin and `appimagetool`, all pinned in `packaging/appimage/` and run in that image. `--docker` does it for x86_64 on Clu. The release script runs it in the same image on each architecture, whose base is `packaging/ubuntu-22.04` (x86_64) or `packaging/ubuntu-24.04-arm64`.
+- It also writes the bundled libraries' notices into the AppImage (`usr/share/trestle/BundledLibraries.txt`) and `<name>.qt-source.txt` beside it, for the LGPL.
+- The runner is copied in last: `trestle` and `lines/` from `RUNNER_DIR` (default `build/runner-linux/<arch>`, made by `Scripts/build-runner-linux.sh`) go to `usr/lib/trestle/`, after linuxdeploy so nothing strips or patches them. The Claude adapter there is a Bun executable whose payload breaks if stripped.
+- Run the container as a normal user (`--user`), since WebEngine's sandbox, which `TranscriptPageTests` runs with, refuses to start as root.
+- `TRESTLE_UPDATES_FEED` and `TRESTLE_UPDATES_KEY` in the environment are compiled in; without them the app never updates.
+- `bin/package-arch <tarball.tar.zst>` makes the Arch package's tarball the same way, against the system's Qt, in `packaging/arch/`'s pinned container or Arch Linux ARM's. The runner goes to `usr/lib/trestle/` there too, and the PKGBUILD links `/usr/bin/trestle` to it and never strips.
+- `bin/install` builds an Arch package of the working tree against Clu's Qt and installs it, for trying the installed app. It installs without asking through `/usr/local/sbin/trestle-install-package`, a root-owned copy of `packaging/arch/install-package` with a sudoers rule for it alone, when that's set up, and otherwise asks pacman for the password. It never touches the runner's service.
+- The app finds the runner in `../lib/trestle` beside its binary, then on the PATH. An AppImage copies it to `~/.local/share/trestle/runner` before turning it on, since its own files are gone once it quits, and `RunnerLeftBehind` replaces that copy after an update (`Runners/ThisComputer/RunnerFiles.h`).
+
 ## Tests
 
 Each test binary compiles only the app files it tests, as in Locus Git Gui's `tests/CMakeLists.txt`, so a test never starts the app. Tests pass temporary folders to anything that reads the disk, and never touch the user's own Omarchy theme, runtime folder, or settings. The root AGENTS.md's rules for tests hold: no real harness, no real login, and no real keyring.

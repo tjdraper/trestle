@@ -19,10 +19,14 @@ import (
 )
 
 // Release builds set these with -ldflags "-X main.version=<version> -X main.build=<build>". The
-// build is the carrying app's or package's, which goes up with every release.
+// build is the carrying app's or package's, which goes up with every release. Linux releases also
+// set updatesFeed and updatesKey, the feed `trestle update` reads and the update key's public half,
+// from the release's gitignored config, so a copy someone else builds never updates to ours.
 var (
-	version = "dev"
-	build   = ""
+	version     = "dev"
+	build       = ""
+	updatesFeed = ""
+	updatesKey  = ""
 )
 
 const usage = `usage:
@@ -92,17 +96,33 @@ func runCLI(ctx context.Context, args []string) int {
 	host, _, _ = strings.Cut(host, ".")
 	stdin := int(os.Stdin.Fd()) //nolint:gosec // G115: a file descriptor fits in an int.
 	return cli.Run(ctx, args, cli.Env{
-		Stdin:      os.Stdin,
-		Stdout:     os.Stdout,
-		Stderr:     os.Stderr,
-		Terminal:   cli.IsTerminal(stdin) && cli.IsTerminal(int(os.Stdout.Fd())), //nolint:gosec // G115: a file descriptor fits in an int.
-		SocketPath: filepath.Join(dataDir, "runner.sock"),
-		Version:    version,
-		Platform:   map[string]string{"darwin": "macOS", "linux": "Linux"}[runtime.GOOS],
-		DataDir:    dataDir,
-		DeviceKeys: devicekeys.Default("Trestle CLI device key", dataDir, "devices"),
-		DeviceName: host,
-		HideInput:  func() (func(), error) { return cli.HideInput(stdin) },
-		Getenv:     os.Getenv,
+		Stdin:        os.Stdin,
+		Stdout:       os.Stdout,
+		Stderr:       os.Stderr,
+		Terminal:     cli.IsTerminal(stdin) && cli.IsTerminal(int(os.Stdout.Fd())), //nolint:gosec // G115: a file descriptor fits in an int.
+		SocketPath:   filepath.Join(dataDir, "runner.sock"),
+		Version:      version,
+		Platform:     map[string]string{"darwin": "macOS", "linux": "Linux"}[runtime.GOOS],
+		DataDir:      dataDir,
+		DeviceKeys:   devicekeys.Default("Trestle CLI device key", dataDir, "devices"),
+		DeviceName:   host,
+		HideInput:    func() (func(), error) { return cli.HideInput(stdin) },
+		Getenv:       os.Getenv,
+		Executable:   executable(),
+		UpdatesFeed:  updatesFeed,
+		UpdatesKey:   updatesKey,
+		LoginProgram: service.LoginProgram,
 	})
+}
+
+// executable is the running binary's real path, or empty when it can't be found.
+func executable() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
 }

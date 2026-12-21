@@ -1,0 +1,28 @@
+pkgbase = trestle
+	pkgdesc = A front-end for coding agent harnesses, such as Claude Code
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/tjdraper/trestle
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	depends = qt6-base>=6.12
+	depends = qt6-declarative>=6.12
+	depends = qt6-svg>=6.12
+	depends = qt6-wayland>=6.12
+	depends = qt6-webchannel>=6.12
+	depends = qt6-webengine
+	depends = libsecret
+	depends = openssl
+	depends = glib2
+	depends = glibc
+	depends = hicolor-icon-theme
+	depends = systemd
+	options = !debug
+	options = !strip
+	source_x86_64 = https://github.com/tjdraper/trestle/releases/download/v0.1.0/trestle-0.1.0-1-x86_64.tar.zst
+	sha256sums_x86_64 = SKIP
+	source_aarch64 = https://github.com/tjdraper/trestle/releases/download/v0.1.0/trestle-0.1.0-1-aarch64.tar.zst
+	sha256sums_aarch64 = SKIP
+
+pkgname = trestle

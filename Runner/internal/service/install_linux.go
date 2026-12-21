@@ -103,3 +103,23 @@ UMask=0077
 WantedBy=default.target
 `)
 }
+
+// LoginProgram is the binary the runner's systemd unit starts, or empty when there's no unit.
+func LoginProgram(ctx context.Context) string {
+	out, err := exec.CommandContext(ctx, "systemctl", "--user", "show", systemdUnit, "--property=ExecStart", "--value").Output()
+	if err != nil {
+		return ""
+	}
+	return execStartPath(string(out))
+}
+
+// execStartPath reads the path from systemctl's ExecStart, such as
+// "{ path=/home/a/trestle ; argv[]=/home/a/trestle runner ; … }".
+func execStartPath(shown string) string {
+	for field := range strings.SplitSeq(shown, " ; ") {
+		if path, ok := strings.CutPrefix(strings.TrimPrefix(strings.TrimSpace(field), "{ "), "path="); ok {
+			return path
+		}
+	}
+	return ""
+}

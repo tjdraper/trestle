@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Installs a trestle package built by bin/install, run through sudo without a password, so
+# agents on Clu can install test builds. A copy owned by root goes in /usr/local/sbin, with a
+# sudoers rule for that copy alone (Linux/AGENTS.md says how).
+#
+# A package installed as root can run anything as root, so this refuses any package that holds
+# more than the app's own files: no install script, no files outside the app's paths, nothing
+# setuid, and no links but the runner's. What's left runs as whoever starts the app, so installing
+# it can't be used to gain root.
+#
+#   sudo /usr/local/sbin/trestle-install-package <package.pkg.tar.zst>
+set -euo pipefail
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+[[ $EUID -eq 0 ]] || fail "run this with sudo"
+readonly SOURCE="${1:?usage: trestle-install-package <package.pkg.tar.zst>}"
+
+WORK="$(mktemp -d)"
+readonly WORK
+trap 'rm -rf "$WORK"' EXIT
+readonly PACKAGE="$WORK/trestle.pkg.tar.zst"
+readonly TREE="$WORK/tree"
+
+# The caller owns the original and could swap it after it's checked, so the copy is what's
+# checked and installed.
+cat -- "$SOURCE" >"$PACKAGE"
+mkdir "$TREE"
+
+# pacman extracts entries as named, so names are checked as well as what bsdtar makes of them.
+names="$(bsdtar -tf "$PACKAGE")" || fail "not a package"
+grep -Eq '(^|/)\.\.(/|$)|^/' <<<"$names" && fail "the package has paths outside its root"
+bsdtar -tvf "$PACKAGE" | grep -q ' link to ' && fail "the package has hard links"
+bsdtar -xpf "$PACKAGE" -C "$TREE" || fail "the package didn't extract cleanly"
+
+grep -qx 'pkgname = trestle' "$TREE/.PKGINFO" 2>/dev/null || fail "not a trestle package"
+# The one link is the runner's name in /usr/bin; the runner finds its lines beside its resolved path.
+[[ -z "$(find "$TREE" -mindepth 1 ! -type f ! -type d ! -path "$TREE/usr/bin/trestle" -print -quit)" ]] \
+    || fail "the package has something other than files and folders"
+if [[ -e "$TREE/usr/bin/trestle" || -L "$TREE/usr/bin/trestle" ]]; then
+    [[ -L "$TREE/usr/bin/trestle" && "$(readlink "$TREE/usr/bin/trestle")" == /usr/lib/trestle/trestle ]] \
+        || fail "usr/bin/trestle isn't a link to /usr/lib/trestle/trestle"
+fi
+[[ -z "$(find "$TREE" -perm /7000 -print -quit)" ]] || fail "the package has setuid, setgid or sticky modes"
+
+allowed() {
+    [[ "$1" =~ ^(\.PKGINFO|\.BUILDINFO|\.MTREE)$ ]] && return
+    [[ "$1" == usr/bin/trestle-app ]] && return
+    [[ "$1" =~ ^usr/lib/trestle/.+$ ]] && return
+    [[ "$1" =~ ^usr/share/applications/trestle(-quick-look)?\.desktop$ ]] && return
+    [[ "$1" =~ ^usr/share/icons/hicolor/[^/]+/apps/trestle\.(svg|png)$ ]] && return
+    [[ "$1" == usr/share/licenses/trestle/LICENSE ]] && return
+    return 1
+}
+
+while IFS= read -r -d '' file; do
+    allowed "$file" || fail "the package has a file it shouldn't: $file"
+done < <(find "$TREE" -type f -printf '%P\0')
+
+pacman -U --noconfirm -- "$PACKAGE"

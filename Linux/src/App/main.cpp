@@ -59,7 +59,7 @@ int main(int argc, char* argv[]) {
 
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
     QSettings settings(settingsPath(), QSettings::IniFormat);
-    AppSession session(settings, stateFolder(), downloadsFolder());
+    AppSession session(settings, runningCopy, stateFolder(), downloadsFolder());
     // Destroyed before the session its windows are bound to.
     auto engine = std::make_unique<QQmlApplicationEngine>();
     QObject::connect(
