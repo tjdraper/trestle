@@ -71,16 +71,17 @@ Check off a slice here when its "done when" is true.
 - [x] [G5. Linux notifications](38-G5-LinuxNotifications.md): Mixed, 1 session
 - [ ] [G6. Linux packages and updates](39-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 - [ ] [G7. Follow-up work found while working](40-G7-FollowUpWorkFoundWhileWorking.md): Mixed, 1 session
-- [ ] [G8. The New Session tab on Linux](41-G8-TheNewSessionTabOnLinux.md): UI, 1 session
+- [ ] [G8. One release for every platform](41-G8-OneReleaseForEveryPlatform.md): Engine, 1–2 sessions, needs you
+- [ ] [G9. The New Session tab on Linux](42-G9-TheNewSessionTabOnLinux.md): UI, 1 session
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](42-H1-TheTUI.md): UI, 2 sessions
+- [ ] [H1. The TUI](43-H1-TheTUI.md): UI, 2 sessions
 
 ### Phase I: Imports and open source
 
-- [ ] [I1. Importing Amp and OpenClaw sessions](43-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](44-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [ ] [I1. Importing Amp and OpenClaw sessions](44-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
+- [ ] [I2. README, writing a line, and public release](45-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 
@@ -93,7 +94,7 @@ Check off a slice here when its "done when" is true.
 | M3. The Mac app | Use Trestle on the Mac against Ivy and Clu, with the dashboard, tabs, windows, and the chat view, from a signed build that updates itself | D1, E1–E9 |
 | M4. iPad and iPhone | Use Trestle from TestFlight on iPad and iPhone, with a notification when a session needs you | F1–F5 |
 | Interlude | The Mac, iPad, and iPhone apps with what daily use turned up, agents that know how to use Trestle, long sessions that open quickly on a slow connection, and forms outside any session | F6–F9 |
-| M5. The Linux app | Use the Linux app on Clu | G1–G7 |
+| M5. The Linux app | Use the Linux app on Clu | G1–G9 |
 | M6. The TUI | Use Trestle from a terminal | H1 |
 | M7. Open source | Your Amp and OpenClaw history in Trestle, a README, a guide to writing a line, and published builds | I1–I2 |
 

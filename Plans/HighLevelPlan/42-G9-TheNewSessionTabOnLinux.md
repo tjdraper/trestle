@@ -1,4 +1,4 @@
-# G8. The New Session tab on Linux
+# G9. The New Session tab on Linux
 
 **Phase G: The Linux app** · UI, 1 session
 
