@@ -177,10 +177,9 @@ enum TranscriptBackground {
         #if os(macOS)
         Color(nsColor: .textBackgroundColor)
         #else
-        // At the base level always, as the transcript resolves it, since a window that isn't full
-        // screen is elevated, which turns the dark background gray behind the composer alone.
+        // Elevated always, as the transcript resolves it, so the two never differ.
         Color(uiColor: UIColor { traits in
-            UIColor.systemBackground.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceLevel = .base })
+            UIColor.systemBackground.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceLevel = .elevated })
         })
         #endif
     }

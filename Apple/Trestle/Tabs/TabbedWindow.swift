@@ -49,6 +49,7 @@ struct TabbedWindow: View {
             tabs.kept.keep(only: tabs.window.tabs)
         }
         .onDisappear { tabs.kept.keep(only: []) }
+        .graysDarkWindow()
     }
 
     private var screens: some View {

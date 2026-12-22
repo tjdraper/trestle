@@ -51,10 +51,10 @@ struct TranscriptAppearance: Equatable {
             }
         }
         #else
-        // At the base level, as `TranscriptBackground` is.
+        // Elevated, as `TranscriptBackground` and the window are.
         let traits = UITraitCollection { traits in
             traits.userInterfaceStyle = colorScheme == .dark ? .dark : .light
-            traits.userInterfaceLevel = .base
+            traits.userInterfaceLevel = .elevated
         }
         let colors: [String: UIColor] = [
             "--text": .label,
