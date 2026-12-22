@@ -51,7 +51,8 @@ struct Composer: View {
                     .swipesDown(panel)
             }
             .padding(.leading, 16)
-            .padding(.top, 14)
+            // In the iPhone's panel, below the button in its corner.
+            .padding(.top, panel == nil ? 14 : 28)
             #if os(macOS)
             .padding(.trailing, 8)
             .padding(.bottom, 8)

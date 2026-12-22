@@ -146,9 +146,7 @@ private struct OptionMenu: View {
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
         #else
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .tint(.secondary)
+        .buttonStyle(ComposerCapsuleButtonStyle())
         #endif
         .fixedSize()
         .help(title)

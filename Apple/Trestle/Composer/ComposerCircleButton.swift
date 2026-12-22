@@ -5,16 +5,45 @@ import SwiftUI
 /// system's own bordered circle is as big as what's in it.
 struct ComposerCircleButtonStyle: ButtonStyle {
     var isOn = false
-    @Environment(\.isEnabled) private var isEnabled
 
     private static let size: CGFloat = 32
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             .frame(width: Self.size, height: Self.size)
-            .background(isOn ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .circle)
-            .opacity(configuration.isPressed || !isEnabled ? 0.5 : 1)
+            .composerButton(in: .circle, isOn: isOn, isPressed: configuration.isPressed)
+    }
+}
+
+/// The composer's menus, such as the mode and the model.
+struct ComposerCapsuleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
+            .composerButton(in: .capsule, isPressed: configuration.isPressed)
+    }
+}
+
+private extension View {
+    func composerButton(in shape: some InsettableShape, isOn: Bool = false, isPressed: Bool) -> some View {
+        modifier(ComposerButtonLook(shape: shape, isOn: isOn, isPressed: isPressed))
+    }
+}
+
+private struct ComposerButtonLook<Outline: InsettableShape>: ViewModifier {
+    let shape: Outline
+    let isOn: Bool
+    let isPressed: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.primary))
+            // The system's fills and bordered buttons all but vanish on the iPhone panel's glass.
+            .background(isOn ? AnyShapeStyle(.tint.opacity(0.22)) : AnyShapeStyle(Color.primary.opacity(0.12)), in: shape)
+            .overlay(shape.strokeBorder(isOn ? AnyShapeStyle(.tint.opacity(0.5)) : AnyShapeStyle(Color.primary.opacity(0.2))))
+            .opacity(isPressed || !isEnabled ? 0.5 : 1)
             // As much room for a finger as the buttons beside it leave.
             .contentShape(Rectangle().inset(by: -6))
     }

@@ -20,18 +20,18 @@ struct FormattingBar: View {
         .labelStyle(.iconOnly)
         #if os(macOS)
         .buttonStyle(.borderless)
-        #else
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        #endif
         .foregroundStyle(.secondary)
+        #else
+        .font(.system(size: 13, weight: .medium))
+        .buttonStyle(ComposerCircleButtonStyle())
+        #endif
         .disabled(!isEnabled)
     }
 
     #if os(macOS)
     private static let spacing: CGFloat = 10
     #else
-    private static let spacing: CGFloat = 6
+    private static let spacing: CGFloat = 8
     #endif
 
     static let shownKey = "showsFormattingBar"

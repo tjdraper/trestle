@@ -94,11 +94,9 @@ struct PhoneComposer: View {
             isExpanded.toggle()
         }
         .labelStyle(.iconOnly)
-        .font(.system(size: 15))
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .frame(width: 48, height: 36)
-        .contentShape(.rect)
+        .font(.system(size: 13, weight: .medium))
+        .buttonStyle(ComposerCircleButtonStyle())
+        .padding(8)
     }
 
     private var hooks: ComposerPanel {
