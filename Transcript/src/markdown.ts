@@ -1,7 +1,7 @@
 import type { Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
 import { post } from "./bridge.ts";
-import { copyButton } from "./copy.ts";
+import { chunkCopyButton, copyButton } from "./copy.ts";
 import { h } from "./dom.ts";
 import { highlightedCode } from "./highlight.ts";
 import { markdownImage, runnerImage, runnerImagePath } from "./images.ts";
@@ -392,6 +392,16 @@ function notePointer(event: PointerEvent): void {
     if (document.documentElement.dataset.pointer !== pointer) {
         document.documentElement.dataset.pointer = pointer;
     }
+    // A drag can end without a pointerup here, such as when a link is dragged out of the window.
+    if (event.buttons === 0) {
+        endMouseDrag();
+    }
+}
+
+// A chunk's button stays hidden while the mouse is held down, so it never meets a selection dragged
+// into the margin.
+function endMouseDrag(): void {
+    delete document.documentElement.dataset.mouseDown;
 }
 
 document.addEventListener("pointerover", notePointer, { capture: true, passive: true });
@@ -407,13 +417,20 @@ document.addEventListener(
         if (!(event.target instanceof Node && button?.contains(event.target))) {
             hidePressedBlock();
         }
+        const onButton = event.target instanceof Element && event.target.closest(".copy-button");
+        if (event.pointerType === "mouse" && !onButton) {
+            document.documentElement.dataset.mouseDown = "";
+        }
     },
     { capture: true, passive: true },
 );
 
-// A copyable block shows its copy button on hover, and on iPad and iPhone after a held touch, until
-// another touch on the block or anywhere else. The touch is held for less time than WebKit waits
-// before selecting text, so the button shows first.
+document.addEventListener("pointerup", endMouseDrag, { capture: true, passive: true });
+document.addEventListener("pointercancel", endMouseDrag, { capture: true, passive: true });
+
+// A copyable block shows its copy button in the margin on hover. On iPad and iPhone it shows over the
+// text after a held touch, until another touch on the block or anywhere else. The touch is held for
+// less time than WebKit waits before selecting text, so the button shows first.
 function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
     const fragment = document.createDocumentFragment();
     appendBlocks(fragment, block.tokens, shown);
@@ -424,7 +441,7 @@ function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
         "div",
         "markdown-block",
         fragment,
-        copyButton("Copy this part", () => block.source, "Copy Chunk"),
+        chunkCopyButton(() => block.source),
     );
     longPress(wrapper, 350, () => {
         if (touchedWithSelection) {

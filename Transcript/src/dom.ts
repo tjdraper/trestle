@@ -16,3 +16,16 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, className?: str
     }
     return element;
 }
+
+// A 16-unit line drawing in the text's color.
+export function icon(className: string, path: string): SVGSVGElement {
+    const namespace = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(namespace, "svg");
+    svg.setAttribute("class", className);
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    const line = document.createElementNS(namespace, "path");
+    line.setAttribute("d", path);
+    svg.append(line);
+    return svg;
+}

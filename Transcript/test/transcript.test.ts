@@ -506,6 +506,31 @@ test("a block's Copy Chunk shown by a held touch hides on another tap there or a
     assert.equal(afterTapElsewhere, false, "a tap on another block left the first one's button showing");
 });
 
+test("a chunk's button hides while the mouse is held down on text, and never for a press on a button", () => {
+    // Arrange
+    const page = openTranscript();
+    page.events([agentText("m", "First.\n\nSecond.\n")]);
+    const block = page.root.querySelector(".markdown-block");
+    const root = page.document.documentElement;
+    const pointer = (type: string, target: Element | null | undefined, buttons: number, pointerType = "mouse") => {
+        target?.dispatchEvent(new page.window.PointerEvent(type, { bubbles: true, pointerType, buttons }));
+        return root.hasAttribute("data-mouse-down");
+    };
+
+    // Act
+    const pressed = pointer("pointerdown", block, 1);
+    const dragged = pointer("pointerover", block, 1);
+    const released = pointer("pointerup", block, 0);
+    pointer("pointerdown", block, 1);
+    const releasedElsewhere = pointer("pointerover", block, 0);
+    const onButton = pointer("pointerdown", block?.querySelector(".copy-button"), 1);
+    const touched = pointer("pointerdown", block, 1, "touch");
+
+    // Assert
+    assert.deepEqual([pressed, dragged], [true, true]);
+    assert.deepEqual([released, releasedElsewhere, onButton, touched], [false, false, false, false]);
+});
+
 test("a reply's copy buttons say whether they copy the response, a chunk, or code", () => {
     const page = openTranscript();
     page.events([agentText("m", "First paragraph.\n\nSecond paragraph.\n\n```sh\nls\n```")]);
