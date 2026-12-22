@@ -57,6 +57,8 @@ final class KeptSessions {
         return screen
     }
 
+    func follower(for reference: SessionReference) -> SessionFollower? { screens[reference.tabKey]?.follower }
+
     func draft(for key: String) -> PromptDraft {
         if let draft = drafts[key] { return draft }
         let draft = PromptDraft()

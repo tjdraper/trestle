@@ -2,12 +2,6 @@ import Foundation
 import Observation
 import TrestleKit
 
-/// Where a new session starts: its runner and, from the dashboard, the project it points at.
-struct DraftPlace {
-    var runnerID: String?
-    var path: String?
-}
-
 /// A session not started yet, in its tab: the runner, agent, and folder chosen above the composer.
 /// A harness keeps a session only once it has a prompt, so the first send starts it, and the tab
 /// becomes the session's.
@@ -15,8 +9,21 @@ struct DraftPlace {
 @Observable
 final class SessionDraft {
     var runnerID: String
-    var lineId: String?
+    var lineId: String? {
+        didSet {
+            // Another agent has other models and modes, even one of the same name on another runner,
+            // which goes through nil.
+            guard lineId != oldValue else { return }
+            inherited = nil
+            held = []
+        }
+    }
     var cwd: String?
+    /// The model, effort, and mode chosen here or taken from the session this one was opened from,
+    /// which the first send applies.
+    var held: [OptionChange]
+    /// The options of the session this one was opened from, whose efforts are its own model's.
+    private var inherited: SessionOptions?
     /// The session the first send started, kept when the rest of that send failed, such as an
     /// attachment the runner refused, so sending again goes to it.
     private(set) var started: SessionFollower?
@@ -26,9 +33,20 @@ final class SessionDraft {
     init(_ place: DraftPlace?) {
         runnerID = place?.runnerID ?? "local"
         cwd = place?.path
+        lineId = place?.lineId
+        inherited = place?.options
+        held = place?.options?.inheritedChanges ?? []
     }
 
     var canStart: Bool { lineId != nil && cwd != nil }
+
+    /// What the composer shows before the session starts: what the line offers a new session, with what
+    /// the first send will change.
+    func options(offeredBy line: Line?) -> SessionOptions {
+        var options = line?.offered?.options ?? SessionOptions()
+        if let inherited, !options.isEmpty { options.takeModelAndEffort(from: inherited) }
+        return options.applying(held.filter { options.takes($0, oversight: line?.oversight) })
+    }
 
     /// A connected runner when the chosen one is gone or has stopped trying, and its first agent that
     /// can start a session. Tabs restored at launch come before any runner connects, so this runs

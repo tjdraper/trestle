@@ -55,6 +55,7 @@ Most of what the composer needs is already in the protocol: `session/setMode`, `
 
 - Above the composer, centered in the empty transcript, are the runner, the agent (only when the runner has more than one), and the folder, as menus. The folder menu lists the runner's recent projects, and its last item, Other Folder…, shows the folder browser in place, inline below it, with no sheet. `FolderBrowser` moves out of its sheet into a view both use. (Since 2026-12-21, three lists that are always there, as [G8](41-G8-TheNewSessionTabOnLinux.md) describes.)
 - The composer works as soon as there's a folder. The first send starts the session with `session/new`, uploads its attachments, applies the held choices, sends the prompt, and turns the tab into the session's tab in place, keeping its window and position. The runner, agent, and folder then show only in the row under the box.
+- Opened from a session's tab or another draft, the new one starts with its runner, agent, folder, model, effort, and mode (since 2026-12-21). A mode with less oversight than a new session has is left behind, since a person confirms that for one session at a time. Choosing another runner or agent drops the model, effort, and mode.
 - A draft that fails to start keeps everything in it, with the reason above the box.
 - `NewSessionSheet` and `NewSessionTab` go away.
 

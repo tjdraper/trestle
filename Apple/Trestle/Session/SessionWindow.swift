@@ -73,7 +73,9 @@ struct SessionWindow: View {
         .onChange(of: isFrontTab && scenePhase == .active, initial: true) { _, seen in isSeen = seen }
         #endif
         .sessionToolbar(status: status, widthChoice: $widthChoice)
-        .focusedSceneValueInFront(\.newSessionPlace, DraftPlace(runnerID: reference.runnerID, path: follower?.summary?.cwd))
+        .focusedSceneValueInFront(
+            \.newSessionSource, NewSessionSource(tab: .session(reference, follower, prompt), runners: runners)
+        )
         // The runner counts a session read only while a person can see it.
         .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen, in: viewer) }
         // A search opened the session while its tab was open already.

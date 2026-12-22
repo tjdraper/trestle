@@ -19,6 +19,9 @@ final class PromptDraft {
 
     @ObservationIgnored private var storedText = ""
     var attachments: [PromptAttachment] = []
+    /// The mode, model, and effort chosen for a session that isn't open in its line, which the next
+    /// send applies.
+    var held: [OptionChange] = []
     /// The composer's editor, so a path dropped anywhere on the tab goes in where the person is typing.
     let editor = EditorProxy()
 }

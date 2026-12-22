@@ -47,7 +47,7 @@ private struct QuickSwitcher: ViewModifier {
         .pickerStyle(.inline)
         Section {
             Button("New Session", systemImage: "square.and.pencil") {
-                tabs.newSession(at: newSessionPlace, with: openWindow)
+                tabs.newSession(at: tabs.newSessionPlace(in: runners), with: openWindow)
             }
             if !isDashboard {
                 Button("Close Session", systemImage: "xmark") { tabs.window.close(tabs.window.front) }
@@ -84,12 +84,6 @@ private struct QuickSwitcher: ViewModifier {
         guard let reference = tab.session else { return nil }
         let runner = runners.links.first { $0.id == reference.runnerID }?.name
         return [runner, status.name?.title].compactMap(\.self).joined(separator: " · ")
-    }
-
-    /// Where the session in front runs, as the tab bar's + starts one.
-    private var newSessionPlace: DraftPlace {
-        guard let reference = tabs.window.front.session else { return DraftPlace() }
-        return DraftPlace(runnerID: reference.runnerID, path: runners.summary(of: reference)?.cwd)
     }
 }
 #endif

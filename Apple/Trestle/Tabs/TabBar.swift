@@ -31,7 +31,7 @@ struct TabBar: View {
             .scrollIndicators(.hidden)
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             Button("New Session", systemImage: "plus") {
-                withAnimation(.snappy) { tabs.newSession(at: newSessionPlace, with: openWindow) }
+                withAnimation(.snappy) { tabs.newSession(at: tabs.newSessionPlace(in: runners), with: openWindow) }
             }
             .labelStyle(.iconOnly)
             .font(.title3)
@@ -54,12 +54,6 @@ struct TabBar: View {
     }
 
     private var sessionTabs: [WindowTabs.Tab] { tabs.window.tabs.filter { $0 != .dashboard } }
-
-    /// A new session from the bar starts where the session in front runs.
-    private var newSessionPlace: DraftPlace {
-        guard let reference = tabs.window.front.session else { return DraftPlace() }
-        return DraftPlace(runnerID: reference.runnerID, path: runners.summary(of: reference)?.cwd)
-    }
 
     /// The tabs share the bar's width, scrolling once each would be too narrow to read.
     private var tabWidth: CGFloat {

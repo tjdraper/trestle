@@ -26,8 +26,6 @@ struct Composer: View {
     @AppStorage(TranscriptTextSize.key) private var textSize = TranscriptTextSize.standard
     @State private var isSending = false
     @State private var failure: String?
-    /// Changes chosen while the session isn't open in its line, which the first send applies.
-    @State private var held: [OptionChange] = []
     @State private var completer = PromptCompleter()
     /// The suggestion showing when a prompt was sent, hidden until the harness predicts the next
     /// one. Typing only hides a suggestion until the box is empty again.
@@ -192,8 +190,7 @@ struct Composer: View {
 
     private func choose(_ change: OptionChange) {
         guard let follower, follower.isOpenInLine else {
-            held.removeAll { $0.target == change.target }
-            held.append(change)
+            held.hold(change)
             return
         }
         failure = nil
@@ -282,6 +279,14 @@ private extension Composer {
         nonmutating set { prompt.attachments = newValue }
     }
 
+    /// Changes chosen while the session isn't open in its line, which the first send applies.
+    private var held: [OptionChange] {
+        get { draft?.held ?? prompt.held }
+        nonmutating set {
+            if let draft { draft.held = newValue } else { prompt.held = newValue }
+        }
+    }
+
     private var editor: EditorProxy { prompt.editor }
 
     private var trigger: CompletionTrigger? { completer.trigger(in: text) }
@@ -312,6 +317,7 @@ private extension Composer {
     /// The session's own options once it's open in its line, and until then what the line last
     /// offered, with the changes held for the first send.
     private var options: SessionOptions {
+        if let draft { return draft.options(offeredBy: line) }
         let own = info.options
         return (own.isEmpty ? line?.offered?.options ?? own : own).applying(held)
     }

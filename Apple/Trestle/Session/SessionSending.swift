@@ -14,7 +14,7 @@ extension RunnerLink {
     ) async throws {
         guard let connection else { throw ConnectionError.closed }
         try await openInLine(follower, on: connection)
-        for change in held { try await self.change(change, on: follower) }
+        try await apply(held, to: follower)
         for attachment in attachments where attachment.uploaded == nil {
             try await upload(attachment, to: follower, on: connection)
         }
@@ -24,6 +24,26 @@ extension RunnerLink {
         } catch let error as ProtocolError {
             follower.promptFailed(error)
             throw error
+        }
+    }
+
+    private func apply(_ held: [OptionChange], to follower: SessionFollower) async throws {
+        let oversight = lines.first { $0.lineId == follower.summary?.lineId }?.oversight
+        var hasChanged = false
+        for change in held {
+            let options = follower.info.options
+            guard options.takes(change, oversight: oversight) else { continue }
+            // Once the model has changed, the harness may have moved the effort with it, before the
+            // follower hears so.
+            if change.isInherited, !hasChanged, options.has(change) { continue }
+            do {
+                try await self.change(change, on: follower)
+                hasChanged = true
+            } catch is ProtocolError where change.isInherited && !options.isModel(change) {
+                // A model chosen since may not have the effort the other session had, and nobody
+                // asked for it here, so the prompt goes on without it.
+                continue
+            }
         }
     }
 

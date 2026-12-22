@@ -49,7 +49,7 @@ struct DraftWindow: View {
         .avoidsOnlyDockedKeyboard()
         .quickSwitcher()
         #endif
-        .focusedSceneValueInFront(\.newSessionPlace, draft.map { DraftPlace(runnerID: $0.runnerID, path: $0.cwd) })
+        .focusedSceneValueInFront(\.newSessionSource, draft.map { NewSessionSource(tab: .draft($0), runners: runners) })
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 400)
         .background(DraftTabWindow(tabs: tabs, joinsFront: openedFromApp))
