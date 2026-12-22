@@ -81,7 +81,7 @@ const commandsWait = 5 * time.Second
 // would otherwise show only once the next session started. It tries once for each version, so a
 // line that can't open a session isn't asked again on each of its changes.
 func (m *Coordinator) refreshOfferIfStale(l *lines.Line, info lines.Info) {
-	if info.State != lines.StateRunning || info.Harness == nil || info.Harness.Version == "" {
+	if m.OfferFolder == "" || info.State != lines.StateRunning || info.Harness == nil || info.Harness.Version == "" {
 		return
 	}
 	if info.Offered != nil && info.Offered.ACPFromNew && info.Offered.HarnessVersion == info.Harness.Version {
@@ -109,18 +109,17 @@ type offerRefresh struct {
 }
 
 // refreshOffer opens a session in an empty folder and closes it without a prompt, so the line
-// offers what its harness does now. No prompt means no model is asked anything, and Claude Code
-// keeps no record of a session that never had one.
+// offers what its harness does now. No prompt means no model is asked anything. Claude Code keeps
+// no transcript of such a session, but does keep an empty folder for each folder one ran in, so
+// every refresh uses the same one.
 func (m *Coordinator) refreshOffer(l *lines.Line) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(m.ctx, time.Minute)
 	defer cancel()
-	dir, err := os.MkdirTemp("", "trestle-offer-")
-	if err != nil {
+	if err := os.MkdirAll(m.OfferFolder, 0o700); err != nil {
 		m.log.Warn("couldn't refresh what a line offers", "lineId", l.ID(), "error", err)
 		return
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
 
 	r := &offerRefresh{commands: make(chan struct{})}
 	m.mu.Lock()
@@ -133,7 +132,7 @@ func (m *Coordinator) refreshOffer(l *lines.Line) {
 	}()
 
 	var res map[string]json.RawMessage
-	if err := l.Call(ctx, "session/new", withSessionMeta(l, map[string]any{"cwd": dir, "mcpServers": []any{}}), &res); err != nil {
+	if err := l.Call(ctx, "session/new", withSessionMeta(l, map[string]any{"cwd": m.OfferFolder, "mcpServers": []any{}}), &res); err != nil {
 		m.log.Warn("couldn't refresh what a line offers", "lineId", l.ID(), "error", err)
 		return
 	}

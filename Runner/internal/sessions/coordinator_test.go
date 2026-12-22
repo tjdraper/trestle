@@ -110,6 +110,7 @@ func startCoordinatorWith(t *testing.T, recording string, setup lineSetup) *Coor
 		log = slog.New(slog.DiscardHandler)
 	}
 	m := New(ctx, registry, db, keeper, log)
+	m.OfferFolder = filepath.Join(t.TempDir(), "offers")
 	m.pollEvery = time.Hour
 	t.Cleanup(func() {
 		cancel()

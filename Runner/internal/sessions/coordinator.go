@@ -140,6 +140,9 @@ type Coordinator struct {
 	Everyone func() []Follower
 	// Attachments keeps the files clients upload for prompts. Set it before Serve.
 	Attachments *attachments.Keeper
+	// OfferFolder is the empty folder where a session is opened to refresh what a line offers.
+	// Without it, nothing is refreshed. Set it before any line starts.
+	OfferFolder string
 	// TurnEnded, when set, learns each time a turn ends, such as for the search index to index
 	// what the turn added. Set it before Serve.
 	TurnEnded func(sessionID string)

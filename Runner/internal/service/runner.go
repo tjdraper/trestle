@@ -105,6 +105,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	coordinator := sessions.New(ctx, registry, db, keeper, cfg.Log)
 	coordinator.Attachments = kept
+	coordinator.OfferFolder = filepath.Join(cfg.DataDir, "offers")
 	coordinator.WatchFolders()
 	// Deferred after the registry's Close, so it runs first: once ctx is cancelled, the
 	// coordinator's turns and polls end, then the lines stop.
