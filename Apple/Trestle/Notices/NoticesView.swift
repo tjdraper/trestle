@@ -64,6 +64,8 @@ struct NoticesView: View {
                     NoticeCard(notice: notice, perform: perform)
                 }
             }
+            // A scroll view centers content narrower than itself, as it is with no notices.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
         }
         #if os(iOS)
