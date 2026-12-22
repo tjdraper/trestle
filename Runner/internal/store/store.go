@@ -148,6 +148,9 @@ var migrations = []string{
 		options TEXT NOT NULL,
 		kept_at INTEGER NOT NULL
 	);`,
+	// The harness's version when each line's offer came from session/new, so a harness that
+	// updated itself has its offer refreshed.
+	`ALTER TABLE line_offers ADD COLUMN harness_version TEXT;`,
 }
 
 // Store is the open database.

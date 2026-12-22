@@ -163,6 +163,12 @@ type Coordinator struct {
 	children    map[harnessKey]*Session
 	requests    map[string]*request
 	subscribers map[Follower]*subscription
+	// offersTried is the harness version each line's offer was last refreshed for, and
+	// refreshing the session each line has open to refresh it, which no client sees.
+	offersTried map[*lines.Line]string
+	refreshing  map[*lines.Line]*offerRefresh
+	// keepingOffers lets one line's offer be stored at a time.
+	keepingOffers sync.Mutex
 }
 
 type harnessKey struct {
@@ -186,6 +192,8 @@ func New(ctx context.Context, registry *lines.Registry, db *store.Store, keeper 
 		children:    map[harnessKey]*Session{},
 		requests:    map[string]*request{},
 		subscribers: map[Follower]*subscription{},
+		offersTried: map[*lines.Line]string{},
+		refreshing:  map[*lines.Line]*offerRefresh{},
 	}
 	m.accessEvery = accessChecksEvery
 	m.access = newFolderAccess(m.folderAccessChanged)
@@ -288,6 +296,9 @@ func (m *Coordinator) LineNotified(l *lines.Line, method string, params json.Raw
 		SubagentSessionID string `json:"subagentSessionId"`
 	}
 	_ = json.Unmarshal(n.Update, &kind)
+	if m.refreshNotified(l, n.SessionID, kind.SessionUpdate, n.Update) {
+		return
+	}
 	s, subagent := m.existing(l, n.SessionID)
 	if s == nil {
 		return
@@ -347,6 +358,7 @@ func (m *Coordinator) lineChanged(info lines.Info) {
 			s.lineStopped()
 		}
 	}
+	m.refreshOfferIfStale(l, info)
 }
 
 func randomID() string {

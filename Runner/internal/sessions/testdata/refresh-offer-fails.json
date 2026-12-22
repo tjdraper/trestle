@@ -1,0 +1,60 @@
+{
+ "description": "The line fails the session opened only to learn what it offers.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "session/new",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "error": {
+      "code": -32603,
+      "message": "Internal error"
+     }
+    }
+   }
+  ]
+ ]
+}

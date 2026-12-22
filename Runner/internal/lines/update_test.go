@@ -85,9 +85,31 @@ func TestANewerReleaseIsOfferedUntilTheHarnessIsUpdated(t *testing.T) {
 	}
 }
 
+func TestAHarnessThatUpdatesItselfIsNoticedWithoutAskingForItsLatestRelease(t *testing.T) {
+	// Arrange
+	r, c := startUpdatableLine(t, "2.1.353", ":")
+	waitUntil(t, "the line runs", func() bool { return c.last().State == StateRunning })
+	l := r.Line("claude")
+	l.mu.Lock()
+	versionFile := filepath.Join(filepath.Dir(l.harness.path), "version")
+	l.mu.Unlock()
+
+	// Act
+	if err := os.WriteFile(versionFile, []byte("2.1.354"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.CheckInstalledEvery(10 * time.Millisecond)
+
+	// Assert
+	waitUntil(t, "the new version is told", func() bool {
+		h := c.last().Harness
+		return h != nil && h.Version == "2.1.354"
+	})
+}
+
 func TestAnOlderOrEqualReleaseIsNotOffered(t *testing.T) {
 	// Arrange
-	r, c := startUpdatableLine(t, "2.1.331", "")
+	r, c := startUpdatableLine(t, "2.1.331", ":")
 	waitUntil(t, "the line runs", func() bool { return c.last().State == StateRunning })
 
 	// Act

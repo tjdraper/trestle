@@ -87,6 +87,27 @@ func (r *Registry) CheckLatestEvery(period time.Duration) {
 	})
 }
 
+// CheckInstalledEvery reads each harness's installed version every period until the registry
+// closes, since the harness's own updater can change it while the runner runs.
+func (r *Registry) CheckInstalledEvery(period time.Duration) {
+	r.wg.Go(func() {
+		ticker := time.NewTicker(period)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-r.ctx.Done():
+				return
+			case <-ticker.C:
+			}
+			for _, l := range r.lines {
+				if l.manifest.Harness != nil {
+					l.refreshHarness(r.ctx)
+				}
+			}
+		}
+	})
+}
+
 // CheckLatest reads the installed version and the latest release of each harness whose manifest
 // says where its updater looks, and tells subscribers of any change.
 func (r *Registry) CheckLatest(ctx context.Context) {

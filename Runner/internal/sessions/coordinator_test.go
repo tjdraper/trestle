@@ -40,14 +40,43 @@ func startCoordinator(t *testing.T, recording string) *Coordinator {
 // startCoordinatorWithMeta is startCoordinator for a line whose manifest has sessionMeta.
 func startCoordinatorWithMeta(t *testing.T, recording string, sessionMeta map[string]any) *Coordinator {
 	t.Helper()
+	return startCoordinatorWith(t, recording, lineSetup{sessionMeta: sessionMeta})
+}
+
+// lineSetup is what startCoordinatorWith gives the line beyond its recording.
+type lineSetup struct {
+	sessionMeta map[string]any
+	// harnessVersion, when set, gives the line a fake harness that says it.
+	harnessVersion string
+	// offer is what the store kept the line offering before the runner started.
+	offer *store.LineOffer
+	// log, when set, gets what the coordinator logs.
+	log *slog.Logger
+}
+
+// startCoordinatorWith is startCoordinator for a line set up as setup says.
+func startCoordinatorWith(t *testing.T, recording string, setup lineSetup) *Coordinator {
+	t.Helper()
 	agent := acptest.New(t, filepath.Join("testdata", recording))
 	lineDir := t.TempDir()
+	path := "PATH=/usr/bin:/bin"
+	var harness map[string]any
+	if setup.harnessVersion != "" {
+		bin := t.TempDir()
+		script := "#!/bin/sh\necho '" + setup.harnessVersion + " (Claude Code)'\n"
+		if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: a script the test runs.
+			t.Fatal(err)
+		}
+		path = "PATH=" + bin + ":/usr/bin:/bin"
+		harness = map[string]any{"command": "claude", "versionArgs": []string{"--version"}}
+	}
 	manifest, _ := json.Marshal(map[string]any{
 		"id": "claude", "name": "Claude",
 		"agent":            map[string]any{"command": agent.Command, "env": agent.Env},
+		"harness":          harness,
 		"oversight":        map[string]any{"modes": []string{"plan", "default", "bypassPermissions"}},
 		"settingsCommands": []string{"plugin"},
-		"sessionMeta":      sessionMeta,
+		"sessionMeta":      setup.sessionMeta,
 	})
 	if err := os.WriteFile(filepath.Join(lineDir, "manifest.json"), manifest, 0o600); err != nil {
 		t.Fatal(err)
@@ -60,18 +89,27 @@ func startCoordinatorWithMeta(t *testing.T, recording string, sessionMeta map[st
 	registry := lines.NewRegistry(ctx, []lines.Manifest{mf}, lines.Options{
 		Version:      "test",
 		Log:          slog.New(slog.DiscardHandler),
-		Environment:  func(context.Context) ([]string, error) { return []string{"PATH=/usr/bin:/bin"}, nil },
+		Environment:  func(context.Context) ([]string, error) { return []string{path}, nil },
 		RestartDelay: 10 * time.Millisecond,
 	})
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "trestle.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if setup.offer != nil {
+		if err := db.SetLineOffer(ctx, "claude", *setup.offer); err != nil {
+			t.Fatal(err)
+		}
+	}
 	keeper, err := settings.Load(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(ctx, registry, db, keeper, slog.New(slog.DiscardHandler))
+	log := setup.log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	m := New(ctx, registry, db, keeper, log)
 	m.pollEvery = time.Hour
 	t.Cleanup(func() {
 		cancel()

@@ -91,6 +91,9 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 	defer registry.Close()
 	registry.CheckLatestEvery(24 * time.Hour)
+	// Reading the installed version runs only the harness, so it can be often, and a harness
+	// that updates itself has its models offered soon after.
+	registry.CheckInstalledEvery(15 * time.Minute)
 
 	keeper, err := settings.Load(ctx, db)
 	if err != nil {

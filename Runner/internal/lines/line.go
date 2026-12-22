@@ -71,6 +71,9 @@ type Offered struct {
 	Commands json.RawMessage `json:"commands,omitempty"`
 	// ACPFromNew is whether ACP came from session/new, whose values are a new session's.
 	ACPFromNew bool `json:"-"`
+	// HarnessVersion is the harness's version when session/new answered ACP, so the runner can
+	// tell when the harness's own updater has changed what it offers, such as its models.
+	HarnessVersion string `json:"-"`
 }
 
 // HarnessInfo is the harness's version, left out when the runner can't tell, and the manifest's
@@ -211,6 +214,9 @@ func (l *Line) OfferACP(answer json.RawMessage, fromNew bool) (Offered, bool) {
 		if fromNew || !o.ACPFromNew {
 			o.ACP, o.ACPFromNew = answer, fromNew
 		}
+		if fromNew {
+			o.HarnessVersion = l.harness.version
+		}
 	})
 }
 
@@ -225,7 +231,8 @@ func (l *Line) offer(change func(*Offered)) (Offered, bool) {
 	change(&l.offered)
 	now := l.offered
 	l.mu.Unlock()
-	changed := !bytes.Equal(was.ACP, now.ACP) || was.ACPFromNew != now.ACPFromNew || !bytes.Equal(was.Commands, now.Commands)
+	changed := !bytes.Equal(was.ACP, now.ACP) || was.ACPFromNew != now.ACPFromNew || !bytes.Equal(was.Commands, now.Commands) ||
+		was.HarnessVersion != now.HarnessVersion
 	if changed {
 		l.registry.publish(l)
 	}
