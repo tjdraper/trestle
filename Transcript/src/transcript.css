@@ -9,6 +9,8 @@
     --content-width: 860px;
     --image-max-height: 520px;
     --list-margin: 20px;
+    /* Mixed from the text's color, since the Mac's surface and background are the same color. */
+    --button-hover: color-mix(in srgb, var(--text) 12%, transparent);
     --text: light-dark(#1d1d1f, #f2f2f7);
     --text-secondary: light-dark(#6e6e73, #a1a1a6);
     --background: light-dark(#ffffff, #1e1e1e);
@@ -35,6 +37,11 @@
     --hl-type: light-dark(#0b4f79, #5dd8ff);
     --hl-function: light-dark(#326d74, #67b7a4);
     --hl-meta: light-dark(#643820, #fd8f3f);
+}
+
+/* Touch leaves :hover on the last button tapped, which would look stuck. */
+:root[data-pointer="touch"] {
+    --button-hover: transparent;
 }
 
 :root[data-scheme="light"] {
@@ -131,7 +138,7 @@ body {
 .wrap-button:hover,
 .image-button:hover {
     color: var(--text);
-    background: var(--surface);
+    background: var(--button-hover);
 }
 
 .wrap-button + .copy-button {
