@@ -11,7 +11,6 @@ struct SessionWindow: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isFrontTab) private var isFrontTab
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openWindow) private var openWindow
     let reference: SessionReference
     @State private var follower: SessionFollower?
     @State private var bridge: TranscriptBridge?
@@ -21,12 +20,6 @@ struct SessionWindow: View {
     @State private var viewer = UUID()
     /// The window's own on the Mac, and on iPhone and iPad the one the window keeps for the session.
     @State private var prompt = PromptDraft()
-    #if os(iOS)
-    /// Whether the window is wide enough for the width pills beside the title and the other
-    /// controls, which a narrow one squeezes until they can't be read.
-    @State private var fitsWidthPills = true
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
     /// This window's width, or empty to follow the device's default.
     @SceneStorage("transcriptWidth") private var widthChoice = ""
     @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
@@ -67,27 +60,6 @@ struct SessionWindow: View {
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 400)
         .background(SessionTabWindow(tabs: tabs, reference: reference, status: status) { isSeen = $0 })
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button("Show Dashboard", systemImage: "rectangle.stack") { tabs.showDashboard(with: openWindow) }
-                    .help("Show the dashboard (⌘0)")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                WindowStatus(status: status)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .primaryAction) {
-                NoticesButton()
-            }
-            ToolbarItem(placement: .primaryAction) {
-                TranscriptWidthPills(width: Binding(get: { width }, set: { widthChoice = $0.rawValue }))
-                    .labelsHidden()
-                    .help("How wide the conversation runs in this window")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                TranscriptTextSizeControl()
-            }
-        }
         #else
         .navigationBarTitleDisplayMode(.inline)
         // The transcript is a web page, whose scrolling draws no edge under a bar of glass alone.
@@ -95,41 +67,12 @@ struct SessionWindow: View {
         // Inside the keyboard avoidance, which finds the room above the keyboard the limit comes from.
         .limitsComposerHeight()
         .avoidsOnlyDockedKeyboard()
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                WindowStatus(status: status)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .primaryAction) {
-                NoticesButton()
-            }
-            // A compact width is narrower than any width there is to choose, and the quick
-            // switcher's menu has the text size.
-            if sizeClass != .compact {
-                // Each its own pill, as on the Mac, rather than one glass shape around them all.
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
-                    let choice = Binding(get: { width }, set: { widthChoice = $0.rawValue })
-                    if fitsWidthPills {
-                        // Each segment at its own size, rather than spread across whatever room is left.
-                        TranscriptWidthPills(width: choice).labelsHidden().fixedSize()
-                    } else {
-                        TranscriptWidthChoice(width: choice)
-                    }
-                }
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
-                    TranscriptTextSizeControl()
-                }
-            }
-        }
         .quickSwitcher()
-        .onGeometryChange(for: Bool.self, of: { $0.size.width >= 760 }, action: { fitsWidthPills = $0 })
         // A person reads the tab in front of a window in the foreground. Locking the iPad or
         // switching apps makes the scene inactive first.
         .onChange(of: isFrontTab && scenePhase == .active, initial: true) { _, seen in isSeen = seen }
         #endif
-        .focusedSceneValueInFront(\.transcriptWidth, $widthChoice)
+        .sessionToolbar(status: status, widthChoice: $widthChoice)
         .focusedSceneValueInFront(\.newSessionPlace, DraftPlace(runnerID: reference.runnerID, path: follower?.summary?.cwd))
         // The runner counts a session read only while a person can see it.
         .onChange(of: isSeen) { _, seen in link?.setReading(reference.sessionId, seen, in: viewer) }
@@ -207,30 +150,6 @@ struct SessionWindow: View {
         guard let link else { return "" }
         let project = link.sessions.project(follower?.summary?.projectId)?.name
         return [link.name, project].compactMap(\.self).joined(separator: " · ")
-    }
-}
-
-/// The session's status as a symbol, since the tab that shows it is hidden when the window has
-/// only one.
-private struct WindowStatus: View {
-    let status: SessionStatus
-
-    var body: some View {
-        Group {
-            switch status {
-            case .working:
-                ProgressView().controlSize(.small)
-            case .needsYou, .inTerminal, .problem, .unread:
-                if let name = status.name {
-                    Image(systemName: name.systemImage).foregroundStyle(status.color)
-                }
-            case .none:
-                EmptyView()
-            }
-        }
-        .help(status.name?.title ?? "")
-        .accessibilityElement()
-        .accessibilityLabel(status.name?.title ?? "")
     }
 }
 

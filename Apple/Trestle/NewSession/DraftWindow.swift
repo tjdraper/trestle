@@ -13,7 +13,12 @@ struct DraftWindow: View {
     var keptPrompt: PromptDraft?
     @State private var ownPrompt = PromptDraft()
     @State private var openedFromApp = false
-    @AppStorage(TranscriptWidth.defaultKey) private var width = TranscriptWidth.standard
+    /// The key a session's window keeps its width under, so the width chosen here stays as the tab
+    /// becomes the session's.
+    @SceneStorage("transcriptWidth") private var widthChoice = ""
+    @AppStorage(TranscriptWidth.defaultKey) private var defaultWidth = TranscriptWidth.standard
+
+    private var width: TranscriptWidth { TranscriptWidth(rawValue: widthChoice) ?? defaultWidth }
 
     private var prompt: PromptDraft { keptPrompt ?? ownPrompt }
 
@@ -49,6 +54,7 @@ struct DraftWindow: View {
         .frame(minWidth: 520, minHeight: 400)
         .background(DraftTabWindow(tabs: tabs, joinsFront: openedFromApp))
         #endif
+        .sessionToolbar(widthChoice: $widthChoice)
         .onAppear {
             guard draft == nil else { return }
             let place = tabs.takeDraftPlace()
@@ -67,8 +73,7 @@ struct DraftWindow: View {
 
     private func stack(_ draft: SessionDraft) -> some View {
         VStack(spacing: 0) {
-            DraftPlacePickers(draft: draft)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PlaceChooser(draft: draft, width: width)
             if let link = connectedLink(draft) {
                 Composer(link: link, target: .draft(draft), width: width, prompt: prompt)
             }
@@ -76,10 +81,13 @@ struct DraftWindow: View {
     }
 
     #if os(iOS)
+    /// Taller than the composer is as a pill, and shorter than it is open.
+    private static let composerPillLimit: CGFloat = 110
+
     /// The composer a session on iPhone has, as a pill until it's tapped.
     private func phoneLayout(_ draft: SessionDraft) -> some View {
         PhoneFloatingFoot { covered in
-            DraftPlacePickers(draft: draft)
+            PhonePlaceChooser(draft: draft, isComposing: covered > Self.composerPillLimit)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.bottom, covered)
         } foot: {
@@ -98,147 +106,6 @@ struct DraftWindow: View {
         runners.links.first { $0.id == draft.runnerID && $0.status == .connected }
     }
 }
-
-/// The runner, the agent when the runner has more than one, and the folder, as menus. The folder
-/// menu's Other Folder… shows the folder browser in place, below it.
-private struct DraftPlacePickers: View {
-    @Environment(RunnersStore.self) private var runners
-    @Bindable var draft: SessionDraft
-    @State private var isBrowsing = false
-
-    var body: some View {
-        VStack(spacing: 14) {
-            #if os(macOS)
-            // An iPad's toolbar says so already.
-            Text("New Session").font(.title2.weight(.semibold))
-            #endif
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow {
-                    Text("Runner").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                    runnerPicker
-                }
-                if let lines = link?.lines, lines.count > 1 {
-                    GridRow {
-                        Text("Agent").foregroundStyle(.secondary)
-                        Picker("Agent", selection: $draft.lineId) {
-                            ForEach(lines) { line in
-                                Text(line.status == .running && !line.needsLogin ? line.name : "\(line.name) (\(line.summary))")
-                                    .tag(Optional(line.lineId))
-                                    .disabled(line.status != .running || line.needsLogin)
-                            }
-                        }
-                        .labelsHidden()
-                    }
-                }
-                GridRow {
-                    Text("Folder").foregroundStyle(.secondary)
-                    #if os(macOS)
-                    folderMenu
-                    #else
-                    folderButton
-                    #endif
-                }
-            }
-            .frame(maxWidth: 380)
-            // With one agent there's nothing to choose, but a problem with it still shows.
-            if let line = link?.lines.first, link?.lines.count == 1, line.status != .running || line.needsLogin {
-                Text("\(line.name): \(line.summary)").font(.callout).foregroundStyle(.secondary)
-            }
-            #if os(macOS)
-            if isBrowsing, let link {
-                FolderBrowser(link: link, startingAt: draft.cwd) { chosen in
-                    draft.cwd = chosen
-                    isBrowsing = false
-                } onCancel: {
-                    isBrowsing = false
-                }
-                .frame(width: 460, height: 300)
-            }
-            #endif
-        }
-        .padding()
-        #if os(iOS)
-        .sheet(isPresented: $isBrowsing) {
-            if let link {
-                FolderPickerSheet(link: link) { draft.cwd = $0 }
-            }
-        }
-        #endif
-        .onChange(of: draft.runnerID) {
-            isBrowsing = false
-            draft.runnerChanged(in: runners.links.map(DraftRunner.init))
-        }
-    }
-
-    private var link: RunnerLink? { runners.links.first { $0.id == draft.runnerID } }
-
-    private var projects: [Project] {
-        (link?.sessions.projects ?? []).sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
-    }
-
-    private var runnerPicker: some View {
-        let picker = Picker("Runner", selection: $draft.runnerID) {
-            ForEach(runners.links) { link in
-                Text(link.status == .connected ? link.name : "\(link.name) (\(link.statusSummary))")
-                    .tag(link.id)
-                    .disabled(link.status != .connected)
-            }
-        }
-        .labelsHidden()
-        #if os(macOS)
-        return picker
-        #else
-        return Menu {
-            picker.pickerStyle(.inline)
-        } label: {
-            MenuLabel(text: link?.name ?? "Choose a Runner")
-        }
-        .buttonStyle(.bordered)
-        #endif
-    }
-
-    #if os(iOS)
-    private var folderButton: some View {
-        Button { isBrowsing = true } label: {
-            MenuLabel(text: draft.cwd.map { ($0 as NSString).lastPathComponent } ?? "Choose a Folder")
-        }
-        .buttonStyle(.bordered)
-        .disabled(link?.connection == nil)
-    }
-    #endif
-
-    private var folderMenu: some View {
-        Menu {
-            ForEach(projects) { project in
-                // Projects often share a name, such as several called "scratch", so the path tells them apart.
-                Button { draft.cwd = project.path } label: {
-                    Text(project.name)
-                    Text(project.path)
-                }
-            }
-            if !projects.isEmpty { Divider() }
-            Button("Other Folder…") { isBrowsing = true }
-                .disabled(link?.connection == nil)
-        } label: {
-            Text(draft.cwd.map { ($0 as NSString).lastPathComponent } ?? "Choose a Folder")
-        }
-        .help(draft.cwd ?? "Choose the folder the session runs in")
-    }
-}
-
-#if os(iOS)
-/// A choice's current value, with the arrows that say a tap changes it.
-private struct MenuLabel: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(text)
-            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
-        }
-    }
-}
-#endif
 
 #if os(macOS)
 /// Makes a draft's window one of the session tabs, and puts one opened from the app beside the

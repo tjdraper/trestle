@@ -42,6 +42,6 @@ Session 3 followed the first TestFlight run:
 - **Touch-sized controls:** bordered menus for mode, model, and effort, a bordered +, a larger send, bordered buttons in the permission bar with the default one prominent, and bordered runner and folder buttons on a new session.
 - **The context popover** sizes to its content and opens above the ring.
 - **A suggestion's key is a button** on iPad, reading "Use" without a hardware keyboard.
-- **The folder chooser** is a sheet on iPad (`NewSession/FolderPickerSheet.swift`): a path field, the runner's projects, and browsing folder by folder.
+- **The folder chooser** is a sheet on iPad (`NewSession/FolderPickerSheet.swift`): a path field, the runner's projects, and browsing folder by folder. (Since 2026-12-21, the iPad has the Mac's lists. The iPhone lists the projects in the window, and its sheet, now `NewSession/FolderBrowserSheet.swift`, only browses.)
 - **Tab shortcuts:** ⌘W closes a tab in place of the system's Close, ⌘⇧W closes the window, and ⌘⇧] and ⌘⇧[ move between tabs, since iPadOS takes ⌃Tab for focus.
 - **Runner Settings** from a runner's context menu opens Settings at that runner, on the Mac too.

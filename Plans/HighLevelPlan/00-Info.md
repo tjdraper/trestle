@@ -71,15 +71,16 @@ Check off a slice here when its "done when" is true.
 - [x] [G5. Linux notifications](38-G5-LinuxNotifications.md): Mixed, 1 session
 - [ ] [G6. Linux packages and updates](39-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 - [ ] [G7. Follow-up work found while working](40-G7-FollowUpWorkFoundWhileWorking.md): Mixed, 1 session
+- [ ] [G8. The New Session tab on Linux](41-G8-TheNewSessionTabOnLinux.md): UI, 1 session
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](41-H1-TheTUI.md): UI, 2 sessions
+- [ ] [H1. The TUI](42-H1-TheTUI.md): UI, 2 sessions
 
 ### Phase I: Imports and open source
 
-- [ ] [I1. Importing Amp and OpenClaw sessions](42-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](43-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [ ] [I1. Importing Amp and OpenClaw sessions](43-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
+- [ ] [I2. README, writing a line, and public release](44-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 

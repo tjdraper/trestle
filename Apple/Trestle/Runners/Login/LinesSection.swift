@@ -60,7 +60,8 @@ struct LinesSection: View {
     }
 }
 
-private struct LineIcon: View {
+/// A line's own icon, or a terminal for one without.
+struct LineIcon: View {
     let icon: Line.Icon?
 
     var body: some View {

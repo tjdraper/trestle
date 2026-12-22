@@ -4,14 +4,15 @@ import TrestleKit
 /// Chooses a folder on a runner's computer (spec §7), as Locus Git Gui's Open over SSH does: the
 /// path is typed, the folders in the part typed so far are listed below it, filtered by the last
 /// part, and clicking one goes into it. The arrows highlight a row while the path keeps focus, and
-/// Return goes into the highlighted one, or chooses the path when none is. It shows in place, in
-/// the draft tab, rather than in a sheet.
+/// Return goes into the highlighted one, or chooses the path when none is. It takes the place of the
+/// project list it opens from, and Projects goes back to that.
 struct FolderBrowser: View {
     let link: RunnerLink
     let startingAt: String?
     let onChoose: (String) -> Void
     let onCancel: () -> Void
     @State private var path = ""
+    @State private var selection: TextSelection?
     @State private var home: String?
     @State private var listing: BrowsedFolder?
     @State private var listingFailure: String?
@@ -22,54 +23,85 @@ struct FolderBrowser: View {
     @FocusState private var isPathFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("Path", text: $path, prompt: Text(verbatim: "~/projects/website"))
-                .textFieldStyle(.roundedBorder)
-                .font(.body.monospaced())
-                .focused($isPathFocused)
-                .onSubmit { if let row = highlightedRow { path = row.path } else { choose() } }
-                .onKeyPress(.downArrow) { move(by: 1) }
-                .onKeyPress(.upArrow) { move(by: -1) }
-                .onKeyPress(.escape) {
-                    onCancel()
-                    return .handled
-                }
+        VStack(spacing: 0) {
+            ChoiceField(systemImage: "folder") {
+                TextField("Path", text: $path, selection: $selection, prompt: Text(verbatim: "~/projects/website"))
+                    .font(.body.monospaced())
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .focused($isPathFocused)
+                    .onSubmit { if let row = highlightedRow { path = row.path } else { choose() } }
+                    .onKeyPress(.downArrow) { move(by: 1) }
+                    .onKeyPress(.upArrow) { move(by: -1) }
+                    .onKeyPress(.escape) {
+                        onCancel()
+                        return .handled
+                    }
+            }
+            Divider()
+            folders
+            Divider()
             if let choosingFailure {
-                Text(choosingFailure).font(.callout).foregroundStyle(.red)
+                Text(choosingFailure)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding([.horizontal, .top], 10)
             }
-            ScrollViewReader { proxy in
-                List {
-                    ForEach(Array(rows.enumerated()), id: \.element.path) { index, row in
-                        rowView(row, isHighlighted: index == highlighted)
-                            .id(index)
-                    }
-                    if listing != nil, listingFailure == nil, suggestions.isEmpty {
-                        Text(typed.name.isEmpty ? "No folders inside" : "No matching folders").foregroundStyle(.secondary)
-                    }
-                }
-                .onChange(of: highlighted) { _, index in
-                    if let index { proxy.scrollTo(index) }
-                }
-                .clipShape(.rect(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-            }
-            .overlay {
-                if let listingFailure {
-                    ContentUnavailableView("No Folder Here", systemImage: "folder.badge.questionmark", description: Text(listingFailure))
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Cancel", action: onCancel)
+            HStack(spacing: 8) {
+                Button("Projects", systemImage: "chevron.backward", action: onCancel)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Go back to the runner's projects")
+                Spacer(minLength: 0)
                 Button("Choose", action: choose)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .disabled(isChoosing || path.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
         }
         .task { await start() }
         .task(id: typed.folder) { await list() }
         .onChange(of: path) {
             choosingFailure = nil
             highlighted = nil
+        }
+    }
+
+    private var folders: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(rows.enumerated()), id: \.element.path) { index, row in
+                        Button { path = row.path } label: {
+                            ChoiceListRow(
+                                choice: Choice(id: row.path, title: row.name, systemImage: row.systemImage),
+                                isHighlighted: index == highlighted
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if listing != nil, listingFailure == nil, suggestions.isEmpty {
+                        Text(typed.name.isEmpty ? "No folders inside" : "No matching folders")
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 8)
+                    }
+                }
+                .padding(6)
+            }
+            .frame(maxHeight: .infinity)
+            .onChange(of: highlighted) { _, index in
+                if let index, rows.indices.contains(index) { proxy.scrollTo(rows[index].path) }
+            }
+        }
+        .overlay {
+            if let listingFailure {
+                Text(listingFailure).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+            }
         }
     }
 
@@ -102,33 +134,17 @@ struct FolderBrowser: View {
         typed.suggestions(from: listing?.folders.map(\.name) ?? [])
     }
 
-    /// The whole row takes the click, not only its text. The highlight is drawn here, since the path
-    /// field keeps focus and a list's own selection would show as inactive.
-    private func rowView(_ row: Row, isHighlighted: Bool) -> some View {
-        Button { path = row.path } label: {
-            Label(row.name, systemImage: row.systemImage)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(isHighlighted ? Self.highlightText : Color.primary)
-        .listRowBackground(isHighlighted ? Self.highlightBackground : nil)
-    }
-
-    #if os(macOS)
-    private static let highlightText = Color(nsColor: .alternateSelectedControlTextColor)
-    private static let highlightBackground = Color(nsColor: .selectedContentBackgroundColor)
-    #else
-    private static let highlightText = Color.primary
-    private static let highlightBackground = Color(uiColor: .systemFill)
-    #endif
-
     private func start() async {
         guard let connection = link.connection else { return }
         home = try? await connection.browse().path
         let start = startingAt ?? home
         path = start.map { $0.hasSuffix("/") ? $0 : $0 + "/" } ?? "~/"
+        #if os(macOS)
         isPathFocused = true
+        // Focusing the field selects all of it, which shows a long path's start rather than its end.
+        try? await Task.sleep(for: .milliseconds(50))
+        selection = TextSelection(insertionPoint: path.endIndex)
+        #endif
     }
 
     private func list() async {
@@ -138,7 +154,7 @@ struct FolderBrowser: View {
             listingFailure = nil
         } catch {
             listing = nil
-            listingFailure = FailureText.describe(error)
+            listingFailure = link.browsingFailure(error)
         }
     }
 
@@ -152,10 +168,18 @@ struct FolderBrowser: View {
             do {
                 onChoose(try await connection.browse(chosen).path)
             } catch {
-                choosingFailure = FailureText.describe(error)
+                choosingFailure = link.browsingFailure(error)
             }
             isChoosing = false
         }
+    }
+}
+
+extension RunnerLink {
+    /// The runner refuses a path only for not being a folder it can read, and says so in terms of the
+    /// request rather than of what a person typed.
+    func browsingFailure(_ error: any Error) -> String {
+        error is ProtocolError ? "\(name) can’t find or open a folder there." : FailureText.describe(error)
     }
 }
 
