@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Trestle for Linux</title>
+        <item>
+            <title>2026.8</title>
+            <pubDate>Mon, 21 Dec 2026 23:09:04 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle/releases/tag/v2026.8</link>
+            <sparkle:version>2026.8</sparkle:version>
+            <sparkle:shortVersionString>2026.8</sparkle:shortVersionString>
+            <enclosure sparkle:os="linux-x86_64" url="https://github.com/tjdraper/trestle/releases/download/v2026.8/Trestle-2026.8-x86_64.AppImage" length="212118008" type="application/octet-stream" sparkle:edSignature="ZAQxMCZYbVu1P2igkUJdZn1EnuT1VUMtWobtHEgjE+gwL87tfGCTBCWd3+A+MM2O2ulJZLxke2K+EsxdypbqCg=="/>
+            <enclosure sparkle:os="linux-aarch64" url="https://github.com/tjdraper/trestle/releases/download/v2026.8/Trestle-2026.8-aarch64.AppImage" length="207161864" type="application/octet-stream" sparkle:edSignature="9e3h3tVLBzX+UubXoD0uU0g6oH33ghX5MPDBG3scTOyKyyu+2bu2AUAb3U3rCacsBBW2xD/7oX38YmQgd8ZhCw=="/>
+        </item>
+    </channel>
+</rss>
