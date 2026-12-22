@@ -52,12 +52,17 @@ type lineSetup struct {
 	offer *store.LineOffer
 	// log, when set, gets what the coordinator logs.
 	log *slog.Logger
+	// agent, when set, is given the line's fake agent, so a test can release its holds.
+	agent *acptest.Agent
 }
 
 // startCoordinatorWith is startCoordinator for a line set up as setup says.
 func startCoordinatorWith(t *testing.T, recording string, setup lineSetup) *Coordinator {
 	t.Helper()
 	agent := acptest.New(t, filepath.Join("testdata", recording))
+	if setup.agent != nil {
+		*setup.agent = agent
+	}
 	lineDir := t.TempDir()
 	path := "PATH=/usr/bin:/bin"
 	var harness map[string]any
@@ -1170,7 +1175,8 @@ func TestAnOptionOneDeviceChangesReachesTheOthersWithWhatItChanged(t *testing.T)
 
 func TestBackgroundTaskShowsTheSessionWaitingUntilTheTurnItWakesEnds(t *testing.T) {
 	// Arrange
-	m := startCoordinator(t, "background-task.json")
+	var agent acptest.Agent
+	m := startCoordinatorWith(t, "background-task.json", lineSetup{agent: &agent})
 	ctx := context.Background()
 	f := newFollower("mac", true)
 	if _, err := call(func(a Answer) { m.New(ctx, f, "claude", t.TempDir(), a) }); err != nil {
@@ -1192,6 +1198,10 @@ func TestBackgroundTaskShowsTheSessionWaitingUntilTheTurnItWakesEnds(t *testing.
 	if _, err := call(func(a Answer) { m.Prompt(ctx, f, p, a) }); err != nil {
 		t.Fatal(err)
 	}
+	f.waitFor(t, "the turn's end while the command runs", func(m message) bool {
+		return isState(sessionA, StateIdle)(m) && len(backgroundOf(m)) == 1 && taskType(m) == "shell"
+	})
+	agent.Release(t)
 	f.waitFor(t, "the reply the session woke to", func(message) bool {
 		return slices.Contains(f.texts(sessionA, "agent_message_chunk"), "done")
 	})

@@ -195,6 +195,10 @@
    },
    {
     "from": "agent",
+    "hold": true
+   },
+   {
+    "from": "agent",
     "message": {
      "jsonrpc": "2.0",
      "method": "session/update",

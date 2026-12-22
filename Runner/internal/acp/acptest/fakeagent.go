@@ -14,12 +14,17 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 )
 
 const (
 	envRecording = "TRESTLE_FAKE_AGENT_RECORDING"
 	envRunCount  = "TRESTLE_FAKE_AGENT_RUN_COUNT"
+	envRelease   = "TRESTLE_FAKE_AGENT_RELEASE"
 )
+
+// holdLimit is how long the agent holds before it gives up on a test that never releases it.
+const holdLimit = 30 * time.Second
 
 // Recording is an exchange with a line, as JSON. Each start of the agent plays the next of Runs,
 // and the last one again once they run out, so a recording can crash once and then run.
@@ -28,13 +33,16 @@ type Recording struct {
 	Runs        [][]Step `json:"runs"`
 }
 
-// Step is one message of a run, or the agent exiting. A step from the client is checked against
+// Step is one message of a run, the agent holding until the test calls Release, or the agent
+// exiting. A hold stands for time that passed in the real exchange, where the runner could
+// otherwise see what came after it too soon. A step from the client is checked against
 // the request the runner sends, by its method, and by its params' _meta when the step has one. A response from the agent carries the ID of the
 // recorded request it answers, which the fake agent replaces with the runner's own.
 type Step struct {
 	From    string          `json:"from"`
 	Message json.RawMessage `json:"message,omitempty"`
 	Exit    *int            `json:"exit,omitempty"`
+	Hold    bool            `json:"hold,omitempty"`
 }
 
 // Agent is how to start the fake agent.
@@ -57,7 +65,16 @@ func New(t *testing.T, path string) Agent {
 	return Agent{Command: exe, Env: map[string]string{
 		envRecording: path,
 		envRunCount:  filepath.Join(t.TempDir(), "runs"),
+		envRelease:   filepath.Join(t.TempDir(), "release"),
 	}}
+}
+
+// Release lets the agent go on past every hold in its recording.
+func (a Agent) Release(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(a.Env[envRelease], nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Main runs the fake agent and exits when the process was started as one, and returns otherwise.
@@ -95,6 +112,10 @@ func play(path, countPath string) error {
 		switch {
 		case step.Exit != nil:
 			os.Exit(*step.Exit)
+		case step.Hold:
+			if err := hold(os.Getenv(envRelease)); err != nil {
+				return fmt.Errorf("step %d: %w", i, err)
+			}
 		case step.From == "client":
 			var want, got struct {
 				ID     json.RawMessage `json:"id"`
@@ -161,6 +182,18 @@ func send(message json.RawMessage, ids map[string]json.RawMessage) error {
 	}
 	_, err = os.Stdout.Write(append(out, '\n'))
 	return err
+}
+
+// hold waits for the file at path, which Release writes.
+func hold(path string) error {
+	deadline := time.Now().Add(holdLimit)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); err == nil { //nolint:gosec // G703: a file in the test's temporary folder.
+			return nil
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return fmt.Errorf("the test didn't release the agent within %s", holdLimit)
 }
 
 // nextRun counts this start of the agent in the file at path, and returns how many came before.
