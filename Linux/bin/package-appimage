@@ -58,7 +58,9 @@ DESTDIR="$APPDIR" cmake --install "$BUILD_DIR" --strip >/dev/null
 # Fusion style, which the app picks in code where the scan can't see it, are named. So is
 # the offscreen platform plugin, which lets a check run the AppImage with no display.
 # GLib, GObject and GIO stay the computer's own, since the computer's libsecret has to
-# share them with the app, and nothing from OpenSSL is bundled: Qt loads the
+# share them with the app. So do D-Bus and systemd's library: the computer's libmount, which
+# its GIO loads, fails against an older bundled libsystemd, and then so does the keyring. The
+# libraries only systemd's links go with it. Nothing from OpenSSL is bundled: Qt loads the
 # computer's for HTTPS, and the app links its libcrypto.
 export QMAKE="$QT_PREFIX/bin/qmake"
 export LD_LIBRARY_PATH="$QT_PREFIX/lib"
@@ -71,6 +73,8 @@ export EXTRA_QT_PLUGINS="wayland-shell-integration;wayland-decoration-client;way
     --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/trestle.png" \
     --exclude-library 'libglib-2.0.so*' --exclude-library 'libgobject-2.0.so*' \
     --exclude-library 'libgio-2.0.so*' --exclude-library 'libgmodule-2.0.so*' \
+    --exclude-library 'libdbus-1.so*' --exclude-library 'libsystemd.so*' \
+    --exclude-library 'libgcrypt.so*' --exclude-library 'libcap.so*' --exclude-library 'liblz4.so*' \
     --exclude-library 'libssl.so*' --exclude-library 'libcrypto.so*' \
     --exclude-library 'libbrotlicommon.so*' --exclude-library 'libbrotlidec.so*' \
     --plugin qt
@@ -80,7 +84,8 @@ export EXTRA_QT_PLUGINS="wayland-shell-integration;wayland-decoration-client;way
 # older bundled libbrotlicommon of the same name.
 rm -f "$APPDIR"/usr/lib/libglib-2.0.so* "$APPDIR"/usr/lib/libgthread-2.0.so* "$APPDIR"/usr/lib/libgobject-2.0.so* \
     "$APPDIR"/usr/lib/libgio-2.0.so* "$APPDIR"/usr/lib/libgmodule-2.0.so* "$APPDIR"/usr/lib/libpcre.so* \
-    "$APPDIR"/usr/lib/libbrotli*.so*
+    "$APPDIR"/usr/lib/libbrotli*.so* "$APPDIR"/usr/lib/libdbus-1.so* "$APPDIR"/usr/lib/libsystemd.so* \
+    "$APPDIR"/usr/lib/libgcrypt.so* "$APPDIR"/usr/lib/libcap.so* "$APPDIR"/usr/lib/liblz4.so*
 # Importing QtQuick.Controls brings every style; the app only loads Fusion, which
 # builds on Basic.
 [ -d "$APPDIR/usr/qml/QtQuick/Controls/Fusion" ] || cp -a "$QT_PREFIX/qml/QtQuick/Controls/Fusion" "$APPDIR/usr/qml/QtQuick/Controls/"
