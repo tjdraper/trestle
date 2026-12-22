@@ -3,6 +3,38 @@
     <channel>
         <title>Trestle</title>
         <item>
+            <title>2026.8</title>
+            <pubDate>Mon, 21 Dec 2026 22:28:19 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle</link>
+            <sparkle:version>2026.8</sparkle:version>
+            <sparkle:shortVersionString>2026.8</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## [2026.8] - 2026-12-21
+
+### Added
+
+- When an agent needs an answer that belongs to no session, such as a login for one of its tools, Trestle now shows it on the runner’s page in Settings and notifies you, on the Mac, iPhone, and iPad. Before, the agent waited on an answer nobody could give.
+- Quoted lines in the message box are drawn as quotes, with a bar beside them.
+
+### Changed
+
+- The New Session tab has a new design. On the Mac and iPad, the runner, agent, and folder are lists that are always there, each with a search field. On the iPhone, your projects fill the screen. Browse… finds any other folder on the runner’s computer.
+- The New Session tab has the same toolbar as a session, so nothing moves as you switch between them.
+- Copy Chunk sits in the margin on the Mac, clear of the text you’re reading or selecting.
+
+### Fixed
+
+- A new session started from another one, such as with ⌘N, takes its agent, model, effort, and mode, along with its runner and folder. A mode that asks you less often than a new session’s usual one isn’t carried over.
+- New models show up in the model menu soon after Claude Code updates itself, rather than after the next session starts.
+- Finder aliases to folders work when you browse for a folder on a Mac.
+- The Wrap button on code blocks shows when the pointer is over it, as Copy Code does.
+- The empty notices panel lines up properly.
+
+The model menu, Finder aliases, and requests outside a session need the update on the runner too, so update every computer running sessions.
+]]></description>
+            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.8/Trestle-2026.8.zip" length="114574184" type="application/octet-stream" sparkle:edSignature="YLEwLxy6njrO9FTObYGkT/FTNWgni7Mh7f4rekTh0H0Ub8tFjMRUbTbjefhI8mjbIZRxjBogtdSqof1boahnCw=="/>
+        </item>
+        <item>
             <title>2026.7</title>
             <pubDate>Sat, 19 Dec 2026 12:26:36 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle</link>
@@ -49,28 +81,6 @@ The last fix comes from the runner, so update every computer running sessions to
 Opening long sessions quickly needs the update on both ends, so update every computer running sessions too.
 ]]></description>
             <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.6/Trestle-2026.6.zip" length="113993973" type="application/octet-stream" sparkle:edSignature="NtVPX7iPy0tXxQmXJkgV/wZPQzVW8eJJpRjwp2Qgbc5QuVjQ1AfVeNcdT7Uu9qsnaoGeKfXpkfWhCI4EkWb1Aw=="/>
-        </item>
-        <item>
-            <title>2026.5</title>
-            <pubDate>Fri, 18 Dec 2026 15:47:32 -0600</pubDate>
-            <link>https://github.com/tjdraper/trestle</link>
-            <sparkle:version>2026.5</sparkle:version>
-            <sparkle:shortVersionString>2026.5</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## [2026.5] - 2026-12-18
-
-### Changed
-
-- A code block’s Copy Code and Wrap buttons always show, rather than only while the pointer is over it.
-
-### Fixed
-
-- A session keeps its model, effort, and mode after Trestle closes it for being idle. Opening it again shows them, and sending to it carries on with them, rather than with the defaults.
-- A session no longer opens with an empty transcript now and then. If its page hasn’t loaded within a few seconds, it loads again by itself.
-
-Keeping a session’s model, effort, and mode comes from the runner, so every computer running sessions needs this update.
-]]></description>
-            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.5/Trestle-2026.5.zip" length="113504934" type="application/octet-stream" sparkle:edSignature="/fL5JmINBumquvf3NIED6oDGDyXTa/TUbAqXlfCDfUKR9JIg1Asdv9HWtmthbMB27OujVsrtBOpLVu498DrrAw=="/>
         </item>
     </channel>
 </rss>
