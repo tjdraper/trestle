@@ -243,7 +243,7 @@ private slots:
         open.tabs.moveToNewWindow(open.tab(QStringLiteral("c")));
         open.tabs.front()->setSize({700, 500});
         open.tabs.front()->setSessionWidth(QStringLiteral("wide"));
-        open.tabs.newSession({}, {});
+        open.tabs.newSession({});
         open.tabs.windowActivated(first);
         first->select(1);
 
@@ -380,7 +380,7 @@ private slots:
         Open open(runner);
         QVERIFY(open.connect());
         open.tabs.restore();
-        open.tabs.newSession({}, QStringLiteral("/home/someone/notes"));
+        open.tabs.newSession({.runnerId = {}, .folder = QStringLiteral("/home/someone/notes"), .lineId = {}, .options = {}});
         SessionTab* tab = open.tabs.front()->current();
         Composer* composer = tab->composer();
         const bool couldSend = composer->canSend();

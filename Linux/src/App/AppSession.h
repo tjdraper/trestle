@@ -57,7 +57,7 @@ public:
 
     // A draft tab where the dashboard points.
     Q_INVOKABLE void newSessionFromDashboard();
-    // A draft tab on the runner and folder of another session's tab.
+    // A draft tab with another tab's runner, folder, agent, model, effort, and mode.
     Q_INVOKABLE void newSessionLike(SessionTab* tab);
     // With the token a later launch was given, which on Wayland is the only way GNOME and KDE raise a
     // window rather than flash it.

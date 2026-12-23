@@ -91,7 +91,7 @@ trestle_test(DashboardTests
     SOURCES Dashboard/DashboardTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${SESSION_SOURCES}
         ${APP}/Dashboard/DashboardFilters.cpp ${APP}/Dashboard/DashboardModel.cpp ${APP}/Dashboard/DashboardSearch.cpp
         ${APP}/Dashboard/DashboardSelection.cpp ${APP}/Dashboard/DashboardSidebar.cpp ${APP}/Dashboard/DayRange.cpp
-        ${APP}/Dashboard/KeyedRows.cpp ${APP}/Dashboard/SessionCommands.cpp ${APP}/Dashboard/SessionOrganizer.cpp
+        ${APP}/Shared/KeyedRows.cpp ${APP}/Dashboard/SessionCommands.cpp ${APP}/Dashboard/SessionOrganizer.cpp
         ${APP}/Dashboard/SessionRow.cpp ${APP}/Dashboard/SidebarRow.h
     LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent
 )
@@ -108,7 +108,7 @@ qt_add_library(SessionTabSources STATIC ${SESSION_SOURCES}
     ${APP}/Composer/MarkdownFormatting.cpp ${APP}/Composer/MarkdownHighlighter.cpp ${APP}/Composer/MarkdownQuote.cpp
     ${APP}/Composer/PromptAttachment.cpp ${APP}/QuickLook/QuickLook.cpp
     ${APP}/Composer/PromptCompleter.cpp ${APP}/Composer/PromptCompletion.cpp ${APP}/Composer/PromptDocument.cpp
-    ${APP}/Composer/SessionPickers.cpp ${APP}/NewSession/SessionDraft.cpp
+    ${APP}/Composer/SessionPickers.cpp ${APP}/NewSession/Choice.cpp ${APP}/NewSession/SessionDraft.cpp
     ${APP}/Session/Bar/SessionBar.cpp
     ${APP}/Session/Files/FileDownloads.cpp ${APP}/Session/Files/SessionFiles.cpp ${APP}/Session/Files/ShowInFiles.cpp
     ${APP}/Session/SessionFollower.cpp ${APP}/Session/SessionSending.cpp ${APP}/Session/SessionSettings.cpp
@@ -126,6 +126,13 @@ trestle_test(SessionTabsTests
     SOURCES Tabs/SessionTabsTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${PALETTE_SOURCES}
         ${APP}/CommandPalette/CommandPalette.cpp ${APP}/NewSession/FolderBrowser.cpp ${APP}/NewSession/TypedPath.cpp
         ${APP}/Tabs/OpenWindows.cpp ${APP}/Tabs/SessionTab.cpp ${APP}/Tabs/SessionTabs.cpp ${APP}/Tabs/WindowTabs.cpp
+    LIBRARIES SessionTabSources
+)
+
+trestle_test(NewSessionTests
+    SOURCES NewSession/NewSessionTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h
+        ${APP}/NewSession/ChoiceList.cpp ${APP}/Shared/KeyedRows.cpp
+        ${APP}/Tabs/SessionTab.cpp
     LIBRARIES SessionTabSources
 )
 

@@ -6,8 +6,9 @@ import QtQuick.Layouts
 
 import Trestle
 
-// Chooses a folder on a runner's computer. The arrows highlight a row while the path keeps the
-// keyboard, and Return goes into the highlighted one, or chooses the path when none is.
+// Chooses a folder on a runner's computer, in place of the project list it opens from, which Projects goes
+// back to. The arrows highlight a row while the path keeps the keyboard, and Return goes into the
+// highlighted one, or chooses the path when none is.
 ColumnLayout {
     id: view
 
@@ -30,12 +31,15 @@ ColumnLayout {
     }
 
     function move(step: int) {
+        if (rows.length === 0) {
+            return;
+        }
         const first = step > 0 ? 0 : rows.length - 1;
         highlighted = highlighted < 0 ? first : Math.max(0, Math.min(rows.length - 1, highlighted + step));
         list.positionViewAtIndex(highlighted, ListView.Contain);
     }
 
-    spacing: 8
+    spacing: 0
 
     FolderBrowser {
         id: browser
@@ -50,106 +54,118 @@ ColumnLayout {
         path.forceActiveFocus();
     }
 
-    TextField {
-        id: path
-
+    RowLayout {
         Layout.fillWidth: true
-        placeholderText: "~/projects/website"
-        placeholderTextColor: Theme.tertiaryText
-        color: Theme.text
-        font.family: "monospace"
-        Accessible.name: qsTr("Path")
-        text: browser.path
-        onTextEdited: browser.path = text
-        onAccepted: view.highlighted >= 0 ? view.use(view.highlighted) : browser.choose()
-        Keys.onUpPressed: view.move(-1)
-        Keys.onDownPressed: view.move(1)
-        Keys.onEscapePressed: view.cancelled()
-    }
+        Layout.preferredHeight: 34
+        Layout.leftMargin: 10
+        Layout.rightMargin: 6
+        spacing: 6
 
-    FailureLabel {
-        text: browser.choosingFailure
+        SymbolIcon {
+            name: "folder"
+        }
+
+        TextField {
+            id: path
+
+            Layout.fillWidth: true
+            leftPadding: 0
+            rightPadding: 0
+            placeholderText: "~/projects/website"
+            placeholderTextColor: Theme.tertiaryText
+            color: Theme.text
+            selectionColor: Theme.selection
+            selectedTextColor: Theme.text
+            font.family: "monospace"
+            background: null
+            Accessible.name: qsTr("Path")
+            text: browser.path
+            onTextEdited: browser.path = text
+            onAccepted: view.highlighted >= 0 ? view.use(view.highlighted) : browser.choose()
+            Keys.onUpPressed: view.move(-1)
+            Keys.onDownPressed: view.move(1)
+            Keys.onEscapePressed: view.cancelled()
+        }
     }
 
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: 200
-        color: Theme.content
-        border.color: Theme.separator
-        radius: Math.min(6, Theme.radius)
+        implicitHeight: 1
+        color: Theme.separator
+    }
 
-        ListView {
-            id: list
+    ListView {
+        id: list
 
-            anchors.fill: parent
-            anchors.margins: 1
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: view.rows
-            ScrollBar.vertical: ScrollBar {}
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.leftMargin: 6
+        Layout.rightMargin: 6
+        clip: true
+        topMargin: 6
+        bottomMargin: 6
+        spacing: 2
+        boundsBehavior: Flickable.StopAtBounds
+        model: view.rows
+        ScrollBar.vertical: ScrollBar {}
 
-            delegate: Rectangle {
-                id: row
+        delegate: ChoiceRow {
+            required property int index
+            required property string modelData
 
-                required property int index
-                required property string modelData
-                readonly property bool isHighlighted: index === view.highlighted
-
-                width: list.width
-                height: 28
-                color: isHighlighted ? Theme.accent : "transparent"
-                Accessible.role: Accessible.ListItem
-                Accessible.name: modelData
-                Accessible.onPressAction: view.use(index)
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
-
-                    SymbolIcon {
-                        name: browser.hasParent && row.index === 0 ? "up" : "folder"
-                        tint: row.isHighlighted ? Theme.accentText : Theme.accent
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: row.modelData
-                        textFormat: Text.PlainText
-                        color: row.isHighlighted ? Theme.accentText : Theme.text
-                        elide: Text.ElideRight
-                    }
-                }
-
-                TapHandler {
-                    onTapped: view.use(row.index)
-                }
-            }
+            width: ListView.view.width
+            title: modelData
+            symbol: browser.hasParent && index === 0 ? "up" : "folder"
+            isHighlighted: index === view.highlighted
+            onUsed: view.use(index)
         }
 
         Label {
             anchors.centerIn: parent
-            width: parent.width - 40
+            width: parent.width - 20
             horizontalAlignment: Text.AlignHCenter
             visible: text !== ""
-            text: browser.listingFailure !== "" ? browser.listingFailure : browser.names.length > 0 ? "" : qsTr("No Matching Folders")
+            text: browser.listingFailure !== "" ? browser.listingFailure : browser.path === "" || browser.names.length > 0 ? "" : browser.path.endsWith("/") ? qsTr("No Folders Inside") : qsTr("No Matching Folders")
             textFormat: Text.PlainText
             color: Theme.secondaryText
             wrapMode: Text.Wrap
         }
     }
 
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: 1
+        color: Theme.separator
+    }
+
+    FailureLabel {
+        Layout.topMargin: 6
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        text: browser.choosingFailure
+    }
+
     RowLayout {
-        Layout.alignment: Qt.AlignRight
+        Layout.fillWidth: true
+        Layout.margins: 6
         spacing: 8
 
         Button {
-            text: qsTr("Cancel")
+            Layout.preferredHeight: 26
+            text: qsTr("Projects")
             onClicked: view.cancelled()
+
+            ToolTip.text: qsTr("Go back to the runner’s projects")
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+        }
+
+        Item {
+            Layout.fillWidth: true
         }
 
         Button {
+            Layout.preferredHeight: 26
             text: qsTr("Choose")
             enabled: !browser.isChoosing && browser.path !== ""
             onClicked: browser.choose()

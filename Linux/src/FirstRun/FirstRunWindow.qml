@@ -267,7 +267,7 @@ Window {
                         onClicked: {
                             window.session.firstRun.finish();
                             window.close();
-                            window.session.tabs.newSession(window.usesOtherRunner ? window.runners.firstPairedId : window.local.linkId, "");
+                            window.session.tabs.newSessionOn(window.usesOtherRunner ? window.runners.firstPairedId : window.local.linkId);
                         }
                     }
                 }

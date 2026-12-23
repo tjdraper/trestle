@@ -72,7 +72,7 @@ Check off a slice here when its "done when" is true.
 - [ ] [G6. Linux packages and updates](39-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 - [x] [G7. Follow-up work found while working](40-G7-FollowUpWorkFoundWhileWorking.md): Mixed, 1 session
 - [ ] [G8. One release for every platform](41-G8-OneReleaseForEveryPlatform.md): Engine, 1–2 sessions, needs you
-- [ ] [G9. The New Session tab on Linux](42-G9-TheNewSessionTabOnLinux.md): UI, 1 session
+- [x] [G9. The New Session tab on Linux](42-G9-TheNewSessionTabOnLinux.md): UI, 1 session
 
 ### Phase H: The TUI
 

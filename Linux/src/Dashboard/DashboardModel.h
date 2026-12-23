@@ -4,7 +4,7 @@
 #include "Dashboard/DashboardSearch.h"
 #include "Dashboard/DashboardSelection.h"
 #include "Dashboard/DashboardSidebar.h"
-#include "Dashboard/KeyedRows.h"
+#include "Shared/KeyedRows.h"
 #include "Runners/RunnersStore.h"
 #include "Session/SessionItem.h"
 

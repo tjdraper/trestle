@@ -28,6 +28,10 @@ Composer::Composer(FileDownloads& downloads, QuickLook& quickLook, QObject* pare
 }
 
 void Composer::sendTo(SessionFollower* follower) {
+    if (m_draft != nullptr) {
+        // Chosen while the draft's first prompt was on its way.
+        m_held = m_draft->held();
+    }
     m_draft = nullptr;
     m_follower = follower;
     connect(follower, &SessionFollower::changed, this, &Composer::update);
@@ -69,6 +73,9 @@ QList<SessionCommand> Composer::commands() const {
 }
 
 SessionOptions Composer::options() const {
+    if (m_follower == nullptr && m_draft != nullptr) {
+        return m_draft->options();
+    }
     const SessionOptions own = m_follower == nullptr ? SessionOptions() : m_follower->info().options;
     return (own.isEmpty() ? line().value_or(Line()).offeredOptions : own).applying(m_held);
 }
@@ -279,8 +286,11 @@ void Composer::apply(const OptionChange& change) {
         applyNow(change);
         return;
     }
-    m_held.removeIf([&change](const OptionChange& held) { return held.configId == change.configId; });
-    m_held.append(change);
+    if (m_draft != nullptr) {
+        m_draft->hold(change);
+        return;
+    }
+    OptionChange::hold(m_held, change);
     update();
 }
 
@@ -358,7 +368,7 @@ QCoro::Task<std::optional<Failure>> Composer::deliver(Submission submission) {
     }
     const QString key = submission.isFromBox ? m_promptKey : QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QSet<QString> mentions = m_completer.mentions();
-    const QList<OptionChange> changes = m_held;
+    const QList<OptionChange> changes = m_draft == nullptr ? m_held : m_draft->held();
     if (follower.isNull()) {
         const QPointer<SessionDraft> draft = m_draft;
         const Outcome<SessionFollower*> started = co_await draft->startSession();
@@ -385,6 +395,9 @@ QCoro::Task<std::optional<Failure>> Composer::deliver(Submission submission) {
         co_await SessionSending::setAside(follower, submission.waiting);
     }
     if (!failure && !self.isNull()) {
+        if (m_draft != nullptr) {
+            m_draft->forgetHeld(changes);
+        }
         m_held.removeIf([&changes](const OptionChange& held) { return changes.contains(held); });
     }
     co_return failure;

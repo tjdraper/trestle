@@ -1,4 +1,4 @@
-#include "Dashboard/KeyedRows.h"
+#include "Shared/KeyedRows.h"
 
 #include <QSet>
 

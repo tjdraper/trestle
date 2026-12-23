@@ -188,8 +188,12 @@ void SessionTabs::showDashboard() {
     front()->move(dashboard, 0);
 }
 
-void SessionTabs::newSession(const QString& runnerId, const QString& folder) {
-    addToFront(new SessionTab(m_context, runnerId, folder, this));
+void SessionTabs::newSession(const DraftPlace& place) {
+    addToFront(new SessionTab(m_context, place, this));
+}
+
+void SessionTabs::newSessionOn(const QString& runnerId) {
+    newSession({.runnerId = runnerId, .folder = {}, .lineId = {}, .options = {}});
 }
 
 void SessionTabs::select(SessionTab* tab, const QString& activationToken) {

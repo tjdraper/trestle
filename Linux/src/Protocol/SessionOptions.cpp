@@ -8,6 +8,10 @@
 
 namespace {
 
+const QString modelCategory = QStringLiteral("model");
+const QString effortCategory = QStringLiteral("thought_level");
+const QString modeCategory = QStringLiteral("mode");
+
 std::optional<OptionChoice> readChoice(const QJsonObject& json, const QString& valueKey) {
     const QJsonValue value = json.value(valueKey);
     const QJsonValue name = json.value(u"name");
@@ -101,6 +105,56 @@ SessionOptions SessionOptions::applying(const QList<OptionChange>& changes) cons
         }
     }
     return options;
+}
+
+QList<OptionChange> SessionOptions::inheritedChanges() const {
+    QList<OptionChange> changes;
+    for (const QString& category : {modelCategory, effortCategory, modeCategory}) {
+        if (const ConfigOption* found = option(category)) {
+            changes.append({.configId = found->id, .value = found->current, .byPerson = false, .isInherited = true});
+        }
+    }
+    if (option(modeCategory) == nullptr && modes) {
+        changes.append({.configId = {}, .value = modes->current, .byPerson = false, .isInherited = true});
+    }
+    return changes;
+}
+
+SessionOptions SessionOptions::takingModelAndEffort(const SessionOptions& other) const {
+    SessionOptions options = *this;
+    for (const QString& category : {modelCategory, effortCategory}) {
+        options.configOptions.removeIf([&category](const ConfigOption& each) { return each.category == category; });
+        if (const ConfigOption* taken = other.option(category)) {
+            options.configOptions.append(*taken);
+        }
+    }
+    return options;
+}
+
+QString SessionOptions::currentFor(const OptionChange& change) const {
+    if (change.configId.isEmpty()) {
+        return modes ? modes->current : QString();
+    }
+    const auto found = std::ranges::find(configOptions, change.configId, &ConfigOption::id);
+    return found == configOptions.end() ? QString() : found->current;
+}
+
+bool SessionOptions::takes(const OptionChange& change, const Oversight& oversight) const {
+    return !change.isInherited || !oversight.isLoweredBy(change, currentFor(change));
+}
+
+bool SessionOptions::isModel(const OptionChange& change) const {
+    const ConfigOption* model = option(modelCategory);
+    return model != nullptr && model->id == change.configId;
+}
+
+void OptionChange::hold(QList<OptionChange>& held, const OptionChange& change) {
+    const auto earlier = std::ranges::find(held, change.configId, &OptionChange::configId);
+    if (earlier == held.end()) {
+        held.append(change);
+    } else {
+        *earlier = change;
+    }
 }
 
 QList<SessionCommand> SessionCommand::readList(const QJsonValue& value) {

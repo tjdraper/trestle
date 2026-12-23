@@ -97,6 +97,9 @@ public:
     [[nodiscard]] bool canCompact() const { return m_shown.canCompact; }
     [[nodiscard]] QString runnerName() const { return m_shown.runnerName; }
     [[nodiscard]] QString folder() const { return m_shown.folder; }
+    // The session's own options once it's open in its line, and until then what the line last offered,
+    // with the changes held for the first send.
+    [[nodiscard]] SessionOptions options() const;
 
     // Answers whether the box handled it, so the editor leaves it alone.
     Q_INVOKABLE bool handle(Composer::Key key);
@@ -162,9 +165,6 @@ private:
     [[nodiscard]] QString sessionFolder() const;
     // The session's commands once it has sent them, and until then the ones its line last offered.
     [[nodiscard]] QList<SessionCommand> commands() const;
-    // The session's own options once it's open in its line, and until then what the line last offered,
-    // with the changes held for the first send.
-    [[nodiscard]] SessionOptions options() const;
     void add(const QList<PromptAttachment*>& attachments);
     void apply(const OptionChange& change);
     QCoro::Task<> applyNow(OptionChange change);
@@ -182,7 +182,8 @@ private:
     QPointer<SessionFollower> m_follower;
     QPointer<SessionDraft> m_draft;
     QList<PromptAttachment*> m_attachments;
-    // Choices made while the session isn't open in its line, which the first send applies.
+    // Choices made while the session isn't open in its line, which the first send applies. A draft holds
+    // its own.
     QList<OptionChange> m_held;
     std::optional<OptionChange> m_confirming;
     // The suggestion showing when a prompt was sent, or Escape was pressed, hidden until the harness

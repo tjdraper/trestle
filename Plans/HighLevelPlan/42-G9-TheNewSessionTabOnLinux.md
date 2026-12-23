@@ -13,3 +13,15 @@ References like §10 point to [00-Info.md](00-Info.md). Done on Clu. The Mac and
 - **The toolbar** has what a session's does, so nothing moves between a session's tab and a new one: the dashboard, the notices, the conversation widths, and the text size. A width chosen there stays as the tab becomes the session's.
 
 **Done when:** on Clu, a session starts from each of a project found by searching and a folder found by browsing, using only the keyboard; the lists look right in a narrow and a wide window, in a light and a dark theme; and switching between a session's tab and a new session's moves nothing above the content.
+
+## Progress
+
+**Session 1 (2026-12-22):**
+
+- Done: the three lists, folder browsing in place of the project list, and taking the agent, model, effort, and mode of the tab a new session is opened from. As on the Mac, a mode with less oversight than a new session has is left behind, and an effort the harness refuses doesn't stop the prompt.
+- The toolbar needed nothing. The tab bar already showed the notices, widths, and text size over a new session's tab, and a window's width was already kept as the tab becomes the session's. Screenshots of the two tabs have the same controls in the same place.
+- An unusable agent's or runner's reason wraps instead of losing its middle, unlike the Mac's.
+- Found and fixed on the way: with no folders listed, the arrows highlighted a row that wasn't there, and Return went into a folder named "undefined".
+- Checked in a headless Sway against a scripted runner, with the keyboard alone: a session started from a project found by searching, and another from a folder found by browsing. Looked at 1400 and 640 points wide, and 420 high, in Tokyo Night and Rose Pine.
+- Checked by the user with real Claude: a model changed in a session carries to a new session opened from it. Tests cover the effort and mode against the fake runner.
+- `Scripts/build-and-test.sh` passes on Clu.

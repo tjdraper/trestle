@@ -27,6 +27,34 @@ SessionSending::Sent answer(QPointer<SessionFollower> follower, QString requestI
     co_return failure && failure->isRefusal(ErrorCode::alreadyAnswered) ? std::nullopt : failure;
 }
 
+// Makes the choices held for a session until it was open in its line.
+SessionSending::Sent apply(QPointer<SessionFollower> follower, QList<OptionChange> held) {
+    bool hasChanged = false;
+    for (const OptionChange& change : std::as_const(held)) {
+        const SessionOptions options = follower->info().options;
+        // Once the model has changed, the harness may have moved the effort with it, before the follower
+        // hears so.
+        const bool isAlreadySo = change.isInherited && !hasChanged && options.has(change);
+        if (isAlreadySo || !options.takes(change, follower->line().value_or(Line()).oversight)) {
+            continue;
+        }
+        const std::optional<Failure> failure = co_await SessionSending::change(follower, change);
+        if (follower.isNull()) {
+            co_return failure.value_or(closed());
+        }
+        if (!failure) {
+            hasChanged = true;
+            continue;
+        }
+        // A model chosen since may not have the effort the other session had, and nobody asked for it
+        // here, so the prompt goes on without it.
+        if (failure->kind != Failure::Kind::Refused || !change.isInherited || options.isModel(change)) {
+            co_return failure;
+        }
+    }
+    co_return std::nullopt;
+}
+
 } // namespace
 
 namespace SessionSending {
@@ -46,11 +74,9 @@ Sent prompt(QPointer<SessionFollower> follower, Prompt prompt) {
     if (unopened || follower.isNull()) {
         co_return unopened.value_or(closed());
     }
-    for (const OptionChange& held : std::as_const(prompt.changes)) {
-        const std::optional<Failure> failure = co_await change(follower, held);
-        if (failure || follower.isNull()) {
-            co_return failure.value_or(closed());
-        }
+    const std::optional<Failure> unchanged = co_await apply(follower, prompt.changes);
+    if (unchanged || follower.isNull()) {
+        co_return unchanged.value_or(closed());
     }
     QJsonArray content;
     for (const QPointer<PromptAttachment>& attachment : std::as_const(prompt.attachments)) {

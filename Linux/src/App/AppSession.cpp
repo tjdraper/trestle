@@ -20,7 +20,8 @@ AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QStr
     connect(&m_transcriptSandbox, &TranscriptSandbox::changed, this,
             [this] { m_notices.setSandboxPartial(m_transcriptSandbox.isPartial()); });
     connect(&m_updater, &AppUpdater::changed, this, [this] {
-        m_notices.setAppUpdate({.waitingVersion = m_updater.waitingVersion(), .isInstalling = m_updater.isInstalling(), .failure = m_updater.failure()});
+        m_notices.setAppUpdate(
+            {.waitingVersion = m_updater.waitingVersion(), .isInstalling = m_updater.isInstalling(), .failure = m_updater.failure()});
     });
     connect(&m_commands, &SessionCommands::openRequested, &m_tabs, &SessionTabs::open);
     connect(&m_alerts, &SessionAlerts::shown, &m_notifications, &DesktopNotifications::show);
@@ -55,21 +56,11 @@ void AppSession::newSessionFromDashboard() {
             folder = link->sessions().project(place.projectId).value_or(Project()).path;
         }
     }
-    m_tabs.newSession(place.runnerId, folder);
+    m_tabs.newSession({.runnerId = place.runnerId, .folder = folder, .lineId = {}, .options = {}});
 }
 
 void AppSession::newSessionLike(SessionTab* tab) {
-    QString runnerId;
-    QString folder;
-    if (tab != nullptr && tab->draft() != nullptr) {
-        const RunnerLink* link = tab->draft()->link();
-        runnerId = link == nullptr ? QString() : link->linkId();
-        folder = tab->draft()->folder();
-    } else if (tab != nullptr && tab->follower() != nullptr) {
-        runnerId = tab->follower()->reference().runnerId;
-        folder = tab->follower()->folder();
-    }
-    m_tabs.newSession(runnerId, folder);
+    m_tabs.newSession(tab == nullptr ? DraftPlace() : tab->placeForAnother());
 }
 
 void AppSession::bringForward(QWindow* window, const QString& activationToken) {

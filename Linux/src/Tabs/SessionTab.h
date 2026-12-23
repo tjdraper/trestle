@@ -41,7 +41,7 @@ public:
     // The dashboard.
     explicit SessionTab(QObject* parent = nullptr);
     SessionTab(const SessionContext& context, const SessionReference& reference, QObject* parent = nullptr);
-    SessionTab(const SessionContext& context, const QString& runnerId, const QString& folder, QObject* parent = nullptr);
+    SessionTab(const SessionContext& context, const DraftPlace& place, QObject* parent = nullptr);
 
     // Stays the same while the tab is open, except when a draft becomes a session.
     [[nodiscard]] QString key() const { return m_key; }
@@ -55,6 +55,10 @@ public:
     [[nodiscard]] QString title() const;
     [[nodiscard]] QString help() const;
     [[nodiscard]] SessionStatus status() const { return m_follower == nullptr ? SessionStatus() : m_follower->status(); }
+
+    // Where a new session like this one starts, with what its composer shows, such as a model chosen there
+    // and not sent yet.
+    [[nodiscard]] DraftPlace placeForAnother() const;
 
     // Whether a person looks at it: it's the selected tab of the window in front.
     [[nodiscard]] bool isSeen() const { return m_isSeen; }

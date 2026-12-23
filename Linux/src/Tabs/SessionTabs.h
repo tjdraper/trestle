@@ -45,8 +45,9 @@ public:
     // window come forward.
     void openChosen(const SessionReference& reference, const QString& activationToken);
     Q_INVOKABLE void showDashboard();
-    // Where a new session starts, either of which can be empty.
-    Q_INVOKABLE void newSession(const QString& runnerId, const QString& folder);
+    void newSession(const DraftPlace& place);
+    // On this runner, with its folder still to choose.
+    Q_INVOKABLE void newSessionOn(const QString& runnerId);
 
     // Once what asked for it has been handled, since a tab's close button goes with the tab.
     Q_INVOKABLE void closeTab(SessionTab* tab);

@@ -17,10 +17,9 @@ SessionTab::SessionTab(const SessionContext& context, const SessionReference& re
     showSession(context, new SessionFollower(context.runners, reference));
 }
 
-SessionTab::SessionTab(const SessionContext& context, const QString& runnerId, const QString& folder, QObject* parent)
+SessionTab::SessionTab(const SessionContext& context, const DraftPlace& place, QObject* parent)
     : QObject(parent), m_key(QStringLiteral("draft|") + QUuid::createUuid().toString(QUuid::WithoutBraces)),
-      m_draft(new SessionDraft(context.runners, runnerId, folder, this)),
-      m_composer(new Composer(context.downloads, context.quickLook, this)) {
+      m_draft(new SessionDraft(context.runners, place, this)), m_composer(new Composer(context.downloads, context.quickLook, this)) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     m_composer->sendTo(m_draft);
     connect(m_draft, &SessionDraft::started, this, [this, context](SessionFollower* follower) {
@@ -60,6 +59,23 @@ QString SessionTab::help() const {
     }
     const QString location = m_follower->location();
     return location.isEmpty() ? title() : title() + u'\n' + location;
+}
+
+DraftPlace SessionTab::placeForAnother() const {
+    if (m_follower != nullptr) {
+        return {.runnerId = m_follower->reference().runnerId,
+                .folder = m_follower->folder(),
+                .lineId = m_follower->summary().value_or(SessionSummary()).lineId,
+                .options = m_composer->options()};
+    }
+    if (m_draft != nullptr) {
+        const RunnerLink* link = m_draft->link();
+        return {.runnerId = link == nullptr ? QString() : link->linkId(),
+                .folder = m_draft->folder(),
+                .lineId = m_draft->lineId(),
+                .options = m_composer->options()};
+    }
+    return {};
 }
 
 void SessionTab::setSeen(bool seen) {

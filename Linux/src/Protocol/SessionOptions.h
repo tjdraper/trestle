@@ -48,9 +48,17 @@ struct OptionChange {
     QString value;
     // The person confirmed it, since it lowers oversight (spec §5).
     bool byPerson = false;
+    // Taken from the session a new one was opened from, rather than chosen for this one.
+    bool isInherited = false;
+
+    // Holds a change in place of an earlier one of the same option, keeping the model before what
+    // depends on it.
+    static void hold(QList<OptionChange>& held, const OptionChange& change);
 
     bool operator==(const OptionChange&) const = default;
 };
+
+struct Oversight;
 
 // A session's modes and config options, from ACP's answer to opening it, which `session/open` passes
 // through as `acp`, and from a line's `offered`.
@@ -68,7 +76,22 @@ struct SessionOptions {
     [[nodiscard]] SessionOptions applying(const QList<OptionChange>& changes) const;
     [[nodiscard]] bool isEmpty() const { return !modes && configOptions.isEmpty(); }
 
+    // The changes that give a new session this one's model, effort, and mode. The model comes first,
+    // since the efforts there are to choose from depend on it.
+    [[nodiscard]] QList<OptionChange> inheritedChanges() const;
+    // With the other's model and effort, whose efforts are its own model's.
+    [[nodiscard]] SessionOptions takingModelAndEffort(const SessionOptions& other) const;
+    // Whether to make a change to a session with these options. A person confirms lowering a session's
+    // oversight for that session alone, so one opened from it starts without that.
+    [[nodiscard]] bool takes(const OptionChange& change, const Oversight& oversight) const;
+    [[nodiscard]] bool has(const OptionChange& change) const { return currentFor(change) == change.value; }
+    [[nodiscard]] bool isModel(const OptionChange& change) const;
+
     bool operator==(const SessionOptions&) const = default;
+
+private:
+    // The value of what the change changes, or empty when these don't have it.
+    [[nodiscard]] QString currentFor(const OptionChange& change) const;
 };
 
 // A slash command a session offers, from ACP's `available_commands_update`.

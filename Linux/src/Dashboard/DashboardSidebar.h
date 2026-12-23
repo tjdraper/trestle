@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Dashboard/KeyedRows.h"
+#include "Shared/KeyedRows.h"
 #include "Dashboard/SidebarRow.h"
 
 #include <QObject>

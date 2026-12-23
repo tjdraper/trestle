@@ -44,6 +44,7 @@ qt_add_executable(trestle-app
     Dashboard/RunnerSessions.cpp Dashboard/RunnerSessions.h
     Dashboard/SessionOrganizer.cpp Dashboard/SessionOrganizer.h
     Dashboard/SidebarPlace.h
+    NewSession/DraftPlace.h
     NewSession/TypedPath.cpp NewSession/TypedPath.h
     Pairing/AccountPassword.cpp Pairing/AccountPassword.h
     Pairing/DeviceKeyring.cpp Pairing/DeviceKeyring.h
@@ -102,8 +103,13 @@ qt_add_qml_module(trestle-app
         FirstRun/ClaudeCodeStep.qml
         FirstRun/FirstRunStep.qml
         FirstRun/FirstRunWindow.qml
+        NewSession/ChoiceListView.qml
+        NewSession/ChoiceRow.qml
+        NewSession/ChoiceSection.qml
         NewSession/DraftView.qml
         NewSession/FolderBrowserView.qml
+        NewSession/FolderChoices.qml
+        NewSession/PlaceChooser.qml
         Notices/NoticeCard.qml
         Notices/NoticesButton.qml
         Notices/NoticesPanel.qml
@@ -172,11 +178,12 @@ qt_add_qml_module(trestle-app
         Dashboard/DashboardFilters.cpp Dashboard/DashboardFilters.h
         Dashboard/DashboardModel.cpp Dashboard/DashboardModel.h
         Dashboard/DashboardSidebar.cpp Dashboard/DashboardSidebar.h
-        Dashboard/KeyedRows.cpp Dashboard/KeyedRows.h
         Dashboard/SessionCommands.cpp Dashboard/SessionCommands.h
         Dashboard/SessionRow.cpp Dashboard/SessionRow.h
         Dashboard/SidebarRow.h
         FirstRun/FirstRun.cpp FirstRun/FirstRun.h
+        NewSession/Choice.cpp NewSession/Choice.h
+        NewSession/ChoiceList.cpp NewSession/ChoiceList.h
         NewSession/FolderBrowser.cpp NewSession/FolderBrowser.h
         NewSession/SessionDraft.cpp NewSession/SessionDraft.h
         Notices/AppNotices.cpp Notices/AppNotices.h
@@ -215,6 +222,7 @@ qt_add_qml_module(trestle-app
         Session/Transcript/WholePixels.cpp Session/Transcript/WholePixels.h
         Updates/AppUpdater.cpp Updates/AppUpdater.h
         Updates/ReleaseNotes.cpp Updates/ReleaseNotes.h
+        Shared/KeyedRows.cpp Shared/KeyedRows.h
         Tabs/SessionTab.cpp Tabs/SessionTab.h
         Tabs/SessionTabs.cpp Tabs/SessionTabs.h
         Tabs/WindowTabs.cpp Tabs/WindowTabs.h
@@ -252,7 +260,7 @@ target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSIO
 # QML type registration includes each QML_ELEMENT's header by its bare name, so every
 # folder with one is on the include path.
 target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Notices Notifications Pairing QuickLook
-    Runners Runners/LineForms Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Tabs Theme Updates)
+    Runners Runners/LineForms Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Shared Tabs Theme Updates)
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent
     Qt6::WebChannel Qt6::WebEngineQuick

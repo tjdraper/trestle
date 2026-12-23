@@ -12,7 +12,7 @@
 class KeyedRows : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("The dashboard makes these")
+    QML_UNCREATABLE("Whatever shows a list makes these")
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
