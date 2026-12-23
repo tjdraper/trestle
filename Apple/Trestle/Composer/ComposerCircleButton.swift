@@ -36,13 +36,17 @@ private struct ComposerButtonLook<Outline: InsettableShape>: ViewModifier {
     let isOn: Bool
     let isPressed: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// Black over the light panel's fill reads as a harder line than white over the dark one's.
+    private var outlineOpacity: Double { colorScheme == .dark ? 0.1 : 0.06 }
 
     func body(content: Content) -> some View {
         content
             .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.primary))
             // The system's fills and bordered buttons all but vanish on the iPhone panel's glass.
             .background(isOn ? AnyShapeStyle(.tint.opacity(0.22)) : AnyShapeStyle(Color.primary.opacity(0.12)), in: shape)
-            .overlay(shape.strokeBorder(isOn ? AnyShapeStyle(.tint.opacity(0.5)) : AnyShapeStyle(Color.primary.opacity(0.2))))
+            .overlay(shape.strokeBorder(isOn ? AnyShapeStyle(.tint.opacity(0.3)) : AnyShapeStyle(Color.primary.opacity(outlineOpacity))))
             .opacity(isPressed || !isEnabled ? 0.5 : 1)
             // As much room for a finger as the buttons beside it leave.
             .contentShape(Rectangle().inset(by: -6))
