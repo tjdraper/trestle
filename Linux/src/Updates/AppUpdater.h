@@ -26,6 +26,8 @@ class AppUpdater : public QObject {
     Q_PROPERTY(QString currentVersion READ currentVersion CONSTANT)
     // The newest version found and not yet installed, or empty.
     Q_PROPERTY(QString waitingVersion READ waitingVersion NOTIFY changed)
+    // What's new in it, in Markdown, or empty.
+    Q_PROPERTY(QString waitingNotes READ waitingNotes NOTIFY changed)
     Q_PROPERTY(bool isChecking READ isChecking NOTIFY changed)
     Q_PROPERTY(bool isInstalling READ isInstalling NOTIFY changed)
     // Why the last install didn't happen, or empty.
@@ -40,6 +42,7 @@ public:
     [[nodiscard]] static bool updatesItself();
 
     [[nodiscard]] QString waitingVersion() const { return m_waiting ? m_waiting->version : QString(); }
+    [[nodiscard]] QString waitingNotes() const { return m_waiting ? m_waiting->notes : QString(); }
     [[nodiscard]] bool isChecking() const { return m_isChecking; }
     [[nodiscard]] bool isInstalling() const { return m_isInstalling; }
     [[nodiscard]] QString failure() const { return m_failure; }

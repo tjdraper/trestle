@@ -1,18 +1,39 @@
 # Releasing
 
+```
+Scripts/release.sh 2026.9
+```
+
+On Ivy, this releases every platform from one commit, under one tag, with one set of notes. It publishes nothing: it prints the commands at the end.
+
+1. **It checks first:** `main` is clean and in step with GitHub, the version isn't tagged, Clu answers over SSH, both computers have a passing test record for this code (below), the signing and notary keys are there, and the notes are written.
+2. **It builds from a copy of the commit,** so nothing another session changes meanwhile gets in: the Mac app and the aarch64 Linux builds on Ivy, and the x86_64 Linux builds on Clu, at the same time. The containers on Clu are given the sources and hand back what they made, so its checkout is never touched. If any platform fails, the release stops, and nothing in the repository has changed.
+3. **It writes the release commit's changes:** the version in the project, the three feeds in `docs/`, and `Linux/packaging/arch/`'s `PKGBUILD` and `.SRCINFO`. Every signature is made on Ivy.
+4. **It prints the commands to publish.** The files wait in a draft GitHub release while `main` and the tag are pushed together, so if something else reached `main` during the build, the push is refused whole.
+
+The version is `YYYY.N`, or `YYYY.N.P` for a fix. `CFBundleVersion` is the same value, and so is the runner's build, which the app compares with its own to tell when a runner was left behind. Sparkle compares `CFBundleVersion` too, so a version that has shipped can never be rebuilt under the same name: ship a new version.
+
+The logs are in `build/release/<version>/`: `mac.log` and `linux.log`, and one for each Linux build in `linux/`.
+
+## Release notes
+
+`docs/release-notes/<version>.md` is the GitHub release's description, and is shown by Sparkle on the Mac, by the Linux app's update sheet, and as TestFlight's What to Test, which takes at most 4,000 characters. An item for only some platforms says which, as in "On the Mac and iPad". If the notes are missing, the script checks everything else first, then creates the empty file and stops. They don't need committing first; they go in with the release commit.
+
+## Tested code
+
+Release builds run no tests. Instead, `Scripts/build-and-test.sh` keeps a record in `.git/trestle-tested` of the code that passed, by a hash of the files each part of it tests: the runner, the transcript, and the computer's own app. A part whose files already passed is skipped; `--again` runs it anyway.
+
+- **The pre-commit hook** refuses a commit that changes a part this computer can test and hasn't. It never runs the tests itself. Turn it on once in each clone:
+
+  ```
+  git config core.hooksPath Scripts/hooks
+  ```
+
+- **The release** reads the records on both computers, and refuses unless every part has one for the commit it builds. For a commit made on Ivy, pull it on Clu and run `Scripts/build-and-test.sh` there. `TRESTLE_LINUX_CHECKOUT` says where Clu's checkout is, when it isn't `~/git/trestle`.
+
+The version numbers a release writes into the project are left out of the hash, so the release commit needs no new test run. A new version of Xcode, Go, or Qt doesn't change the hash either, so run `--again` after one.
+
 ## The Mac app
-
-```
-Scripts/release.sh 2026.1
-```
-
-The script sets the version, archives, exports a Developer ID build of `Trestle.app` with the runner and the Claude adapter inside, notarizes and staples it, zips it, checks the zip the way a downloader's Mac does, and adds the release to `docs/appcast.xml`. It publishes nothing: it prints the `git` and `gh release create` commands, in the order that puts the download live before the appcast points at it.
-
-The version is `YYYY.N`, or `YYYY.N.P` for a fix. `CFBundleVersion` is the same value, and so is the runner's build, which the app compares with its own to tell when this Mac's runner was left behind. Sparkle compares `CFBundleVersion` too, so a version that has shipped can never be rebuilt under the same name: ship a new version. The script refuses a version that's already tagged, and refuses to run unless the branch is clean, has an upstream, and is in step with it, since the tag has to land on the commit the build came from.
-
-Release notes are required, in `docs/release-notes/<version>.md`. If they're missing, the script checks everything else first, then creates the empty file and stops. They're embedded in the appcast, where Sparkle shows them as Markdown, and become the GitHub release's description. They don't need committing first; they go in with the release commit.
-
-If a release stops partway, undo the version and the appcast entry with `git checkout -- Apple/Trestle.xcodeproj/project.pbxproj docs`.
 
 ### How an update reaches the runner
 
@@ -27,7 +48,9 @@ Scripts/release.sh --rehearsal 2026.0.2
 Scripts/release.sh --rehearsal 2026.0.3
 ```
 
-A rehearsal builds everything a release does, but on this Mac only: no git checks, no change to the project or `docs/`, no notarization, and an appcast in `build/rehearsal/`. It prints how to install the build, how to point the installed app at the rehearsal feed with `defaults write <bundle ID> SUFeedURL`, which Sparkle prefers over the feed built into the app, and how to serve `build/rehearsal/` on this Mac's loopback address. The server holds its terminal, so set the feed first. Sparkle refuses `file://` URLs and allows plain HTTP to the loopback address; every update is still checked against the Sparkle signing key. Install the first, point the app at the rehearsal feed, then let it update to the second. Afterward, `defaults delete <bundle ID> SUFeedURL` puts it back on the published feed.
+A rehearsal builds everything a release does, for every platform, but from the working tree: no git checks, no change to the project or `docs/`, no notarization, and feeds in `build/rehearsal/`. It says which parts have no test record, and goes on. It prints how to install the build, how to point the installed app at the rehearsal feed with `defaults write <bundle ID> SUFeedURL`, which Sparkle prefers over the feed built into the app, and how to serve `build/rehearsal/` on this Mac's loopback address. The server holds its terminal, so set the feed first. Sparkle refuses `file://` URLs and allows plain HTTP to the loopback address; every update is still checked against the Sparkle signing key. Install the first, point the app at the rehearsal feed, then let it update to the second. Afterward, `defaults delete <bundle ID> SUFeedURL` puts it back on the published feed.
+
+For an AppImage on Clu, it prints how to reach the same server through SSH, and to start the AppImage with `TRESTLE_UPDATES_FEED_URL` naming the feed there. That download is checked against the update key too.
 
 A build from this Mac carries no quarantine flag, so Gatekeeper never checks it, and skipping notarization makes no difference to the rehearsal.
 
@@ -35,13 +58,15 @@ Installing a build replaces the runner sessions run under. A session started by 
 
 ## Linux
 
-```
-Scripts/release-linux.sh 2026.1
-```
+A release builds these for x86_64 and aarch64:
 
-Run on Clu after the Mac release of the same version is pushed, since Linux shares its tag and its GitHub release: one version names the same code everywhere, and the apps compare a runner's version with their own. It builds from the tag, not the working tree: the AppImages, in Ubuntu 22.04 on Clu and Ubuntu 24.04 on Ivy; the Arch package's tarballs, in a container pinned to a day of the Arch Linux Archive on Clu and in Arch Linux ARM on Ivy; and the runner's tarballs, holding `trestle` and its lines, for computers that only run sessions. It signs the AppImages and the runner's tarballs with the update key, adds them to `docs/linux-appcast.xml` and `docs/linux-runner-appcast.xml`, and writes the version and checksums into `Linux/packaging/arch/PKGBUILD`. It publishes nothing: it prints the `gh release upload` and `git` commands, in the order that puts the downloads live before the feeds and the PKGBUILD point at them.
+- **The AppImages,** in Ubuntu 22.04 on Clu and Ubuntu 24.04 on Ivy. Each is started once, with no display, and has to load a transcript page in the whole sandbox (`Linux/bin/check-appimage`). The x86_64 one is also started on Clu itself, whose libraries are newer than the container’s, and has to read a throwaway keyring (`Linux/bin/check-appimage-keyring`).
+- **The Arch package's tarballs,** in a container pinned to a day of the Arch Linux Archive on Clu and in Arch Linux ARM on Ivy.
+- **The runner's tarballs,** holding `trestle` and its lines, for computers that only run sessions.
 
-`Scripts/release-linux.sh --rebuild 2026.1` rebuilds only the Arch tarballs with a new `pkgrel`, for when Arch moves to a new Qt minor. Move `ARCHIVE_DATE` in `Linux/packaging/arch/Dockerfile` to a day that has it, and commit that first.
+QCoro, qtkeychain, and ZXing are already built in the images the release uses, `trestle-release-arch` and `trestle-release-appimage`, which it makes again when `Linux/cmake/Dependencies.cmake` or the image under them changes. It starts OrbStack on Ivy if it isn't running, and stops it again.
+
+`Scripts/release.sh --rebuild 2026.9` rebuilds only the Arch tarballs of the latest release with a new `pkgrel`, for when Arch moves to a new Qt minor, and prints the commands for a commit of its own. Move `ARCHIVE_DATE` in `Linux/packaging/arch/Dockerfile` to a day that has it, and commit and push that first.
 
 ### How an update reaches Linux
 
@@ -49,27 +74,16 @@ Run on Clu after the Mac release of the same version is pushed, since Linux shar
 - **The runner's tarball** updates with `trestle update`, which replaces `trestle` and its lines where they are and restarts the runner the same way.
 - **The Arch package** updates with pacman. Neither it nor a copy built from source updates itself.
 
-To try an AppImage update before publishing it, serve the staged feed and downloads on this computer's loopback address and start the AppImage with `TRESTLE_UPDATES_FEED_URL=http://127.0.0.1:<port>/linux-appcast.xml`. The download is still checked against the update key.
-
-### One-time setup
-
-Copy `Linux/packaging/Updates.template.env` to `Linux/packaging/Updates.local.env`, with the same `UPDATES_SITE` and `UPDATES_PUBLIC_KEY` as the Mac's. Linux uses the Mac's Sparkle key: export it on the Mac with `Scripts/sparkle-tools.sh generate_keys -x <file>`, store it on Clu, and delete the file:
-
-```
-secret-tool store --label='Trestle update key' application trestle key update < <file>
-```
-
-The script checks that the stored key's public half is `UPDATES_PUBLIC_KEY`. It also needs Docker, npm, makepkg, and `secret-tool` on Clu, and SSH to Ivy, whose OrbStack it starts and stops again if it wasn't running.
-
 ## iPhone and iPad
 
 ```
+Scripts/release.sh --testflight 2026.9
 Scripts/release.sh --testflight
 ```
 
-Archives Trestle for iPhone and iPad from the working tree and uploads it to TestFlight for internal testers. It's separate from a Mac release, since TestFlight is also how work in progress reaches a real device, and uncommitted changes go into the build. After a Mac release, run it from the release commit, so your devices have the released version.
+Given a version, archives Trestle for iPhone and iPad from that release's tag and uploads it to TestFlight for internal testers. Once Apple has processed it, the release notes become its What to Test. Run it after each release, and again before that build expires. Without a version, it builds the working tree, uncommitted changes and all, for trying a change on a device.
 
-- **The version** is the project's, which is the last Mac release's, so the iPhone and iPad app never claims a version the Mac app and the runner don't have.
+- **The version** is the project's, which is the last release's, so the iPhone and iPad app never claims a version the Mac app and the runner don't have.
 - **The build number** is a count that goes up by one with each upload, whatever the version, read from App Store Connect. A build about to expire is replaced by uploading the same version again, which the Mac's version-as-build scheme can't do.
 - **The build date** is stamped into `Info.plist` as `TrestleBuildDate`, an ISO 8601 UTC time, and is empty in every other build. TestFlight builds stop opening 90 days after upload, and the app works out its expiry from it (F5).
 
@@ -115,9 +129,13 @@ Go to developer.apple.com/account → Certificates, Identifiers & Profiles → K
 
 Then give it to each runner, in Trestle's Settings: choose the runner, and under iPhone and iPad Notifications choose the file. A paired runner, such as one on Linux, gets it over the same connection. The runner keeps its own copy, in the Keychain on a Mac and a file only your account can read on Linux, so the download can be deleted once every runner has it.
 
+### Clu
+
+The release needs SSH to Clu without a password, as `clu-omarchy` (`TRESTLE_LINUX_HOST` picks another), with Docker there. The images it builds in are made the first time.
+
 ### Sparkle signing key
 
-Sparkle signs each update with the EdDSA key in your login keychain, the one `Scripts/sparkle-tools.sh generate_keys -p` prints the public half of. Put that public half in `UPDATES_PUBLIC_KEY`. The release script checks that the app carries it. `sparkle-tools.sh` downloads Sparkle's command line tools into `build/tools/` the first time, checked against a pinned checksum.
+Every update, for the Mac and Linux alike, is signed on Ivy. Sparkle signs each update with the EdDSA key in your login keychain, the one `Scripts/sparkle-tools.sh generate_keys -p` prints the public half of. Put that public half in `UPDATES_PUBLIC_KEY`. The release script checks that the app carries it. `sparkle-tools.sh` downloads Sparkle's command line tools into `build/tools/` the first time, checked against a pinned checksum.
 
 **Back the private key up somewhere safe.** Losing it means no installed copy can ever update again, short of everyone downloading the next release by hand.
 

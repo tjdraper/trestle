@@ -1,8 +1,9 @@
 #!/bin/sh
-# Builds a Release of the app, runs its tests, and makes the AppImage from what it
+# Builds a Release of the app, without its tests, and makes the AppImage from what it
 # installs, with the Qt it was built against and the runner bundled. Writes the notices
 # of every library it bundled into the AppImage for the About window, and puts Qt's
-# configure options beside the AppImage for the release.
+# configure options beside the AppImage for the release. bin/check-appimage then checks
+# that it starts.
 #
 #   bin/package-appimage <file.AppImage>
 #
@@ -25,13 +26,13 @@ if [ "${1:-}" = "--docker" ]; then
     docker image inspect "$IMAGE" >/dev/null 2>&1 ||
         docker build --build-arg BASE="$BASE" --build-arg ARCH=x86_64 -t "$IMAGE" "$ROOT/packaging/appimage"
     mkdir -p "$(dirname -- "$OUT")"
-    # The protocol's fixtures too, where /src/.. puts them, since the tests read them.
     exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
         --env TRESTLE_UPDATES_FEED="${TRESTLE_UPDATES_FEED:-}" --env TRESTLE_UPDATES_KEY="${TRESTLE_UPDATES_KEY:-}" \
         --env RUNNER_DIR=/runner \
-        --volume "$ROOT/../Protocol:/Protocol:ro" --volume "$RUNNER:/runner:ro" \
+        --security-opt seccomp=unconfined \
+        --volume "$RUNNER:/runner:ro" \
         --volume "$ROOT:/src" --volume "$(dirname -- "$OUT"):/out" --workdir /src "$IMAGE" \
-        sh -c 'BUILD_DIR=build/appimage bin/package-appimage "/out/$1"' build "$(basename -- "$OUT")"
+        sh -c 'BUILD_DIR=build/appimage bin/package-appimage "/out/$1" && bin/check-appimage "/out/$1"' build "$(basename -- "$OUT")"
 fi
 
 OUT="${1:?usage: bin/package-appimage <file.AppImage>}"
@@ -44,11 +45,10 @@ TOOLS=/opt/appimage-tools
 
 [ -x "$RUNNER_DIR/trestle" ] || { echo "error: no trestle in $RUNNER_DIR; run Scripts/build-runner-linux.sh or set RUNNER_DIR" >&2; exit 1; }
 
-cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRESTLE_CLANG_TIDY=OFF \
+cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRESTLE_CLANG_TIDY=OFF -DTRESTLE_TESTS=OFF \
     -DCMAKE_INSTALL_PREFIX=/usr -DTRESTLE_UPDATES_FEED="${TRESTLE_UPDATES_FEED:-}" \
     -DTRESTLE_UPDATES_KEY="${TRESTLE_UPDATES_KEY:-}" >/dev/null
 cmake --build "$BUILD_DIR"
-QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure
 
 rm -rf "$APPDIR"
 DESTDIR="$APPDIR" cmake --install "$BUILD_DIR" --strip >/dev/null

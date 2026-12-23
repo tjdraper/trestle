@@ -2,7 +2,7 @@
 # the Qt it builds against stays put while Clu's own system moves on. The
 # package declares that Qt minor as its floor, and when Arch moves to a new
 # minor, ARCHIVE_DATE moves to a day that has it and the package is rebuilt
-# (`Scripts/release-linux.sh --rebuild`).
+# (`Scripts/release.sh --rebuild`).
 FROM archlinux:base-devel-20261129.0.632636
 
 ARG ARCHIVE_DATE=2026/11/30

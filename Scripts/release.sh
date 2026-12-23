@@ -1,537 +1,409 @@
 #!/usr/bin/env bash
 #
-# Builds a release of Trestle for the Mac: a Developer ID export carrying the runner and the Claude
-# adapter, notarized and stapled, zipped for Sparkle, checked the way a downloader's Mac checks it,
-# and added to the appcast in docs/. Publishing is left to you: the script prints the commands at
-# the end.
+# Releases Trestle for every platform from one commit, under one tag, with one set of notes. It
+# builds the Mac app and the aarch64 Linux builds here and the x86_64 Linux builds on Clu, all at
+# once, then writes the release commit's changes: the version, the feeds in docs/, and the PKGBUILD.
+# It publishes nothing: it prints the commands at the end. If any platform fails to build, nothing
+# in the repository has changed.
 #
-# With --rehearsal, builds the same things for trying an update on this Mac only. It skips the git
-# checks, leaves the project and docs/ alone, doesn't notarize, and writes its appcast under
-# build/rehearsal/, for a server on this Mac's loopback address. Rehearse two versions in turn,
-# install the first, point it at the rehearsal feed, and let it update to the second.
+# With --rehearsal, builds the same things for trying an update, from the working tree. It skips the
+# git checks, changes nothing outside build/rehearsal/, and doesn't notarize. Its feeds are for a
+# server on this Mac's loopback address.
 #
-# With --testflight, archives Trestle for iPhone and iPad from the working tree, at the project's
-# version and the next build number, and uploads it to TestFlight for internal testers.
+# With --testflight and a version, archives Trestle for iPhone and iPad from that release's tag and
+# uploads it to TestFlight, with the release notes as What to Test. Without a version, it's built
+# from the working tree, for trying a change on a device.
+#
+# With --rebuild, builds the latest release's Arch tarballs again with a new pkgrel, for when Arch
+# moves to a new Qt minor.
 #
 # One-time setup is in Scripts/README.md.
 #
 # Usage:
-#   Scripts/release.sh <version>                a release to publish, such as 2026.1
-#   Scripts/release.sh --rehearsal <version>    a release to try on this Mac
-#   Scripts/release.sh --testflight             Trestle for iPhone and iPad, to TestFlight
+#   Scripts/release.sh <version>                a release to publish, such as 2026.9
+#   Scripts/release.sh --rehearsal <version>    a release to try
+#   Scripts/release.sh --testflight [<version>] Trestle for iPhone and iPad, to TestFlight
+#   Scripts/release.sh --rebuild <version>      the Arch tarballs, for a new Qt minor
 #   Scripts/release.sh store-key <AuthKey_KEYID.p8> <issuer ID>
 #                                               keep the notary key in the Keychain, once
 #
 
 set -euo pipefail
 
-readonly PROJECT="Apple/Trestle.xcodeproj"
-readonly APP="Trestle"
-readonly GITHUB_REPO="tjdraper/trestle"
-# The team's App Store Connect API key, in the login Keychain, shared with the other apps' release
-# scripts.
-readonly ASC_KEYCHAIN_SERVICE="${TRESTLE_ASC_KEYCHAIN_SERVICE:-App Store Connect API Key}"
-readonly ASC_API="https://api.appstoreconnect.apple.com/v1"
-# TestFlight builds stop opening this long after they're uploaded.
-readonly TESTFLIGHT_DAYS=90
-# Sparkle only downloads over HTTP or HTTPS. Plain HTTP is allowed to the loopback address, and
-# every update is still checked against the Sparkle signing key.
-readonly REHEARSAL_PORT="${TRESTLE_REHEARSAL_PORT:-8485}"
-readonly REHEARSAL_URL="http://127.0.0.1:$REHEARSAL_PORT"
-
 cd -P "$(dirname "${BASH_SOURCE[0]}")/.."
 readonly REPO_ROOT="$PWD"
-readonly PBXPROJ="$PROJECT/project.pbxproj"
-readonly SIGNING_CONFIG="$REPO_ROOT/Apple/Configuration/Signing.local.xcconfig"
+source Scripts/release/common.sh
+source Scripts/release/app-store-connect.sh
+source Scripts/tested-code.sh
 
-fail() {
-    echo "error: $*" >&2
-    exit 1
-}
+# Sparkle only downloads over HTTP or HTTPS. Plain HTTP is allowed to the loopback address, and
+# every update is still checked against the update key.
+readonly REHEARSAL_PORT="${TRESTLE_REHEARSAL_PORT:-8485}"
+readonly REHEARSAL_URL="http://127.0.0.1:$REHEARSAL_PORT"
+readonly LINUX_HOST="${TRESTLE_LINUX_HOST:-clu-omarchy}"
+# Where its test records are, from its home folder.
+readonly LINUX_CHECKOUT="${TRESTLE_LINUX_CHECKOUT:-git/trestle}"
+# App Store Connect takes no more in What to Test.
+readonly NOTES_LIMIT=4000
 
-step() {
-    echo
-    echo "==> $*"
-}
+readonly ARCH_PACKAGING="Linux/packaging/arch"
+readonly MAC_FEED="appcast.xml" LINUX_FEED="linux-appcast.xml" RUNNER_FEED="linux-runner-appcast.xml"
 
 usage() {
     sed -n '/^# Usage:/,/^#$/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//' >&2
     exit 2
 }
 
-# Prints the value of $2 in the Info.plist of the app at $1.
-info_value() {
-    /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"
+# --- Checks ----------------------------------------------------------------
+
+check_version() {
+    # CFBundleVersion is the version too, and Sparkle and the app's runner check compare it, so it
+    # has to be plain numbers.
+    [[ "$1" =~ ^[0-9]{4}\.[0-9]+(\.[0-9]+)?$ ]] \
+        || fail "the version must be YYYY.N or YYYY.N.P, such as 2026.1, got '$1'"
 }
 
-# Prints the value of the setting $1 in Signing.local.xcconfig.
-signing_value() {
-    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p" "$SIGNING_CONFIG" | tail -n 1
+# The commit built has to be on main, with nothing unpushed, since the release commit goes on top.
+check_main() {
+    [[ "$(git rev-parse --abbrev-ref HEAD)" == main ]] || fail "releases are made from main"
+    git fetch --quiet --tags origin main
+    [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] \
+        || fail "main isn't in step with GitHub; push or pull before releasing"
 }
 
-# Fails unless the code at $1 is signed with Developer ID, the hardened runtime, and a secure
-# timestamp, which notarization needs.
-check_signature() {
-    local signature
-    codesign --verify --strict "$1" || fail "$2's signature doesn't verify"
-    signature="$(codesign --display --verbose=2 "$1" 2>&1)"
-    grep -q "flags=.*runtime" <<<"$signature" || fail "$2 isn't signed with the hardened runtime"
-    grep -q "Authority=Developer ID Application" <<<"$signature" || fail "$2 isn't signed with Developer ID"
-    grep -q "^Timestamp=" <<<"$signature" || fail "$2's signature has no secure timestamp"
-}
-
-keychain_value() {
-    security find-generic-password -s "$ASC_KEYCHAIN_SERVICE" -a "$1" -w 2>/dev/null \
-        || fail "the login Keychain has no \"$ASC_KEYCHAIN_SERVICE\" item for $1. Run store-key (see Scripts/README.md), or over SSH unlock the Keychain with security unlock-keychain."
-}
-
-# Items made by `security` itself are readable by it without a prompt, so this works over SSH. The
-# values go through standard input, so they're never on a command line another process could read.
-store_key() {
-    local key_file="$1" issuer_id="$2" key_id account value
-    [[ -f "$key_file" ]] || fail "$key_file isn't a file"
-    key_id="$(basename "$key_file" .p8)"
-    key_id="${key_id#AuthKey_}"
-    [[ "$key_id" =~ ^[A-Z0-9]{10}$ ]] || fail "name the file AuthKey_<key ID>.p8, as Apple does"
-    [[ "$issuer_id" =~ ^[0-9a-f-]{36}$ ]] || fail "the issuer ID should be a UUID, shown above the keys list in App Store Connect"
-    for account in key-id issuer-id private-key; do
-        case "$account" in
-            key-id) value="$key_id" ;;
-            issuer-id) value="$issuer_id" ;;
-            private-key) value="$(base64 < "$key_file" | tr -d '\n')" ;;
-        esac
-        printf 'add-generic-password -U -s "%s" -a %s -w %s\n' "$ASC_KEYCHAIN_SERVICE" "$account" "$value" | security -i >/dev/null
+# Prints each part that hasn't passed its tests on this Mac or on Clu, as it is in the commit $1,
+# or in `worktree`.
+untested_parts() {
+    local from="$1" part hash records
+    for part in $(tested_parts mac); do
+        hash="$(code_hashes "$from" "$part")" || return 1
+        has_record "$part" "$hash" || echo "$(part_title "$part"), on this Mac"
     done
-    echo "Stored key $key_id in the login Keychain. You can delete $key_file now."
+    for part in $(tested_parts linux); do
+        hash="$(code_hashes "$from" "$part")" || return 1
+        records="$(ssh -o BatchMode=yes "$LINUX_HOST" "cat $LINUX_CHECKOUT/.git/trestle-tested/$part 2>/dev/null; true" </dev/null)" || return 1
+        grep -q "^$hash " <<<"$records" || echo "$(part_title "$part"), on $LINUX_HOST"
+    done
 }
 
-# notarytool and xcodebuild only take the key as a file, so it's written somewhere private for the length of the
-# run and removed on the way out, however the run ends.
-read_asc_key() {
-    asc_key_id="$(keychain_value key-id)"
-    asc_issuer_id="$(keychain_value issuer-id)"
-    asc_key_dir="$(mktemp -d)"
-    trap 'rm -rf "$asc_key_dir"' EXIT
-    asc_key_path="$asc_key_dir/AuthKey_$asc_key_id.p8"
-    keychain_value private-key | base64 --decode > "$asc_key_path"
-}
-
-# GETs $1 from the App Store Connect API.
-asc_get() {
-    local token
-    token="$(swift "$REPO_ROOT/Scripts/asc-token.swift" "$asc_key_path" "$asc_key_id" "$asc_issuer_id")" \
-        || fail "couldn't sign an App Store Connect API token with the key in the Keychain"
-    curl --silent --show-error --globoff --fail-with-body \
-        -H "Authorization: Bearer $token" "$ASC_API$1"
-}
-
-send_to_testflight() {
-    step "Checking prerequisites"
-    [[ -f "$SIGNING_CONFIG" ]] \
-        || fail "copy Apple/Configuration/Signing.template.xcconfig to Apple/Configuration/Signing.local.xcconfig and fill it in"
-    for tool in jq swift; do
+check_builders() {
+    check_signing_config
+    [[ -n "$(signing_value DEVELOPMENT_TEAM)" ]] || fail "set DEVELOPMENT_TEAM in Apple/Configuration/Signing.local.xcconfig"
+    [[ -n "$(signing_value UPDATES_SITE)" ]] || fail "set UPDATES_SITE in Apple/Configuration/Signing.local.xcconfig, or every release would never update"
+    for tool in docker orb npm go python3; do
         command -v "$tool" >/dev/null || fail "$tool is missing"
     done
+    ssh -o BatchMode=yes "$LINUX_HOST" true </dev/null 2>/dev/null \
+        || fail "can't reach $LINUX_HOST over SSH without a password (TRESTLE_LINUX_HOST picks another)"
+}
+
+# The key every update is signed with, for the Mac and Linux alike.
+check_update_key() {
+    SPARKLE_BIN="$(Scripts/sparkle-tools.sh)"
+    [[ "$("$SPARKLE_BIN/generate_keys" -p 2>/dev/null)" == "$(signing_value UPDATES_PUBLIC_KEY)" ]] \
+        || fail "the Sparkle key in the Keychain isn't UPDATES_PUBLIC_KEY in Apple/Configuration/Signing.local.xcconfig (see Scripts/README.md)"
+}
+
+# In a shell of its own, which deletes the key's file as it ends.
+check_notary_key() (
     read_asc_key
-
-    # The project carries the version of the last Mac release, so the iPhone and iPad app never
-    # claims a version the Mac app and the runner don't have.
-    local version
-    version="$(grep -oE 'MARKETING_VERSION = [^;]+;' "$PBXPROJ" | sort -u | sed -E 's/.* = (.*);/\1/')"
-    [[ "$version" =~ ^[0-9]{4}\.[0-9]+(\.[0-9]+)?$ ]] \
-        || fail "the project's MARKETING_VERSION should be one release version, got: $(tr '\n' ' ' <<<"$version")"
-
-    # Read from the project, since the bundle ID prefix is set in each clone's own configuration.
-    local bundle_id
-    bundle_id="$(xcodebuild -showBuildSettings -project "$PROJECT" -scheme "$APP" -configuration Release \
-        -destination "generic/platform=iOS" 2>/dev/null | awk '$1 == "PRODUCT_BUNDLE_IDENTIFIER" { print $3; exit }')"
-    [[ -n "$bundle_id" && "$bundle_id" != .* ]] \
-        || fail "couldn't read the app's bundle ID; check BUNDLE_ID_PREFIX in Apple/Configuration/Signing.local.xcconfig"
-
-    if [[ -n "$(git status --porcelain)" ]]; then
-        echo "The working tree has uncommitted changes. They go into this build."
+    # Apple's reason is the only clue to most refusals, such as an agreement waiting to be accepted.
+    if ! answer="$(xcrun notarytool history --key "$asc_key_path" --key-id "$asc_key_id" --issuer "$asc_issuer_id" --output-format json 2>&1)"; then
+        echo "$answer" >&2
+        fail "Apple's notary service turned down the API key in the Keychain (see Scripts/README.md)"
     fi
+)
 
-    step "Checking App Store Connect"
-    local app_json app_id builds_json highest build
-    app_json="$(asc_get "/apps?filter[bundleId]=$bundle_id&fields[apps]=name")" \
-        || fail "App Store Connect turned down the API key: $app_json"
-    app_id="$(jq -r '.data[0].id // empty' <<<"$app_json")"
-    [[ -n "$app_id" ]] || fail "App Store Connect has no app with bundle ID $bundle_id (see Scripts/README.md)"
+# Written by hand, and published as they are, so they're the last thing checked: a run that stops
+# here has already confirmed everything else is in order.
+check_notes() {
+    if [[ ! -f "$NOTES" ]]; then
+        mkdir -p "$(dirname "$NOTES")"
+        : > "$NOTES"
+        cat <<END
 
-    # Build numbers are a count that goes up with every upload, whatever the version, since a
-    # TestFlight build is uploaded again under the same version to replace one about to expire.
-    builds_json="$(asc_get "/builds?filter[app]=$app_id&sort=-uploadedDate&fields[builds]=version&limit=200")" \
-        || fail "couldn't list the app's builds: $builds_json"
-    highest="$(jq -r '.data[].attributes.version' <<<"$builds_json" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)"
-    build=$(( ${highest:-0} + 1 ))
+Everything else is ready, but $VERSION has no release notes. Write them in the file below and run
+this again. They're Markdown, and one set for every platform, so an item for only some of them says
+which.
 
-    local work_dir="$REPO_ROOT/build/testflight"
-    # Saved where Xcode's Organizer lists it, for its crash reports.
-    local archive
-    archive="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/$APP $version ($build) iOS.xcarchive"
-    local build_date
-    build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    local auth=(
-        -allowProvisioningUpdates
-        -authenticationKeyPath "$asc_key_path"
-        -authenticationKeyID "$asc_key_id"
-        -authenticationKeyIssuerID "$asc_issuer_id"
-    )
+$REPO_ROOT/$NOTES
 
-    rm -rf "$work_dir" "$archive"
-    mkdir -p "$work_dir"
+END
+        exit 1
+    fi
+    [[ -n "$(tr -d '[:space:]' < "$NOTES")" ]] || fail "the release notes are empty; write them before releasing: $NOTES"
+    (($(LC_ALL=en_US.UTF-8 wc -m < "$NOTES") <= NOTES_LIMIT)) \
+        || fail "the release notes are over $NOTES_LIMIT characters, the most TestFlight shows: $NOTES"
+}
 
-    step "Archiving $APP $version ($build) for iPhone and iPad"
-    xcodebuild archive \
-        -project "$PROJECT" \
-        -scheme "$APP" \
-        -configuration Release \
-        -destination "generic/platform=iOS" \
-        -archivePath "$archive" \
-        -quiet \
-        "${auth[@]}" \
-        MARKETING_VERSION="$version" \
-        CURRENT_PROJECT_VERSION="$build" \
-        TRESTLE_BUILD_DATE="$build_date"
+# --- Feeds -----------------------------------------------------------------
 
-    local plist="$archive/Products/Applications/$APP.app/Info.plist"
-    [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" == "$version" ]] || fail "the archive isn't version $version"
-    [[ "$(plutil -extract CFBundleVersion raw "$plist")" == "$build" ]] || fail "the archive isn't build $build"
-    [[ "$(plutil -extract TrestleBuildDate raw "$plist")" == "$build_date" ]] || fail "the archive has no build date"
+# Adds the Mac app's zip to its feed. generate_appcast pairs notes with an archive by file name, and
+# keeps the items already in the feed.
+add_to_mac_feed() {
+    local stage
+    stage="$(dirname "$MAC_ZIP")"
+    cp "$NOTES_TO_EMBED" "$stage/$APP-$VERSION.md"
+    [[ ! -f "$FEEDS/$MAC_FEED" ]] || cp "$FEEDS/$MAC_FEED" "$stage/appcast.xml"
+    "$SPARKLE_BIN/generate_appcast" \
+        --download-url-prefix "$MAC_DOWNLOADS/" \
+        --embed-release-notes \
+        --link "https://github.com/$GITHUB_REPO" \
+        -o "$stage/appcast.xml" \
+        "$stage"
+    cp "$stage/appcast.xml" "$FEEDS/$MAC_FEED"
+}
 
-    echo
-    read -r -p "Upload $APP $version ($build) to TestFlight for internal testers? An upload can't be undone. [y/N] " answer
-    [[ "$answer" == "y" || "$answer" == "Y" ]] || fail "cancelled; nothing was uploaded"
-
-    # Internal only: the iPhone and iPad app is never sent to App Review, and other people build
-    # their own (§2 of the plan).
-    cat > "$work_dir/ExportOptions.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>method</key><string>app-store-connect</string>
-    <key>destination</key><string>upload</string>
-    <key>signingStyle</key><string>automatic</string>
-    <key>uploadSymbols</key><true/>
-    <key>manageAppVersionAndBuildNumber</key><false/>
-    <key>testFlightInternalTestingOnly</key><true/>
-</dict>
-</plist>
-EOF
-
-    step "Uploading to TestFlight"
-    xcodebuild -exportArchive \
-        -archivePath "$archive" \
-        -exportOptionsPlist "$work_dir/ExportOptions.plist" \
-        -exportPath "$work_dir/export" \
-        "${auth[@]}"
-
-    cat <<EOF
-
-Uploaded $APP $version ($build). It shows in the TestFlight app once Apple has processed it, and
-stops opening on $(date -v+"${TESTFLIGHT_DAYS}"d "+%B %-d, %Y").
-EOF
+# Signs the two files named after the feed, x86_64's first, and adds them to it.
+add_to_linux_feed() {
+    local feed="$1" title="$2" x86="$3" arm="$4" x86_signature arm_signature
+    x86_signature="$("$SPARKLE_BIN/sign_update" -p "$x86")"
+    arm_signature="$("$SPARKLE_BIN/sign_update" -p "$arm")"
+    Scripts/release/add-to-linux-feed.py "$FEEDS/$feed" "$title" "$VERSION" "$LINUX_DOWNLOADS" "$NOTES_TO_EMBED" \
+        "x86_64=$x86=$x86_signature" "aarch64=$arm=$arm_signature"
 }
 
 # --- Arguments -------------------------------------------------------------
 
-rehearsal=""
+mode=release
 case "${1:-}" in
     store-key)
         [[ $# -eq 3 ]] || usage
         store_key "$2" "$3"
         exit 0
         ;;
-    --rehearsal)
-        rehearsal=1
-        shift
-        ;;
     --testflight)
-        [[ $# -eq 1 ]] || usage
-        send_to_testflight
-        exit 0
+        [[ $# -le 2 ]] || usage
+        [[ $# -eq 1 ]] || check_version "$2"
+        exec Scripts/release/testflight.sh "${@:2}"
+        ;;
+    --rehearsal | --rebuild)
+        mode="${1#--}"
+        shift
         ;;
 esac
 [[ $# -eq 1 ]] || usage
-readonly REHEARSAL="$rehearsal"
-readonly VERSION="$1"
+check_version "$1"
+readonly MODE="$mode" VERSION="$1"
+readonly TAG="v$VERSION"
+readonly NOTES="docs/release-notes/$VERSION.md"
 
-# CFBundleVersion is the version too, and Sparkle and the app's runner check compare it, so it
-# has to be plain numbers.
-[[ "$VERSION" =~ ^[0-9]{4}\.[0-9]+(\.[0-9]+)?$ ]] \
-    || fail "the version must be YYYY.N or YYYY.N.P, such as 2026.1, got '$VERSION'"
+# --- Rebuild ---------------------------------------------------------------
 
-# Written by hand, and published as-is: embedded in the appcast and used for the GitHub release.
-readonly RELEASE_NOTES_PATH="docs/release-notes/$VERSION.md"
-readonly RELEASE_NOTES="$REPO_ROOT/$RELEASE_NOTES_PATH"
+pkgbuild_value() {
+    sed -n "s/^$1=//p" "$ARCH_PACKAGING/PKGBUILD"
+}
 
-if [[ -n "$REHEARSAL" ]]; then
-    readonly WORK_DIR="$REPO_ROOT/build/rehearsal/$VERSION"
-    readonly APPCAST="$REPO_ROOT/build/rehearsal/appcast.xml"
-else
-    readonly WORK_DIR="$REPO_ROOT/build/release/$VERSION"
-    readonly APPCAST="$REPO_ROOT/docs/appcast.xml"
+if [[ "$MODE" == rebuild ]]; then
+    step "Checking prerequisites"
+    check_builders
+    [[ -z "$(git status --porcelain)" ]] || fail "the working tree has changes; commit or stash them first"
+    check_main
+    git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null || fail "$TAG isn't tagged"
+    [[ "$(pkgbuild_value pkgver)" == "$VERSION" ]] \
+        || fail "the PKGBUILD is at $(pkgbuild_value pkgver); only the latest release can be rebuilt"
+    pkgrel="$(($(pkgbuild_value pkgrel) + 1))"
+    work="$REPO_ROOT/build/release/$VERSION-$pkgrel"
+    rm -rf "$work"
+    export_source "$TAG" "$work/source"
+    # The tag's code, with main's packaging, whose ARCHIVE_DATE has the new Qt.
+    rm -rf "$work/source/Linux/packaging"
+    cp -R Linux/packaging "$work/source/Linux/packaging"
+    Scripts/release/linux.sh "$work/source" "$work/linux" "$VERSION" "$pkgrel" --arch-only
+    new_qt="$(sed -n 's/^_qt=//p' "$work/linux/arch/PKGBUILD")"
+    cp "$work/linux/arch/PKGBUILD" "$work/linux/arch/.SRCINFO" "$ARCH_PACKAGING/"
+    cat <<END
+
+Rebuilt the Arch package of $VERSION for Qt $new_qt. Publish it with:
+
+  gh release upload $TAG "$work/linux/"*.tar.zst --repo $GITHUB_REPO
+  git add $ARCH_PACKAGING && git commit -m "Rebuild Linux $VERSION for Qt $new_qt"
+  git push
+
+If you stop here, undo the PKGBUILD's changes with:
+
+  git checkout -- $ARCH_PACKAGING
+END
+    exit 0
 fi
-readonly EXPORTED="$WORK_DIR/export/$APP.app"
-readonly ZIP="$WORK_DIR/appcast/$APP-$VERSION.zip"
 
 # --- Preflight -------------------------------------------------------------
 
 step "Checking prerequisites"
-
-[[ -f "$SIGNING_CONFIG" ]] \
-    || fail "copy Apple/Configuration/Signing.template.xcconfig to Apple/Configuration/Signing.local.xcconfig and fill it in"
-readonly TEAM="$(signing_value DEVELOPMENT_TEAM)"
-readonly UPDATES_SITE="$(signing_value UPDATES_SITE)"
-[[ -n "$TEAM" ]] || fail "set DEVELOPMENT_TEAM in Apple/Configuration/Signing.local.xcconfig"
-[[ -n "$UPDATES_SITE" ]] || fail "set UPDATES_SITE in Apple/Configuration/Signing.local.xcconfig, or every release would never update"
-
-if [[ -z "$REHEARSAL" ]]; then
-    # This version's notes may be uncommitted, since they go in with the release commit.
-    [[ -z "$(git status --porcelain -uall | grep -v "^?? $RELEASE_NOTES_PATH\$")" ]] \
-        || fail "the working tree has changes; commit or stash them first"
-
-    branch="$(git rev-parse --abbrev-ref HEAD)"
-    upstream="$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)" \
-        || fail "$branch has no upstream branch, so there is nothing to tag against"
-
-    git fetch --quiet --tags
-
-    # The build number is the version, so a released version can never be rebuilt under the same name.
-    ! git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null \
-        || fail "v$VERSION is already tagged; pick a new version"
-
-    # The tag has to land on the commit this build came from, so nothing else may be unpushed.
-    [[ "$(git rev-list --count "$upstream..HEAD")" == "0" ]] \
-        || fail "$branch is ahead of $upstream; push before releasing"
-    [[ "$(git rev-list --count "HEAD..$upstream")" == "0" ]] \
-        || fail "$branch is behind $upstream; pull before releasing"
-fi
-
+check_builders
 security find-identity -v -p codesigning | grep -q "Developer ID Application" \
     || fail "no Developer ID Application certificate in the keychain (see Scripts/README.md)"
+check_update_key
 
-if [[ -z "$REHEARSAL" ]]; then
-    read_asc_key
-    notary_key=(--key "$asc_key_path" --key-id "$asc_key_id" --issuer "$asc_issuer_id")
-
-    # Apple's reason is the only clue to most refusals, such as an agreement waiting to be accepted.
-    if ! notary_check="$(xcrun notarytool history "${notary_key[@]}" --output-format json 2>&1)"; then
-        echo "$notary_check" >&2
-        fail "Apple's notary service turned down the API key in the Keychain (see Scripts/README.md)"
-    fi
+if [[ "$MODE" == rehearsal ]]; then
+    readonly WORK_DIR="$REPO_ROOT/build/rehearsal/$VERSION"
+    readonly FEEDS="$REPO_ROOT/build/rehearsal"
+    readonly MAC_DOWNLOADS="$REHEARSAL_URL/$VERSION/appcast"
+    readonly LINUX_DOWNLOADS="$REHEARSAL_URL/$VERSION/linux"
+    build_from=worktree
+    untested="$(untested_parts worktree)" || fail "couldn't read the test records"
+    [[ -z "$untested" ]] || printf 'A release of this code would be refused, since these have no passing test record:\n%s\n' "$(sed 's/^/  /' <<<"$untested")"
+else
+    readonly WORK_DIR="$REPO_ROOT/build/release/$VERSION"
+    readonly FEEDS="$REPO_ROOT/docs"
+    readonly MAC_DOWNLOADS="https://github.com/$GITHUB_REPO/releases/download/$TAG"
+    readonly LINUX_DOWNLOADS="$MAC_DOWNLOADS"
+    # This version's notes may be uncommitted, since they go in with the release commit.
+    [[ -z "$(git status --porcelain -uall | grep -v "^?? $NOTES\$")" ]] \
+        || fail "the working tree has changes; commit or stash them first"
+    check_main
+    # The build number is the version, so a released version can never be rebuilt under the same name.
+    ! git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null || fail "$TAG is already tagged; pick a new version"
+    build_from="$(git rev-parse HEAD)"
+    untested="$(untested_parts "$build_from")" || fail "couldn't read the test records"
+    [[ -z "$untested" ]] || fail "these haven't passed their tests as they are in this commit; run Scripts/build-and-test.sh there:
+$(sed 's/^/  /' <<<"$untested")"
+    check_notary_key
+    check_notes
 fi
-
-SPARKLE_BIN="$("$REPO_ROOT/Scripts/sparkle-tools.sh")"
-readonly SPARKLE_BIN
-SPARKLE_PUBLIC_KEY="$("$SPARKLE_BIN/generate_keys" -p 2>/dev/null)" \
-    || fail "no Sparkle signing key in the keychain (see Scripts/README.md)"
-readonly SPARKLE_PUBLIC_KEY
-
-# Last, so a run that stops here has already confirmed everything else is in order.
-if [[ -z "$REHEARSAL" ]]; then
-    if [[ ! -f "$RELEASE_NOTES" ]]; then
-        mkdir -p "$(dirname "$RELEASE_NOTES")"
-        : > "$RELEASE_NOTES"
-        cat <<EOF
-
-Everything else is ready, but $VERSION has no release notes. Write them in the file below and run
-this again. Sparkle shows them as Markdown when it offers the update.
-
-$RELEASE_NOTES
-
-EOF
-        exit 1
-    fi
-    [[ -n "$(tr -d '[:space:]' < "$RELEASE_NOTES")" ]] \
-        || fail "the release notes are empty; write them before releasing: $RELEASE_NOTES"
-fi
+readonly build_from
+readonly MAC_ZIP="$WORK_DIR/appcast/$APP-$VERSION.zip"
+readonly LINUX_DIR="$WORK_DIR/linux"
 
 # --- Build -----------------------------------------------------------------
 
 rm -rf "$WORK_DIR"
-mkdir -p "$WORK_DIR" "$(dirname "$ZIP")"
-
-if [[ -z "$REHEARSAL" ]]; then
-    step "Setting version $VERSION"
-    # CFBundleVersion is what Sparkle compares. Keeping it equal to the marketing version leaves one
-    # number to reason about, at the cost of needing a new version to rebuild a released one.
-    sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSION;/g" "$PBXPROJ"
-    sed -i '' -E "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $VERSION;/g" "$PBXPROJ"
-fi
-
-step "Archiving"
-# The version is also given here, so a rehearsal builds it without changing the project, and the
-# runner the build phase builds carries it too.
-xcodebuild archive \
-    -project "$PROJECT" \
-    -scheme "$APP" \
-    -configuration Release \
-    -destination "generic/platform=macOS" \
-    -archivePath "$WORK_DIR/$APP.xcarchive" \
-    -allowProvisioningUpdates \
-    -quiet \
-    MARKETING_VERSION="$VERSION" \
-    CURRENT_PROJECT_VERSION="$VERSION"
-
-step "Exporting a Developer ID build"
-# Written here, since the team ID stays out of the repository.
-cat > "$WORK_DIR/ExportOptions.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>destination</key><string>export</string>
-    <key>method</key><string>developer-id</string>
-    <key>signingStyle</key><string>automatic</string>
-    <key>teamID</key><string>$TEAM</string>
-</dict>
-</plist>
-EOF
-xcodebuild -exportArchive \
-    -archivePath "$WORK_DIR/$APP.xcarchive" \
-    -exportOptionsPlist "$WORK_DIR/ExportOptions.plist" \
-    -exportPath "$WORK_DIR/export" \
-    -allowProvisioningUpdates \
-    -quiet
-
-# --- Checks ----------------------------------------------------------------
-
-step "Checking the build"
-codesign --verify --deep --strict "$EXPORTED" || fail "the app's signature doesn't verify"
-check_signature "$EXPORTED" "$APP.app"
-check_signature "$EXPORTED/Contents/Helpers/trestle" "the runner"
-check_signature "$EXPORTED/Contents/Resources/lines/claude/claude-agent-acp" "the Claude adapter"
-# Under the hardened runtime, the adapter fails at startup without it (§5 of the plan).
-codesign --display --entitlements - --xml "$EXPORTED/Contents/Resources/lines/claude/claude-agent-acp" 2>/dev/null \
-    | grep -q "com.apple.security.cs.allow-jit" || fail "the Claude adapter isn't signed with allow-jit"
-
-[[ "$(info_value "$EXPORTED" CFBundleShortVersionString)" == "$VERSION" ]] || fail "the app isn't version $VERSION"
-[[ "$(info_value "$EXPORTED" CFBundleVersion)" == "$VERSION" ]] || fail "the app's build isn't $VERSION"
-# The app compares the runner's build with its own, and would ask to update a runner without one
-# after every update.
-[[ "$("$EXPORTED/Contents/Helpers/trestle")" == "trestle $VERSION (build $VERSION)" ]] \
-    || fail "the runner isn't version and build $VERSION"
-
-# A build without these never updates, and one with another key refuses every update it's offered.
-[[ "$(info_value "$EXPORTED" SUPublicEDKey)" == "$SPARKLE_PUBLIC_KEY" ]] \
-    || fail "the app's SUPublicEDKey doesn't match the Sparkle key in the keychain; check UPDATES_PUBLIC_KEY in Apple/Configuration/Signing.local.xcconfig"
-[[ "$(info_value "$EXPORTED" SUFeedURL)" == "https://$UPDATES_SITE/appcast.xml" ]] \
-    || fail "the app's feed is '$(info_value "$EXPORTED" SUFeedURL)'; check UPDATES_SITE in Apple/Configuration/Signing.local.xcconfig"
-
-# --- Notarize --------------------------------------------------------------
-
-if [[ -z "$REHEARSAL" ]]; then
-    submission="$WORK_DIR/$APP-notarization.zip"
-
-    step "Notarizing (this waits for Apple)"
-    # Plain `zip` drops the symlinks a signed bundle needs. The extended attributes macOS adds, such
-    # as com.apple.provenance, are left out: ditto stores them as `._` files, which unzip tools other
-    # than Archive Utility write out as real files, and Gatekeeper rejects those as unsealed contents.
-    ditto -c -k --norsrc --noextattr --noacl --keepParent "$EXPORTED" "$submission"
-    xcrun notarytool submit "$submission" "${notary_key[@]}" --wait
-
-    step "Stapling"
-    xcrun stapler staple "$EXPORTED"
-    xcrun stapler validate "$EXPORTED"
-    spctl --assess --type exec --verbose=2 "$EXPORTED"
-fi
-
-# --- Zip -------------------------------------------------------------------
-
-step "Zipping"
-# The ticket has to be inside the zip Sparkle and browsers download, so it's made from the
-# stapled app.
-ditto -c -k --norsrc --noextattr --noacl --keepParent "$EXPORTED" "$ZIP"
-
-step "Checking the zip as a downloader's Mac would"
-[[ "$(zipinfo -1 "$ZIP" | grep -c '\._' || true)" == "0" ]] || fail "the zip holds ._ files, which Gatekeeper rejects"
-unzipped="$WORK_DIR/unzipped"
-rm -rf "$unzipped"
-mkdir -p "$unzipped"
-unzip -q "$ZIP" -d "$unzipped"
-codesign --verify --deep --strict "$unzipped/$APP.app" || fail "the unzipped app's signature doesn't verify"
-if [[ -z "$REHEARSAL" ]]; then
-    xattr -w com.apple.quarantine "0081;00000000;Safari;" "$unzipped/$APP.app"
-    spctl -a -vv -t exec "$unzipped/$APP.app" 2>&1 | tee "$WORK_DIR/gatekeeper.log"
-    grep -q "accepted" "$WORK_DIR/gatekeeper.log" || fail "Gatekeeper doesn't accept the downloaded app"
-fi
-rm -rf "$unzipped"
-
-# --- Appcast ---------------------------------------------------------------
-
-step "Adding $VERSION to the appcast"
-stage="$(dirname "$ZIP")"
-# generate_appcast pairs notes with an archive by file name, and keeps the items already in the
-# appcast.
-if [[ -n "$REHEARSAL" ]]; then
-    echo "Rehearsal of $VERSION." > "$stage/$APP-$VERSION.md"
-    download_prefix="$REHEARSAL_URL/$VERSION/appcast/"
+mkdir -p "$WORK_DIR/appcast"
+if [[ -f "$NOTES" ]]; then
+    cp "$NOTES" "$WORK_DIR/notes.md"
 else
-    cp "$RELEASE_NOTES" "$stage/$APP-$VERSION.md"
-    download_prefix="https://github.com/$GITHUB_REPO/releases/download/v$VERSION/"
+    printf 'Rehearsal of %s.\n' "$VERSION" > "$WORK_DIR/notes.md"
 fi
-mkdir -p "$(dirname "$APPCAST")"
-[[ -f "$APPCAST" ]] && cp "$APPCAST" "$stage/appcast.xml"
+readonly NOTES_TO_EMBED="$WORK_DIR/notes.md"
 
-"$SPARKLE_BIN/generate_appcast" \
-    --download-url-prefix "$download_prefix" \
-    --embed-release-notes \
-    --link "https://github.com/$GITHUB_REPO" \
-    -o "$stage/appcast.xml" \
-    "$stage"
+step "Preparing the sources"
+# One copy each, since both builds write the transcript's bundle and the runner into theirs.
+export_source "$build_from" "$WORK_DIR/mac-source"
+export_source "$build_from" "$WORK_DIR/linux-source"
 
-cp "$stage/appcast.xml" "$APPCAST"
+step "Building for the Mac and Linux, with logs in $WORK_DIR"
+SECONDS=0
+mac_options=()
+[[ "$MODE" != rehearsal ]] || mac_options=(--rehearsal)
+time_taken() { printf '%d:%02d' $((SECONDS / 60)) $((SECONDS % 60)); }
+(
+    Scripts/release/mac.sh "$WORK_DIR/mac-source" "$WORK_DIR/mac" "$VERSION" "$MAC_ZIP" ${mac_options[@]+"${mac_options[@]}"} \
+        >"$WORK_DIR/mac.log" 2>&1
+    echo "built the Mac app in $(time_taken)"
+) &
+mac_build=$!
+(
+    Scripts/release/linux.sh "$WORK_DIR/linux-source" "$LINUX_DIR" "$VERSION" 1 >"$WORK_DIR/linux.log" 2>&1
+    echo "built for Linux in $(time_taken)"
+) &
+linux_build=$!
+stop_tree() {
+    local child
+    for child in $(pgrep -P "$1"); do stop_tree "$child"; done
+    kill "$1" 2>/dev/null || true
+}
+# Only the Linux build's own script is told to stop, since it takes its containers with it.
+stop_builds() {
+    trap - INT TERM
+    stop_tree "$mac_build"
+    pkill -TERM -P "$linux_build" || true
+    wait
+    exit 130
+}
+trap stop_builds INT TERM
 
-# --- Next steps ------------------------------------------------------------
+failed=""
+wait "$mac_build" || failed+=" mac"
+wait "$linux_build" || failed+=" linux"
+trap - INT TERM
+for name in $failed; do
+    echo "error: the build failed; the end of $WORK_DIR/$name.log:" >&2
+    tail -n 40 "$WORK_DIR/$name.log" >&2
+done
+[[ -z "$failed" ]] || exit 1
+# Gigabytes, and nothing after this reads them.
+rm -rf "$WORK_DIR/mac-source" "$WORK_DIR/linux-source" "$WORK_DIR/mac/DerivedData"
 
-bundle_id="$(info_value "$EXPORTED" CFBundleIdentifier)"
+# --- The release commit's changes ------------------------------------------
 
-if [[ -n "$REHEARSAL" ]]; then
-    cat <<EOF
+if [[ "$MODE" == release ]]; then
+    [[ "$(git rev-parse HEAD)" == "$build_from" ]] \
+        || fail "main moved during the build, so the release commit would hold code that wasn't built; run this again"
+    [[ -z "$(git status --porcelain -- "$PBXPROJ" docs "$ARCH_PACKAGING" | grep -v "^?? $NOTES\$")" ]] \
+        || fail "the files the release writes changed during the build; undo that and run this again"
+    cmp -s "$NOTES" "$NOTES_TO_EMBED" || fail "the release notes changed during the build; run this again"
+fi
 
-Built rehearsal $VERSION in $WORK_DIR. Nothing was notarized, committed, or published.
+step "Signing the updates and adding them to the feeds"
+add_to_mac_feed
+add_to_linux_feed "$LINUX_FEED" "Trestle for Linux" \
+    "$LINUX_DIR/Trestle-$VERSION-x86_64.AppImage" "$LINUX_DIR/Trestle-$VERSION-aarch64.AppImage"
+add_to_linux_feed "$RUNNER_FEED" "trestle for Linux" \
+    "$LINUX_DIR/trestle-runner-$VERSION-x86_64.tar.gz" "$LINUX_DIR/trestle-runner-$VERSION-aarch64.tar.gz"
 
-To install it, as a first install would, quit Trestle and run:
+if [[ "$MODE" == rehearsal ]]; then
+    bundle_id="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$WORK_DIR/mac/export/$APP.app/Contents/Info.plist")"
+    cat <<END
 
-  ditto "$EXPORTED" /Applications/$APP.app
+Built rehearsal $VERSION in $WORK_DIR, in $(time_taken). Nothing was notarized, committed, or published.
 
-To have the installed app update from the rehearsal appcast instead of the published one, point it
-there, then serve the appcast on this Mac's loopback address while you try the update. The server
-keeps the terminal until you stop it with Control-C, so run it last, or in a terminal of its own:
+To install it on this Mac, as a first install would, quit Trestle and run:
 
-  defaults write $bundle_id SUFeedURL "$REHEARSAL_URL/appcast.xml"
+  ditto "$WORK_DIR/mac/export/$APP.app" /Applications/$APP.app
+
+To have an installed copy update from the rehearsal's feeds instead of the published ones, serve
+them on this Mac's loopback address. The server keeps the terminal until you stop it with Control-C:
+
   python3 -m http.server --bind 127.0.0.1 --directory "$REPO_ROOT/build/rehearsal" $REHEARSAL_PORT
 
-and to go back to the published one:
+On this Mac, point the app there, and afterward back to the published feed:
 
+  defaults write $bundle_id SUFeedURL "$REHEARSAL_URL/$MAC_FEED"
   defaults delete $bundle_id SUFeedURL
-EOF
+
+On $LINUX_HOST, reach the server through SSH, and start the AppImage with the feed's address:
+
+  ssh -N -R $REHEARSAL_PORT:127.0.0.1:$REHEARSAL_PORT $LINUX_HOST
+  env TRESTLE_UPDATES_FEED_URL=$REHEARSAL_URL/$LINUX_FEED ./Trestle.AppImage
+END
     exit 0
 fi
 
-cat <<EOF
+step "Writing $VERSION into the project and the PKGBUILD"
+# CFBundleVersion is what Sparkle compares. Keeping it equal to the marketing version leaves one
+# number to reason about, at the cost of needing a new version to rebuild a released one.
+sed -i '' -E \
+    -e "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSION;/g" \
+    -e "s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $VERSION;/g" "$PBXPROJ"
+cp "$LINUX_DIR/arch/PKGBUILD" "$LINUX_DIR/arch/.SRCINFO" "$ARCH_PACKAGING/"
 
-Built and notarized $APP $VERSION.
+cat <<END
 
-  $ZIP
+Built Trestle $VERSION for every platform, in $(time_taken):
 
-Publish in this order. The tag lands on the release commit, and the download goes live before the
-appcast points at it:
+  $MAC_ZIP
+$(ls "$LINUX_DIR"/*"$VERSION"* | sed 's/^/  /')
 
-  git add "$PBXPROJ" docs && git commit -m "Release $VERSION"
-  git tag v$VERSION
-  git push origin v$VERSION
-  gh release create v$VERSION "$ZIP" --repo $GITHUB_REPO --title "$VERSION" --verify-tag --notes-file $RELEASE_NOTES_PATH
-  git push
+Publish in this order. The files wait in a draft, and main and the tag go up together or not at all:
 
-If you stop here, undo the version and the appcast entry with:
+  git add "$PBXPROJ" docs $ARCH_PACKAGING && git commit -m "Release $VERSION"
+  git tag $TAG
+  gh release create $TAG "$MAC_ZIP" "$LINUX_DIR/"*$VERSION* --repo $GITHUB_REPO --draft --target main --title "$VERSION" --notes-file $NOTES
+  git push --atomic origin main $TAG
+  gh release edit $TAG --repo $GITHUB_REPO --draft=false
 
-  git checkout -- "$PBXPROJ" docs
+Then send $VERSION for iPhone and iPad to TestFlight, from the tag:
 
-Then send $VERSION for iPhone and iPad to TestFlight from the release commit:
+  Scripts/release.sh --testflight $VERSION
 
-  Scripts/release.sh --testflight
-EOF
+If you stop before committing, undo the changes with:
+
+  git checkout -- "$PBXPROJ" docs $ARCH_PACKAGING
+
+If the push is refused because something else reached main, delete the draft, the tag, and the
+commit, then pull and release again. The notes stay:
+
+  gh release delete $TAG --repo $GITHUB_REPO --yes
+  git tag -d $TAG
+  git reset HEAD~1 && git checkout -- "$PBXPROJ" docs $ARCH_PACKAGING
+END

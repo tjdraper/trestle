@@ -42,5 +42,9 @@ endif()
 
 add_subdirectory(src)
 
-enable_testing()
-add_subdirectory(tests)
+# Off in a release's builds, since Scripts/release.sh takes only code that has passed its tests.
+option(TRESTLE_TESTS "Build the tests" ON)
+if(TRESTLE_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

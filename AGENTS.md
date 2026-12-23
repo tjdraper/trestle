@@ -142,7 +142,7 @@ Keys and secrets:
 
 Every build has zero warnings: compiler, SwiftLint, golangci-lint, `clang-tidy`, `qmllint`, Biome, and `tsc` alike. The app builds for macOS and iOS, TrestleKit for both, and the `trestle` binary for macOS, with cgo allowed, and for Linux on x86_64 and arm64 with `CGO_ENABLED=0`. The Linux app builds on Clu and in the Ubuntu 22.04 container (`Linux/AGENTS.md`).
 
-`Scripts/build-and-test.sh` runs every build, lint, and test the computer it runs on can, and fails on any warning: the Apple app on a Mac, the Linux app on Linux, and the Go module and the transcript on both. It uses its own derived data under `build/` and treats compiler warnings as errors, so a warning can't hide behind an incremental build. Run it before reporting work as complete, on Ivy and, when the work touches the Linux app or the Linux runner, on Clu.
+`Scripts/build-and-test.sh` runs every build, lint, and test the computer it runs on can, and fails on any warning: the Apple app on a Mac, the Linux app on Linux, and the Go module and the transcript on both. It uses its own derived data under `build/` and treats compiler warnings as errors, so a warning can't hide behind an incremental build. Run it before reporting work as complete, on Ivy and, when the work touches the Linux app or the Linux runner, on Clu. It records the code that passes, and skips a part whose files already have, unless given `--again`. The pre-commit hook in `Scripts/hooks/` and the release refuse code without a record (`Scripts/README.md`). Never commit with `--no-verify` unless the user asks.
 
 The Xcode `BuildProject` MCP tool builds whichever scheme and destination Xcode currently has selected, and there is no reliable way to detect which platform that was. Don't rely on it; use the script or `xcodebuild` from the command line.
 
@@ -205,7 +205,7 @@ Most of what the runner does happens while nobody is looking, so it records what
 - The runner logs to standard error, and also to the unified log on the Mac, under the subsystem `trestle.runner`. Its lines are all marked public, so what it logs has to follow the rules above. Read them with `log show --info --last 1h --predicate 'subsystem == "trestle.runner"'`, or `log stream` with the same arguments.
 - On Linux, systemd passes the runner's standard error to the journal, each line with its level as a priority. Read it with `journalctl --user -u trestle-runner`.
 - On the Mac, `Trestle.app` carries the runner and registers it as a LaunchAgent with `SMAppService`, labelled `<bundle ID>.runner`. `Scripts/bundle-runner.sh`, a build phase, builds and signs it into the app. `Scripts/install-test-build.sh --mac-installed` installs a Developer ID build and restarts the runner it carries.
-- On Linux, `trestle runner install` runs the runner at login as a `systemd --user` unit with lingering. Install it with `Scripts/install-test-build.sh --runner`, which installs the static build from `Scripts/build-runner-linux.sh`, made in the Ubuntu 22.04 container, to `~/.local/share/trestle-dev`. `trestle runner uninstall` removes it.
+- On Linux, `trestle runner install` runs the runner at login as a `systemd --user` unit with lingering. Install it with `Scripts/install-test-build.sh --runner`, which installs the static build from `Scripts/build-runner-linux.sh`, to `~/.local/share/trestle-dev`. `trestle runner uninstall` removes it.
 
 ## Swift 6 Concurrency
 

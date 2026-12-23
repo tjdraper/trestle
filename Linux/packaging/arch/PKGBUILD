@@ -1,7 +1,7 @@
 # Maintainer: TJ Draper
 #
 # A binary package: it installs the release's build for this computer's
-# architecture, made by Scripts/release-linux.sh, which also writes pkgver,
+# architecture, made by Scripts/release.sh, which also writes pkgver,
 # pkgrel, and _qt. The build uses the system's Qt, so it needs at least the Qt
 # minor it was built against. It never updates itself; pacman does.
 

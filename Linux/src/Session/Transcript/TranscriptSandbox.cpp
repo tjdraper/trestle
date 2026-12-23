@@ -40,7 +40,11 @@ void TranscriptSandbox::check(qint64 pid) {
     if (pid <= 0 || m_isPartial) {
         return;
     }
-    if (hasOwnUserNamespace(m_procRoot, pid) == false) {
+    const std::optional<bool> isWhole = hasOwnUserNamespace(m_procRoot, pid);
+    if (isWhole == true) {
+        // `bin/check-appimage` waits for this line.
+        qCInfo(lcTranscript) << "A transcript page loaded in the whole sandbox";
+    } else if (isWhole == false) {
         qCWarning(lcTranscript) << "A transcript page runs without its namespace sandbox, under its seccomp filter alone";
         m_isPartial = true;
         emit changed();

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds a Release of the app, runs its tests, and packs what it installs, with the runner and the
+# Builds a Release of the app, without its tests, and packs what it installs, with the runner and the
 # Claude line's folder, into the tarball the Arch package is made from: usr/ as it lands on the
 # computer, and LICENSE for the PKGBUILD to install.
 #
@@ -20,10 +20,9 @@ RUNNER_DIR="${RUNNER_DIR:-$ROOT/../build/runner-linux/$(uname -m)}"
 
 # clang-tidy runs in Clu's Debug build; a release only needs to compile. The linker
 # flags are the hardening and trimming Arch's makepkg.conf gives its own packages.
-cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRESTLE_CLANG_TIDY=OFF \
+cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DTRESTLE_CLANG_TIDY=OFF -DTRESTLE_TESTS=OFF \
     -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_EXE_LINKER_FLAGS="-Wl,--as-needed -Wl,-z,relro -Wl,-z,now" >/dev/null
 cmake --build "$BUILD_DIR"
-QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD_DIR" --output-on-failure
 
 rm -rf "$STAGE"
 DESTDIR="$STAGE" cmake --install "$BUILD_DIR" --strip >/dev/null

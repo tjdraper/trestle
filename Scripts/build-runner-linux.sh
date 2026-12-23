@@ -1,8 +1,7 @@
 #!/bin/bash
 #
-# Builds the static trestle binary for Linux on x86_64 and arm64 in the Ubuntu 22.04 container
-# the Linux app is built in, and puts each next to the Claude line and that architecture's
-# adapter, as the runner finds them:
+# Builds the static trestle binary for Linux on x86_64 and arm64, on a Mac or on Linux, and puts
+# each next to the Claude line and that architecture's adapter, as the runner finds them:
 #
 #   build/runner-linux/<x86_64|aarch64>/trestle
 #   build/runner-linux/<x86_64|aarch64>/lines/claude/{claude-agent-acp,manifest.json,plugin/}
@@ -17,26 +16,21 @@ set -euo pipefail
 
 cd -P "$(dirname "$0")/.."
 
+# The packages keep the modes these files are made with, and everyone has to be able to run them.
+umask 022
+
 version="${1:-$(git describe --tags --always --dirty)}"
 out="build/runner-linux"
-image="trestle-ubuntu-22.04:qt-6.12.1-go-1.27.5-ssl"
 
-docker image inspect "$image" > /dev/null 2>&1 ||
-    docker build -t "$image" Linux/packaging/ubuntu-22.04
-
-# Go's caches live in the build folder, so a second run downloads and compiles only what changed.
-docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
-    --env GOMODCACHE=/src/build/go-ubuntu/mod --env GOCACHE=/src/build/go-ubuntu/cache \
-    --env CGO_ENABLED=0 --env GOOS=linux \
-    --volume "$PWD:/src" --workdir /src/Runner "$image" \
-    sh -c '
-        set -eu
-        for arch in amd64:x86_64 arm64:aarch64; do
-            GOARCH="${arch%%:*}" go build -trimpath -buildvcs=false \
-                -ldflags "-X main.version=$1 -X main.updatesFeed=$3 -X main.updatesKey=$4" \
-                -o "/src/$2/${arch##*:}/trestle" ./cmd/trestle
-        done
-    ' build "$version" "$out" "${TRESTLE_UPDATES_FEED:-}" "${TRESTLE_UPDATES_KEY:-}"
+# The Go that Runner/go.mod names, whatever this computer has, so every build of a version is the
+# same. The binary links nothing, so it doesn't matter which system builds it.
+GOTOOLCHAIN="go$(sed -n 's/^go //p' Runner/go.mod)"
+export GOTOOLCHAIN CGO_ENABLED=0 GOOS=linux
+for arch in amd64:x86_64 arm64:aarch64; do
+    (cd Runner && GOARCH="${arch%%:*}" go build -trimpath -buildvcs=false \
+        -ldflags "-X main.version=$version -X main.updatesFeed=${TRESTLE_UPDATES_FEED:-} -X main.updatesKey=${TRESTLE_UPDATES_KEY:-}" \
+        -o "../$out/${arch##*:}/trestle" ./cmd/trestle)
+done
 
 Scripts/fetch-claude-adapter.sh linux-x64 "$out/x86_64/lines/claude"
 Scripts/fetch-claude-adapter.sh linux-arm64 "$out/aarch64/lines/claude"

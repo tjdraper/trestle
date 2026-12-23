@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # Makes the base image the aarch64 build's Dockerfile starts from: Arch Linux ARM's root
 # filesystem, checked against its build key, imported as archlinuxarm-rootfs:latest. Arch Linux
-# ARM publishes no container image of its own. Run on Ivy, where Scripts/release-linux.sh
-# sends it when the image is missing:
-#
-#   ssh ivy bash -s < Linux/packaging/arch/aarch64/import-rootfs
+# ARM publishes no container image of its own. Scripts/release.sh runs it on Ivy when the image is missing.
 set -euo pipefail
 
 readonly URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz

@@ -1,0 +1,55 @@
+#!/bin/sh
+# Starts an AppImage once, with no display, and fails unless it can read a keyring. libsecret is the
+# computer's own, so it loads only when the libraries bundled beside it suit the computer's. Run it
+# on a computer newer than the container that built the AppImage, where the two can differ.
+#
+#   bin/check-appimage-keyring <file.AppImage>
+#
+# The keyring, the session bus, and every folder are its own. On the computer's, it would load the
+# real pairing keys, and hand over to a Trestle that's already open.
+set -eu
+
+APPIMAGE="$(realpath -- "${1:?usage: bin/check-appimage-keyring <file.AppImage>}")"
+for tool in dbus-run-session gnome-keyring-daemon; do
+    command -v "$tool" >/dev/null || { echo "error: checking the keyring needs $tool" >&2; exit 1; }
+done
+
+WORK="$(mktemp -d)"
+READ='trestle.runners: Read 0 paired runners, keyring status 0'
+mkdir -m 700 "$WORK/home" "$WORK/run"
+
+# The feed is an address nothing answers, so the check doesn't ask the published one for updates.
+# `timeout` passes the signal that stops it on to everything it started.
+env -i PATH="$PATH" LANG="${LANG:-C.UTF-8}" HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" TMPDIR="$WORK" \
+    QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 TRESTLE_UPDATES_FEED_URL=http://127.0.0.1:9/ \
+    timeout 60 dbus-run-session -- sh -c '
+        printf check | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+        "$1"' check "$APPIMAGE" >"$WORK/log" 2>&1 &
+SESSION=$!
+
+stop_app() {
+    kill "$SESSION" 2>/dev/null || true
+    wait "$SESSION" 2>/dev/null || true
+    for _ in 1 2 3 4 5; do
+        rm -rf "$WORK" 2>/dev/null && return
+        sleep 1
+    done
+    echo "warning: couldn't remove $WORK" >&2
+}
+trap stop_app EXIT
+
+for _ in $(seq 100); do
+    if grep -qF 'trestle.runners: Read ' "$WORK/log"; then
+        break
+    fi
+    kill -0 "$SESSION" 2>/dev/null || break
+    sleep 0.5
+done
+if grep -qF "$READ" "$WORK/log"; then
+    echo "$(basename -- "$APPIMAGE") reads the keyring"
+    exit 0
+fi
+echo "error: $(basename -- "$APPIMAGE") couldn't read the keyring:" >&2
+# The desktop portal, with no desktop, says a lot about nothing.
+grep -vE 'dbus-daemon|xdg-desktop-portal|^$' "$WORK/log" >&2 || true
+exit 1

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Starts an AppImage once, with no display, and fails unless it loads a transcript page in the
+# whole of Chromium's sandbox. A release's builds run no tests, so this is what shows that what was
+# packaged starts on its architecture.
+#
+#   bin/check-appimage <file.AppImage>
+#
+# Runs as a normal user in the AppImage image, started with `--security-opt seccomp=unconfined`,
+# since Docker's own filter refuses the user namespaces the sandbox is made of.
+set -eu
+
+APPIMAGE="$(realpath -- "${1:?usage: bin/check-appimage <file.AppImage>}")"
+WORK="$(mktemp -d)"
+LOADED='trestle.transcript: A transcript page loaded in the whole sandbox'
+
+mkdir -m 700 "$WORK/home" "$WORK/run"
+# The feed is an address nothing answers, so a build doesn't ask the published one for updates.
+env HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" TMPDIR="$WORK" QT_QPA_PLATFORM=offscreen \
+    QT_FORCE_STDERR_LOGGING=1 TRESTLE_UPDATES_FEED_URL=http://127.0.0.1:9/ \
+    "$APPIMAGE" >"$WORK/log" 2>&1 &
+APP=$!
+
+# Chromium's processes outlive the app for a moment and still write to the folder, and failing to
+# remove it says nothing about the AppImage.
+stop_app() {
+    kill "$APP" 2>/dev/null || true
+    wait "$APP" 2>/dev/null || true
+    for _ in 1 2 3 4 5; do
+        rm -rf "$WORK" 2>/dev/null && return
+        sleep 1
+    done
+    echo "warning: couldn't remove $WORK" >&2
+}
+trap stop_app EXIT
+
+for _ in $(seq 120); do
+    if grep -qF "$LOADED" "$WORK/log"; then
+        echo "$(basename -- "$APPIMAGE") starts and loads a transcript page in the whole sandbox"
+        exit 0
+    fi
+    kill -0 "$APP" 2>/dev/null || break
+    sleep 0.5
+done
+echo "error: $(basename -- "$APPIMAGE") didn't load a transcript page in the whole sandbox:" >&2
+cat "$WORK/log" >&2
+exit 1

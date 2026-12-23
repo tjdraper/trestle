@@ -7,14 +7,29 @@
 # arm64 without cgo, and checks, bundles, and tests the transcript.
 # On a Mac: also lints the Go module for macOS and builds the binary for it, builds the app for
 # macOS and the iOS Simulator and TrestleKit for the iOS Simulator, and runs TrestleKit's tests.
-# On Linux: also builds and tests the Linux app, on this computer and in the Ubuntu 22.04 container.
+# On Linux: also builds and tests the Linux app, on this computer and in the Ubuntu 22.04 container,
+# where it's a Release build, as the AppImage's is.
 #
-# Usage: Scripts/build-and-test.sh
+# It runs in parts: the runner, the transcript, and this computer's app. Each part that passes is
+# recorded with a hash of the files it tests (tested-code.sh), for the pre-commit hook and the
+# release to check, and is skipped until one of those files changes.
+#
+# Usage: Scripts/build-and-test.sh [--again]
+#   --again   also runs the parts whose files have already passed
 
 set -uo pipefail
 
 # The real path, without symlinks, so every run reaches the same build folder by the same path.
 cd -P "$(dirname "$0")/.."
+# shellcheck source=Scripts/tested-code.sh
+source Scripts/tested-code.sh
+
+again=
+case "$*" in
+    "") ;;
+    --again) again=1 ;;
+    *) sed -n '/^# Usage:/,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac
 
 project="Apple/Trestle.xcodeproj"
 build_dir="build/build-and-test"
@@ -22,11 +37,11 @@ build_dir="build/build-and-test"
 # Its own derived data, so the warnings-as-errors settings below don't invalidate Xcode's builds.
 derived_data="$build_dir/DerivedData"
 
-case "$(uname -s)" in
-    Darwin) platform=mac ;;
-    Linux) platform=linux ;;
-    *) echo "error: Trestle builds on macOS and Linux only" >&2; exit 1 ;;
-esac
+platform="$(this_platform)"
+if [[ -z $platform ]]; then
+    echo "error: Trestle builds on macOS and Linux only" >&2
+    exit 1
+fi
 
 if [[ $platform == mac && ! -f Apple/Configuration/Signing.local.xcconfig ]]; then
     echo "error: copy Apple/Configuration/Signing.template.xcconfig to Apple/Configuration/Signing.local.xcconfig and fill it in" >&2
@@ -110,32 +125,60 @@ run_xcode_step() {
 
 runner_out="$PWD/$build_dir/runner"
 
-run_step go-test Runner go test -race ./...
-run_step go-lint-linux Runner env GOOS=linux golangci-lint run ./...
+test_runner() {
+    run_step go-test Runner go test -race ./...
+    run_step go-lint-linux Runner env GOOS=linux golangci-lint run ./...
 
-# The Linux binary is static, so it runs on any distribution. cgo is for the Mac only.
-run_step go-build-linux-x86 Runner env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$runner_out/linux-x86_64/trestle" ./cmd/trestle
-run_step go-build-linux-arm Runner env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o "$runner_out/linux-aarch64/trestle" ./cmd/trestle
+    # The Linux binary is static, so it runs on any distribution. cgo is for the Mac only.
+    run_step go-build-linux-x86 Runner env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$runner_out/linux-x86_64/trestle" ./cmd/trestle
+    run_step go-build-linux-arm Runner env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o "$runner_out/linux-aarch64/trestle" ./cmd/trestle
 
-run_step transcript-install Transcript npm ci --no-audit --no-fund
-run_step transcript-check Transcript npm run check
-run_step transcript-build Transcript npm run build
-run_step transcript-test Transcript npm test
+    if [[ $platform == mac ]]; then
+        run_step go-lint-macos Runner golangci-lint run ./...
+        run_step go-build-macos Runner go build -o "$runner_out/macos/trestle" ./cmd/trestle
+    fi
+}
 
-if [[ $platform == mac ]]; then
-    run_step go-lint-macos Runner golangci-lint run ./...
-    run_step go-build-macos Runner go build -o "$runner_out/macos/trestle" ./cmd/trestle
+test_transcript() {
+    run_step transcript-install Transcript npm ci --no-audit --no-fund
+    run_step transcript-check Transcript npm run check
+    run_step transcript-build Transcript npm run build
+    run_step transcript-test Transcript npm test
+}
 
+test_apple() {
     run_xcode_step trestle-macos -scheme Trestle -destination "platform=macOS" -configuration Debug build
     run_xcode_step trestle-ios -scheme Trestle -destination "generic/platform=iOS Simulator" -configuration Debug build
     run_xcode_step trestle-tests -scheme Trestle -destination "platform=macOS" test
     run_xcode_step trestlekit-ios -scheme TrestleKit -destination "generic/platform=iOS Simulator" -configuration Debug build
     run_xcode_step trestlekit-tests -scheme TrestleKit -destination "platform=macOS" test
-else
+}
+
+test_linux() {
     # Warnings are errors in the Linux app's own build, so sharing its build folders with bin/build
     # can't let a warning pass once its file is cached.
     run_step linux-test Linux bin/test
     run_step linux-ubuntu Linux bin/test --ubuntu
-fi
+}
 
-exit $failed
+failed_parts=0
+for part in $(tested_parts "$platform"); do
+    title="$(part_title "$part")"
+    code="$(code_hashes worktree "$part")" || exit 1
+    if [[ -z $again ]] && has_record "$part" "$code"; then
+        echo "Skipping $title, which has passed as it is. Run with --again to test it anyway."
+        continue
+    fi
+
+    failed=0
+    "test_$part"
+    if [[ $failed -ne 0 ]]; then
+        failed_parts=1
+    elif [[ "$(code_hashes worktree "$part")" == "$code" ]]; then
+        add_record "$part" "$code"
+    else
+        echo "note: files changed while $title was being tested, so this pass isn't recorded. Run it again before you commit." >&2
+    fi
+done
+
+exit $failed_parts

@@ -2,6 +2,19 @@
 # Clu, the containers, and the release build use the same versions, and a distribution
 # moving any of them can't stop the app starting. EXCLUDE_FROM_ALL keeps their headers and
 # libraries out of the install tree the packages are made from.
+#
+# The release's container images hold them already built, by packaging/libraries, from this same
+# file, and name the folder in TRESTLE_LIBRARIES.
+if(DEFINED ENV{TRESTLE_LIBRARIES})
+    list(PREPEND CMAKE_PREFIX_PATH $ENV{TRESTLE_LIBRARIES})
+    find_package(QCoro6 REQUIRED COMPONENTS Core Network DBus)
+    find_package(Qt6Keychain REQUIRED)
+    find_package(ZXing REQUIRED)
+    # Installed, ZXing's headers are found only as <ZXing/…>, and from source only without the folder.
+    target_include_directories(ZXing::ZXing INTERFACE $ENV{TRESTLE_LIBRARIES}/include/ZXing)
+    return()
+endif()
+
 include(FetchContent)
 
 set(BUILD_SHARED_LIBS OFF)

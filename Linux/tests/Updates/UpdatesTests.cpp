@@ -1,11 +1,14 @@
 #include "Runners/ThisComputer/RunnerFiles.h"
 #include "Updates/Appcast.h"
+#include "Updates/ReleaseNotes.h"
 #include "Updates/UpdateSignature.h"
 
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextBlock>
+#include <QTextDocument>
 
 #include <array>
 #include <memory>
@@ -19,6 +22,8 @@ const QByteArray feed = "<?xml version='1.0' encoding='UTF-8'?>\n"
                         "        <title>Trestle for Linux</title>\n"
                         "        <item>\n"
                         "            <sparkle:version>2026.9</sparkle:version>\n"
+                        "            <description sparkle:format='markdown'><![CDATA[### Added\n\n"
+                        "- Faster & <b>smaller</b>\n]]></description>\n"
                         "            <enclosure sparkle:os='linux-x86_64' url='https://example.com/Trestle-2026.9-x86_64.AppImage' "
                         "length='10' sparkle:edSignature='c2ln'/>\n"
                         "            <enclosure sparkle:os='linux-aarch64' url='https://example.com/Trestle-2026.9-aarch64.AppImage' "
@@ -72,6 +77,17 @@ QByteArray read(const QString& path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
+bool hasImage(const QTextDocument& document) {
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto each = block.begin(); !each.atEnd(); ++each) {
+            if (each.fragment().charFormat().isImageFormat()) {
+                return true;
+            }
+        }
+    }
+    return document.toHtml().contains(u"<img");
+}
+
 } // namespace
 
 class UpdatesTests : public QObject {
@@ -87,6 +103,35 @@ private slots:
         QCOMPARE(items.first().version, QStringLiteral("2026.9"));
         QCOMPARE(items.first().download, QUrl(QStringLiteral("https://example.com/Trestle-2026.9-x86_64.AppImage")));
         QCOMPARE(items.first().length, 10);
+        QCOMPARE(items.first().notes, QStringLiteral("### Added\n\n- Faster & <b>smaller</b>"));
+    }
+
+    void htmlInTheNotesShowsAsText() {
+        // Arrange
+        QTextDocument document;
+
+        // Act
+        ReleaseNotes::read(document, QStringLiteral("- One <img src=\"https://example.com/a.png\"> **two**\n\n<h1>three</h1>\n"), Qt::blue);
+
+        // Assert
+        QCOMPARE(document.toPlainText().simplified(), QStringLiteral("One <img src=\"https://example.com/a.png\"> two <h1>three</h1>"));
+        QVERIFY(!hasImage(document));
+    }
+
+    void imagesInTheNotesGiveWayToTheirDescriptions() {
+        // Arrange
+        QTextDocument document;
+
+        // Act
+        ReleaseNotes::read(
+            document,
+            QStringLiteral("![the new tab](https://example.com/a.png) and [![a badge](file:///b.png)](https://example.com)\n\n"
+                           "![three][c]\n\n[c]: https://example.com/c.png\n"),
+            Qt::blue);
+
+        // Assert
+        QCOMPARE(document.toPlainText().simplified(), QStringLiteral("the new tab and a badge three"));
+        QVERIFY(!hasImage(document));
     }
 
     void theNewestUpdateIsComparedByNumber() {
@@ -190,5 +235,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(UpdatesTests)
+QTEST_MAIN(UpdatesTests)
 #include "UpdatesTests.moc"

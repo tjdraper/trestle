@@ -16,6 +16,8 @@ struct Appcast {
         QUrl download;
         qint64 length = 0;
         QString signature;
+        // Markdown, or empty. The feed isn't signed, so `ReleaseNotes` shows them.
+        QString notes;
     };
 
     // The items with an enclosure for `architecture`, which isn't checked against this computer

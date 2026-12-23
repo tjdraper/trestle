@@ -5,8 +5,8 @@ This folder is Trestle for Linux, written in C++20 and Qt 6 Quick. The root AGEN
 ## Building
 
 - `bin/build` builds the app into `build/clu`, Debug by default.
-- `bin/build --ubuntu` builds the same in the Ubuntu 22.04 container (GCC 11, glibc 2.35, Qt's own binaries for Qt 6.12.1) into `build/ubuntu-22.04`, since GCC 11 lacks `std::format` and parts of `<ranges>` that Clu's GCC has.
-- `bin/test` builds and runs the Qt Test binaries offscreen, and `bin/test --ubuntu` does in the container, since GCC 11 has miscompiled coroutine code in Locus Git Gui in ways that only showed when the tests ran. `Scripts/build-and-test.sh` runs both.
+- `bin/build --ubuntu` builds a Release in the Ubuntu 22.04 container (GCC 11, glibc 2.35, Qt's own binaries for Qt 6.12.1) into `build/ubuntu-22.04`, since GCC 11 lacks `std::format` and parts of `<ranges>` that Clu's GCC has.
+- `bin/test` builds and runs the Qt Test binaries offscreen, and `bin/test --ubuntu` does in the container, since GCC 11 has miscompiled coroutine code in Locus Git Gui in ways that only showed when the tests ran, and optimizing may bring out more. `Scripts/build-and-test.sh` runs both.
 - `bin/build` first builds the transcript (`Transcript/`) with `npm` and copies its bundle to `build/transcript`, which the app embeds and the container, which has no Node, sees.
 - For a quick build while working, without `clang-tidy`: `cmake -S . -B build/quick -G Ninja -DTRESTLE_CLANG_TIDY=OFF`. Finish with `bin/test`, which runs it.
 - `bin/run` builds and starts the app with its log on standard error.
@@ -17,7 +17,7 @@ Every build has zero warnings. The compiler's (`-Wall -Wextra -Wpedantic`), `cla
 
 What Clu needs installed: `cmake`, `ninja`, `gcc`, `clang` (for `clang-tidy` and `clang-format`), `qt6-base`, `qt6-declarative`, `qt6-svg`, `qt6-wayland`, `qt6-webengine`, `libsecret`, `openssl`, and `docker`, and for the rest of `Scripts/build-and-test.sh`, `go`, `golangci-lint`, and `npm`.
 
-QCoro, qtkeychain, and ZXing are downloaded at pinned versions and built statically by `cmake/Dependencies.cmake`, never installed from a package. OpenSSL comes from the system, since Qt's TLS loads the system's too.
+QCoro, qtkeychain, and ZXing are downloaded at pinned versions and built statically by `cmake/Dependencies.cmake`, never installed from a package. The release's images have them already built from the same file (`packaging/libraries/`). OpenSSL comes from the system, since Qt's TLS loads the system's too.
 
 ## Qt WebEngine
 
@@ -29,7 +29,7 @@ The transcript is a `WebEngineView` (§10 of the plan). A4 ran one in a throwawa
 - **linuxdeploy-plugin-qt** deploys `QtWebEngineProcess`, its resources, locales, and `qt.conf` on its own. `QML_SOURCES_PATHS` has to name folders, since `qmlimportscanner` ignores a file, and must not include a build folder.
 - **Ubuntu 23.10 and later** block unprivileged user namespaces through AppArmor, unless an AppArmor profile allows them for an app, which an AppImage can't install for itself. There, WebEngine doesn't fail: Chromium runs each page under its seccomp filter alone, in the app's own user, PID, and network namespaces, and says nothing. G6 found this in an Ubuntu 24.04 virtual machine. `TranscriptSandbox` compares each page's user namespace with the app's, and a notice shows how to install the profile, which gave the pages their namespaces back there. Never turn the sandbox off (`QTWEBENGINE_DISABLE_SANDBOX`, `--no-sandbox`).
 - **To check it,** run the AppImage in Ubuntu's 24.04 cloud image under QEMU on Clu, headless, with `sway` on its headless backend and `grim` for screenshots, reached over SSH. The server image needs `libopengl0`, which a desktop has. Clu itself can't show it, since its kernel runs no AppArmor and a container shares that kernel.
-- **Clu** builds against Arch's `qt6-webengine`. **The Ubuntu container** downloads WebEngine's archive in its Dockerfile, pinned by checksum. WebEngine's sandbox starts in the container as `bin/build` runs it, so `TranscriptPageTests` runs there with the sandbox on.
+- **Clu** builds against Arch's `qt6-webengine`. **The Ubuntu container** downloads WebEngine's archive in its Dockerfile, pinned by checksum. In the container as `bin/build` runs it, WebEngine's sandbox is its seccomp filter alone, since Docker refuses user namespaces, so `TranscriptPageTests` runs there with that much of it.
 - **The page** comes from `Session/Transcript/TranscriptSource.cpp`, which serves the bundle's files under their own scheme, the transcript's from one host and Quick Look's page from another, so each is its own origin, sends the content security policy, and blocks every other request. Messages go in through `runJavaScript` and come out through `TranscriptPort`, the one object on its web channel, whose one method takes a message and answers nothing.
 - **A page waits, loaded,** for the next tab (`TranscriptPages.qml`), since loading one takes most of the 300 ms a session has to open in. A tab's `TranscriptBridge` then keeps the page, so it moves between windows with its tab.
 - **The page is always behind its view** by a few frames while a window resizes, and Chromium paints nothing past its last frame. `UnpaintedEdges.qml` covers that part, and `WholePixels` keeps the page on the screen's own pixels, without which its text blurs at a scale such as 1.5.
@@ -38,10 +38,12 @@ The transcript is a `WebEngineView` (§10 of the plan). A4 ran one in a throwawa
 
 ## Packaging
 
-- `bin/package-appimage <file.AppImage>` builds a Release, runs the tests offscreen, installs into an AppDir, and runs linuxdeploy with its Qt plugin and `appimagetool`, all pinned in `packaging/appimage/` and run in that image. `--docker` does it for x86_64 on Clu. The release script runs it in the same image on each architecture, whose base is `packaging/ubuntu-22.04` (x86_64) or `packaging/ubuntu-24.04-arm64`.
+- `bin/package-appimage <file.AppImage>` builds a Release without the tests, installs into an AppDir, and runs linuxdeploy with its Qt plugin and `appimagetool`, all pinned in `packaging/appimage/` and run in that image. `--docker` does it for x86_64 on Clu. `Scripts/release.sh` runs it in the same image on each architecture, whose base is `packaging/ubuntu-22.04` (x86_64) or `packaging/ubuntu-24.04-arm64`.
 - It also writes the bundled libraries' notices into the AppImage (`usr/share/trestle/BundledLibraries.txt`) and `<name>.qt-source.txt` beside it, for the LGPL.
 - The runner is copied in last: `trestle` and `lines/` from `RUNNER_DIR` (default `build/runner-linux/<arch>`, made by `Scripts/build-runner-linux.sh`) go to `usr/lib/trestle/`, after linuxdeploy so nothing strips or patches them. The Claude adapter there is a Bun executable whose payload breaks if stripped.
-- Run the container as a normal user (`--user`), since WebEngine's sandbox, which `TranscriptPageTests` runs with, refuses to start as root.
+- `bin/check-appimage <file.AppImage>` starts it once, offscreen in that image, and fails unless a transcript page loads in the whole sandbox. Docker's own seccomp filter refuses user namespaces, where Chromium falls back to its seccomp filter alone, so the container runs with `--security-opt seccomp=unconfined`. `TranscriptPageTests` runs in a container without that, so it only has the partial sandbox there.
+- `bin/check-appimage-keyring <file.AppImage>` starts it once on the computer itself, with a session bus, a keyring, and folders of its own, and fails unless it reads that keyring. A library bundled from Ubuntu 22.04 can stop a newer computer’s `libsecret` from loading, which the container can’t show, since its libraries are the same age.
+- Run the container as a normal user (`--user`), since WebEngine's sandbox refuses to start as root.
 - `TRESTLE_UPDATES_FEED` and `TRESTLE_UPDATES_KEY` in the environment are compiled in; without them the app never updates.
 - `bin/package-arch <tarball.tar.zst>` makes the Arch package's tarball the same way, against the system's Qt, in `packaging/arch/`'s pinned container or Arch Linux ARM's. The runner goes to `usr/lib/trestle/` there too, and the PKGBUILD links `/usr/bin/trestle` to it and never strips.
 - `bin/install` builds an Arch package of the working tree against Clu's Qt and installs it, for trying the installed app. It installs without asking through `/usr/local/sbin/trestle-install-package`, a root-owned copy of `packaging/arch/install-package` with a sudoers rule for it alone, when that's set up, and otherwise asks pacman for the password. It never touches the runner's service.

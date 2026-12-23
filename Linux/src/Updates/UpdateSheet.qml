@@ -12,7 +12,9 @@ Sheet {
     required property AppUpdater updater
     property string answer: ""
 
-    width: 420
+    readonly property bool hasNotes: !updater.isChecking && updater.waitingNotes !== ""
+
+    width: Math.min(hasNotes ? 560 : 420, parent ? parent.width - 40 : 420)
 
     Component.onCompleted: {
         if (updater.waitingVersion === "") {
@@ -61,6 +63,52 @@ Sheet {
                 .arg(sheet.updater.currentVersion)
             color: Theme.secondaryText
             wrapMode: Text.Wrap
+        }
+
+        ScrollView {
+            id: scroll
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(notes.implicitHeight, 320)
+            visible: sheet.hasNotes
+            contentWidth: availableWidth
+
+            TextArea {
+                id: notes
+
+                readonly property string markdown: sheet.updater.waitingNotes
+
+                // Filling the document leaves the cursor at its end, and the scroll view follows it.
+                function showFromTheTop() {
+                    releaseNotes.show(textDocument, markdown, font, Theme.accent);
+                    cursorPosition = 0;
+                }
+
+                padding: 10
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                color: Theme.text
+                selectionColor: Theme.accent
+                selectedTextColor: Theme.accentText
+                Accessible.name: qsTr("What’s new")
+                background: Rectangle {
+                    color: Theme.content
+                    border.color: Theme.separator
+                    radius: Math.min(6, Theme.radius)
+                }
+                Component.onCompleted: showFromTheTop()
+                onMarkdownChanged: showFromTheTop()
+                onLinkActivated: link => {
+                    if (link.startsWith("https://")) {
+                        Qt.openUrlExternally(link);
+                    }
+                }
+
+                ReleaseNotes {
+                    id: releaseNotes
+                }
+            }
         }
 
         Label {

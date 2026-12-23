@@ -1,0 +1,78 @@
+#!/bin/bash
+#
+# Refuses a commit that changes code this computer can test but hasn't, by the records
+# Scripts/build-and-test.sh keeps. It only looks them up, and never runs a test. Code only the other
+# computer can test goes through, and so do plans, docs, and release notes. Scripts/release.sh
+# checks both computers' records, since `git commit --no-verify` skips this.
+#
+# Turn it on once in each clone:
+#
+#   git config core.hooksPath Scripts/hooks
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+# shellcheck source=Scripts/tested-code.sh
+source Scripts/tested-code.sh
+
+# As in "the runner, the transcript, and the Linux app".
+join_titles() {
+    local titles=() part count joined="" index
+    for part in "$@"; do titles+=("$(part_title "$part")"); done
+    count=${#titles[@]}
+    for ((index = 0; index < count; index++)); do
+        if ((index > 0)); then
+            if ((count > 2)); then joined+=","; fi
+            joined+=" "
+            if ((index == count - 1)); then joined+="and "; fi
+        fi
+        joined+="${titles[index]}"
+    done
+    echo "$joined"
+}
+
+here=" $(tested_parts "$(this_platform)") "
+parts=(runner transcript apple linux)
+staged=($(code_hashes staged "${parts[@]}"))
+if git rev-parse --verify --quiet HEAD >/dev/null; then
+    committed=($(code_hashes HEAD "${parts[@]}"))
+else
+    committed=(none none none none)
+fi
+
+untested=()
+untested_staged=()
+elsewhere=()
+for index in 0 1 2 3; do
+    part="${parts[index]}"
+    [[ "${staged[index]}" != "${committed[index]}" ]] || continue
+    if [[ "$here" != *" $part "* ]]; then
+        elsewhere+=("$part")
+    elif ! has_record "$part" "${staged[index]}"; then
+        untested+=("$part")
+        untested_staged+=("${staged[index]}")
+    fi
+done
+
+if [[ ${#elsewhere[@]} -gt 0 ]]; then
+    case "$(this_platform)" in
+        mac) other="a Linux computer" ;;
+        *) other="a Mac" ;;
+    esac
+    echo "Only $other can test $(join_titles "${elsewhere[@]}"). Run Scripts/build-and-test.sh there before a release." >&2
+fi
+
+[[ ${#untested[@]} -gt 0 ]] || exit 0
+
+{
+    echo "error: this commit changes $(join_titles "${untested[@]}"), and hasn't passed the tests. Run this, then commit again:"
+    echo
+    echo "  Scripts/build-and-test.sh"
+    # The tests run on the working tree, so their record is only for what's staged when both match.
+    if [[ "$(code_hashes worktree "${untested[@]}")" != "$(printf '%s\n' "${untested_staged[@]}")" ]]; then
+        echo
+        echo "The working tree has changes there that aren't staged, and the tests would run on those too. Stage or"
+        echo "stash them first. To split tested code into several commits, commit with --no-verify."
+    fi
+} >&2
+exit 1

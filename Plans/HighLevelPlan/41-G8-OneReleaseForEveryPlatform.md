@@ -53,3 +53,35 @@ Two things only the release builds test today:
 That should come to about 7 minutes, which is an estimate from the number of files. Ivy is short of memory, so check how the Mac and arm64 builds run side by side, and measure each step before trying anything further.
 
 **Done when:** 2026.9 goes out for the Mac, Linux, iPhone, and iPad from one command, one commit, and one tag, with one set of notes shown everywhere; the script refuses code that hasn't passed on both computers; the hook refuses an untested change on each computer and lets the other's through; and the release's build time is written here.
+
+## Progress
+
+**Session 1 (2026-12-22):** built and tried with rehearsals. Nothing is published, and the hook isn't turned on.
+
+- **Records, the hook, and the release check:** `Scripts/tested-code.sh` names each part's code with a hash, the same in the working tree, staged, or committed. `Scripts/build-and-test.sh` tests in parts (the runner, the transcript, and the computer's app) and records each in `.git/trestle-tested`. `Scripts/hooks/pre-commit` was tried in throwaway clones on Ivy and Clu, and does what the table above says on both.
+- **What the hash leaves out:** the version numbers a release writes into the Xcode project, since the release commit would otherwise need its own test run; `Linux/packaging/`'s files that only a release uses; the runner, in the apps' parts, since its own part tests it; and `.md` files.
+- **Linux builds without tests** (`TRESTLE_TESTS=OFF`), and `bin/test --ubuntu` as a Release. `Linux/bin/check-appimage` starts each AppImage and waits for the app to log that a transcript page loaded in the whole sandbox.
+- **Docker refuses user namespaces,** so in a container, as `TranscriptPageTests` has always run there, Chromium's sandbox is only its seccomp filter. The AppImage's container runs with `--security-opt seccomp=unconfined`, so the start check covers the whole sandbox.
+- **Libraries in the images:** `Linux/packaging/libraries/` builds QCoro, qtkeychain, and ZXing from the pins in `Linux/cmake/Dependencies.cmake`, in images named by a hash of the pins and the image under them.
+- **The runner for Linux** is built on Ivy without a container, with the exact Go version in `Runner/go.mod`. Ivy and Clu make the same binaries, byte for byte.
+- **`Scripts/release.sh`** covers everything, with its parts in `Scripts/release/`. `Scripts/release-linux.sh` and `Linux/packaging/Updates.template.env` are gone, since Ivy signs everything. It builds from a copy of the commit rather than the working tree, and changes the repository only once every platform has built, so a failed release leaves nothing to undo.
+- **Notes:** in the Linux feeds and `UpdateSheet`, with HTML shown as text and images replaced by their descriptions (`ReleaseNotes`), and in TestFlight's What to Test, once Apple has processed an upload from a tag.
+- **File permissions:** the builds took on the umask of whoever ran the release, which left the first rehearsal's `/usr/lib/trestle` closed to everyone but root. The scripts now set their own, and a release refuses a tarball holding anything only its owner can read.
+- **The updated `UpdateSheet`** was seen in light and dark, in a headless desktop on Clu, and a signed AppImage update from one rehearsal to the next installed and restarted.
+- **The keyring on a newer computer:** the G6 session found that 2026.8's x86_64 AppImage couldn't read the keyring on Clu, since it bundled Ubuntu 22.04's `libsystemd`. The container's start check can't show that, so the release also starts the x86_64 AppImage on Clu itself (`Linux/bin/check-appimage-keyring`), with a session bus and a throwaway keyring of its own, so it never loads the real pairing keys or hands over to an open Trestle. It refuses an AppImage with the fault. Nothing like it covers aarch64.
+
+**What was measured:** a rehearsal takes 7½ to 8½ minutes with the container images already built, against about 38 for 2026.8.
+
+| Build | Time |
+| --- | --- |
+| Mac app, on Ivy, beside the arm64 builds | 2¼ min (under 2 alone) |
+| Both arm64 builds, on Ivy, one after the other | 4¼–5 min |
+| x86_64 Arch package, on Clu | 6 min |
+| x86_64 AppImage, on Clu, beside it | 6½–7 min |
+
+- Ivy kept at least 62% of its memory free with the Mac and arm64 builds side by side, and swapped no more than before.
+- The two x86_64 builds are the longest, with all of Clu's 8 cores busy, so they're what to look at if this needs to be shorter.
+- A rehearsal isn't notarized, so a release takes as much longer as Apple does.
+- Testing everything on Clu took 33 minutes from nothing, and 10 after a change to the Linux app. On Ivy it took 1.
+
+**Still to do, with 2026.9:** the hook turned on in each clone, a test record on Clu, and the release itself. Notarization in the new script, the printed `gh` commands, the TestFlight upload, and setting What to Test only run in a real release, so they haven't been tried.

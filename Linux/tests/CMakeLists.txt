@@ -69,8 +69,9 @@ trestle_test(LocalRunnerServiceTests
 )
 
 trestle_test(UpdatesTests
-    SOURCES Updates/UpdatesTests.cpp ${APP}/Updates/Appcast.cpp ${APP}/Updates/UpdateSignature.cpp ${APP}/Runners/ThisComputer/RunnerFiles.cpp
-    LIBRARIES Qt6::Core OpenSSL::Crypto
+    SOURCES Updates/UpdatesTests.cpp ${APP}/Updates/Appcast.cpp ${APP}/Updates/ReleaseNotes.cpp ${APP}/Updates/ReleaseNotes.h
+        ${APP}/Updates/UpdateSignature.cpp ${APP}/Runners/ThisComputer/RunnerFiles.cpp
+    LIBRARIES Qt6::Core Qt6::Gui Qt6::Quick OpenSSL::Crypto
 )
 
 trestle_test(PairingTests

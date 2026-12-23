@@ -1,6 +1,6 @@
 # The aarch64 Arch package's build, run in Docker on Ivy, on Arch Linux ARM's own root
 # filesystem (`import-rootfs` makes the base image). Arch Linux ARM keeps no archive to pin a
-# day of, so Scripts/release-linux.sh checks this has the x86_64 container's Qt minor, and
+# day of, so Scripts/release.sh checks this has the x86_64 container's Qt minor, and
 # rebuilds it from the day's packages when it hasn't.
 FROM archlinuxarm-rootfs:latest
 

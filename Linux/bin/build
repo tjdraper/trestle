@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the app and its tests into build/clu, Debug unless CMAKE_BUILD_TYPE says otherwise.
-# --ubuntu builds the same in the Ubuntu 22.04 container the AppImage is built in, into
-# build/ubuntu-22.04, so C++ that GCC 11 can't compile fails the day it's written.
+# --ubuntu builds a Release in the Ubuntu 22.04 container the AppImage is built in, into
+# build/ubuntu-22.04, so C++ that GCC 11 can't compile, or miscompiles once it optimizes, fails
+# the day it's written.
 # --ubuntu-run '<script>' runs a script there in place of the build, as `bin/test --ubuntu` does.
 set -eu
 
@@ -35,6 +36,7 @@ if [ "${1:-}" = "--ubuntu" ] || [ "${1:-}" = "--ubuntu-run" ]; then
         docker build -t "$IMAGE" "$ROOT/packaging/ubuntu-22.04"
     # The protocol's fixtures too, where /src/.. puts them, since the tests read them.
     exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+        --env CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE:-Release}" \
         --volume "$ROOT/../Protocol:/Protocol:ro" \
         --volume "$ROOT:/src" --workdir /src "$IMAGE" \
         sh -c "BUILD_DIR=build/ubuntu-22.04; export BUILD_DIR; $SCRIPT" build "$@"

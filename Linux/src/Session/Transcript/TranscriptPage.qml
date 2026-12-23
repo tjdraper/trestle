@@ -70,8 +70,8 @@ WebEngineView {
     onPermissionRequested: permission => permission.deny()
     // Qt doesn't pass renderProcessPidChanged on to QML, though the property is current once the page
     // has loaded.
-    onLoadingChanged: {
-        if (!loading) {
+    onLoadingChanged: loadingInfo => {
+        if (loadingInfo.status === WebEngineView.LoadSucceededStatus) {
             sandbox?.check(renderProcessPid);
         }
     }

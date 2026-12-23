@@ -38,6 +38,8 @@ QList<Appcast::Item> Appcast::parse(const QByteArray& xml, const QString& archit
                 }
             } else if (reader.namespaceUri() == sparkleNamespace && name == u"version") {
                 item.version = reader.readElementText().trimmed();
+            } else if (name == u"description" && reader.namespaceUri().isEmpty()) {
+                item.notes = reader.readElementText().trimmed();
             }
         } else if (reader.isEndElement() && reader.name() == u"item") {
             inItem = false;

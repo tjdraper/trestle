@@ -214,6 +214,7 @@ qt_add_qml_module(trestle-app
         Session/Transcript/TranscriptSource.cpp Session/Transcript/TranscriptSource.h
         Session/Transcript/WholePixels.cpp Session/Transcript/WholePixels.h
         Updates/AppUpdater.cpp Updates/AppUpdater.h
+        Updates/ReleaseNotes.cpp Updates/ReleaseNotes.h
         Tabs/SessionTab.cpp Tabs/SessionTab.h
         Tabs/SessionTabs.cpp Tabs/SessionTabs.h
         Tabs/WindowTabs.cpp Tabs/WindowTabs.h
