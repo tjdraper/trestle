@@ -189,6 +189,7 @@ func (s *Store) ForgetSession(ctx context.Context, sessionID string) error {
 		"DELETE FROM sessions WHERE session_id = ?", "DELETE FROM prompt_keys WHERE session_id = ?",
 		"DELETE FROM search_messages WHERE session_id = ?", "DELETE FROM search_sessions WHERE session_id = ?",
 		"DELETE FROM attachments WHERE session_id = ?", "DELETE FROM session_options WHERE session_id = ?",
+		"DELETE FROM held_pushes WHERE session_id = ?",
 	} {
 		if _, err := s.db.ExecContext(ctx, q, sessionID); err != nil {
 			return fmt.Errorf("store: forgetting a session: %w", err)

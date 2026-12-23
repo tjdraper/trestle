@@ -188,6 +188,7 @@ Window {
             Layout.fillHeight: true
             visible: window.page === RunnersWindow.Page.Notifications
             runners: window.runners
+            pushHolding: window.session.pushHolding
         }
 
         RunnerDetailView {

@@ -12,10 +12,12 @@ AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QStr
       m_tabs({.runners = m_runners, .settings = m_sessionSettings, .downloads = m_downloads, .quickLook = m_quickLook},
              stateFolder + QStringLiteral("/open-windows.json")),
       m_palette(m_runners, m_tabs, stateFolder + QStringLiteral("/command-palette.json")),
-      m_alerts(m_runners, [this](const SessionReference& reference) {
-          const SessionTab* tab = m_tabs.tab(reference.key());
-          return tab != nullptr && tab->isSeen();
-      }) {
+      m_alerts(m_runners,
+               [this](const SessionReference& reference) {
+                   const SessionTab* tab = m_tabs.tab(reference.key());
+                   return tab != nullptr && tab->isSeen();
+               }),
+      m_pushHolding(settings) {
     connect(&m_localRunner, &LocalRunnerService::installed, m_runners.local(), &RunnerLink::reconnect);
     connect(&m_transcriptSandbox, &TranscriptSandbox::changed, this,
             [this] { m_notices.setSandboxPartial(m_transcriptSandbox.isPartial()); });
@@ -28,7 +30,8 @@ AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QStr
     connect(&m_alerts, &SessionAlerts::withdrawn, &m_notifications, &DesktopNotifications::withdraw);
     connect(&m_notifications, &DesktopNotifications::chosen, &m_alerts, &SessionAlerts::choose);
     connect(&m_alerts, &SessionAlerts::sessionChosen, &m_tabs, &SessionTabs::openChosen);
-    connect(&m_computerUse, &ComputerUse::changed, &m_runners, &RunnersStore::setAtComputer);
+    connect(&m_computerUse, &ComputerUse::changed, &m_pushHolding, &PushHolding::setInUse);
+    connect(&m_pushHolding, &PushHolding::changed, &m_runners, &RunnersStore::setAtComputer);
     connect(&m_alerts, &SessionAlerts::formChosen, this, [this](const QString& runnerId, const QString& activationToken) {
         m_runners.choose(runnerId);
         emit settingsRequested(runnerId, activationToken);

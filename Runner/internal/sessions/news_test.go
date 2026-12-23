@@ -127,6 +127,24 @@ func TestATurnsEndIsOldNewsOnceItsReadArchivedOrFollowedByAnother(t *testing.T) 
 	}
 }
 
+func TestATurnThatEndedBeforeTheRunnerStartedIsNewsWhileItsLineHasItIdle(t *testing.T) {
+	// Arrange
+	m := startCoordinator(t, "finished-before-the-start.json")
+	news := News{SessionID: sessionA, What: "Finished", At: time.Now()}
+
+	// Act
+	idle, title := m.StillNews(news), m.Title(sessionA)
+	gone, running := m.StillNews(news), m.StillNews(news)
+
+	// Assert
+	if !idle || gone || running {
+		t.Errorf("it was news while idle %v, once gone %v, and with a turn running %v, want only the first", idle, gone, running)
+	}
+	if title != "Fix the date format" {
+		t.Errorf("title %q, want the one the line has now", title)
+	}
+}
+
 func TestATurnWithAPromptWaitingBehindItIsNoNews(t *testing.T) {
 	// Arrange
 	m := startCoordinator(t, "queued.json")

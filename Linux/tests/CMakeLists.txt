@@ -200,7 +200,7 @@ add_dependencies(RunningCopyTests RunningCopyLauncher)
 
 trestle_test(NotificationsTests
     SOURCES Notifications/NotificationsTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${SESSION_SOURCES}
-        ${APP}/Notifications/PushKeyForm.cpp ${APP}/Notifications/SessionAlerts.cpp ${APP}/Shared/PortalFileChooser.cpp
+        ${APP}/Notifications/PushHolding.cpp ${APP}/Notifications/PushKeyForm.cpp ${APP}/Notifications/SessionAlerts.cpp ${APP}/Shared/PortalFileChooser.cpp
     LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent QCoro6::DBus
 )
 

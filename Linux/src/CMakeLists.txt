@@ -193,6 +193,7 @@ qt_add_qml_module(trestle-app
         Notices/RunnerNotices.cpp Notices/RunnerNotices.h
         Notifications/ComputerUse.cpp Notifications/ComputerUse.h
         Notifications/DesktopNotifications.cpp Notifications/DesktopNotifications.h
+        Notifications/PushHolding.cpp Notifications/PushHolding.h
         Notifications/PushKeyForm.cpp Notifications/PushKeyForm.h
         Notifications/RunnerNotifications.cpp Notifications/RunnerNotifications.h
         Notifications/SessionAlerts.cpp Notifications/SessionAlerts.h

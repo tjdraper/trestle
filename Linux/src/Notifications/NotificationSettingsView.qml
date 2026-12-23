@@ -12,6 +12,7 @@ ScrollView {
     id: view
 
     required property RunnersStore runners
+    required property PushHolding pushHolding
 
     contentWidth: availableWidth
     background: Rectangle {
@@ -107,9 +108,23 @@ ScrollView {
 
             Label {
                 Layout.fillWidth: true
+                Layout.topMargin: -12
                 text: qsTr("These are for this computer alone, and show while Trestle is open. Each device has its own.")
                 color: Theme.secondaryText
                 wrapMode: Text.Wrap
+            }
+
+            FormSection {
+                heading: qsTr("iPhone and iPad")
+                footnote: qsTr("A session that finishes notifies them once you’ve stepped away, and one that needs you after 30 seconds. Turn this off on a computer that agents drive and nobody works at.")
+
+                CheckBox {
+                    Layout.fillWidth: true
+                    leftPadding: 0
+                    text: qsTr("Hold back their notifications while this computer is in use")
+                    checked: view.pushHolding.isOn
+                    onToggled: view.pushHolding.isOn = checked
+                }
             }
         }
     }

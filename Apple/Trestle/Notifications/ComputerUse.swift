@@ -7,11 +7,16 @@ import os
 /// nothing else about them.
 @MainActor
 final class ComputerUse {
-    private(set) var isInUse = false
+    /// The setting that turns this off, for a Mac that agents drive and nobody works at.
+    nonisolated static let holdsPushesKey = "holdsPushesWhileInUse"
+
+    /// What the runners are told.
+    private(set) var isReported = false
     private var task: Task<Void, Never>?
     private static let logger = Logger(subsystem: AppLog.subsystem, category: "Notifications")
 
-    /// Calls `changed` with each change, the first as soon as someone is found using it.
+    /// Calls `changed` with each change to what the runners are told, the first as soon as someone is
+    /// found using it.
     func start(_ changed: @escaping @MainActor (Bool) -> Void) {
         guard task == nil else { return }
         // Asked again and again, since macOS says when the Mac was last used only when asked, and
@@ -26,15 +31,21 @@ final class ComputerUse {
 
     private func check(_ changed: (Bool) -> Void) {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        let now = Self.isInUse(
+        let isInUse = Self.isInUse(
             unusedFor: Self.unusedFor,
             isLocked: session?["CGSSessionScreenIsLocked"] as? Bool ?? false,
             isOnScreen: session?[kCGSessionOnConsoleKey as String] as? Bool ?? false
         )
-        guard now != isInUse else { return }
-        isInUse = now
-        Self.logger.info("Whether this Mac is in use changed: \(now, privacy: .public)")
+        let now = isInUse && Self.holdsPushes(in: .standard)
+        guard now != isReported else { return }
+        isReported = now
+        Self.logger.info("Whether this Mac is reported in use changed: \(now, privacy: .public)")
         changed(now)
+    }
+
+    /// On until someone turns it off.
+    nonisolated static func holdsPushes(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: holdsPushesKey) as? Bool ?? true
     }
 
     /// `isOnScreen` is false while another account has the screen.

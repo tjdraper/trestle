@@ -151,6 +151,13 @@ var migrations = []string{
 	// The harness's version when each line's offer came from session/new, so a harness that
 	// updated itself has its offer refreshed.
 	`ALTER TABLE line_offers ADD COLUMN harness_version TEXT;`,
+	// The pushes held back for sessions that finished, so a restart doesn't lose them. The title
+	// is the harness's, and is read again when the push goes. finished_at is Unix milliseconds.
+	`CREATE TABLE held_pushes (
+		session_id TEXT PRIMARY KEY,
+		what TEXT NOT NULL,
+		finished_at INTEGER NOT NULL
+	);`,
 }
 
 // Store is the open database.

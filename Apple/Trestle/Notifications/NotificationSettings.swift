@@ -8,6 +8,9 @@ struct NotificationSettings: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var isDenied = false
+    #if os(macOS)
+    @AppStorage(ComputerUse.holdsPushesKey) private var holdsPushes = true
+    #endif
 
     var body: some View {
         Form {
@@ -29,6 +32,19 @@ struct NotificationSettings: View {
             } footer: {
                 Text(footer).foregroundStyle(.secondary)
             }
+            #if os(macOS)
+            Section {
+                Toggle("Hold back their notifications while this Mac is in use", isOn: $holdsPushes)
+            } header: {
+                Text("iPhone and iPad")
+            } footer: {
+                Text("""
+                A session that finishes notifies them once you’ve stepped away, and one that needs you after 30 seconds. \
+                Turn this off on a Mac that agents drive and nobody works at.
+                """)
+                .foregroundStyle(.secondary)
+            }
+            #endif
         }
         .formStyle(.grouped)
         .task(id: scenePhase) {

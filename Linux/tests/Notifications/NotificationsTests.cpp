@@ -1,9 +1,11 @@
 #include "../Runners/EmptyKeyring.h"
 #include "../Runners/FakeRunner.h"
+#include "Notifications/PushHolding.h"
 #include "Notifications/PushKeyForm.h"
 #include "Notifications/SessionAlerts.h"
 
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 namespace {
@@ -63,6 +65,28 @@ private slots:
         QCOMPARE(watched.shown.constFirst().at(0).toString(), sessionKey);
         QCOMPARE(watched.shown.constFirst().at(1).toString(), QStringLiteral("one"));
         QCOMPARE(watched.shown.constFirst().at(2).toString(), QStringLiteral("Needs you · Clu"));
+    }
+
+    void pushesAreHeldWhileInUseUnlessThatsTurnedOffWhichIsKept() {
+        // Arrange
+        const QTemporaryDir folder;
+        QSettings settings(folder.filePath(QStringLiteral("settings.conf")), QSettings::IniFormat);
+        PushHolding holding(settings);
+        QList<bool> told;
+        connect(&holding, &PushHolding::changed, this, [&told](bool isHolding) { told.append(isHolding); });
+
+        // Act
+        holding.setInUse(true);
+        holding.setOn(false);
+        holding.setInUse(false);
+        holding.setInUse(true);
+        const bool isKeptOff = !PushHolding(settings).isOn();
+        holding.setOn(true);
+        holding.setInUse(false);
+
+        // Assert
+        QCOMPARE(told, (QList<bool>{true, false, true, false}));
+        QVERIFY(isKeptOff);
     }
 
     void aSessionAPersonIsReadingDoesNotNotify() {

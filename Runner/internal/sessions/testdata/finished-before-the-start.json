@@ -1,0 +1,178 @@
+{
+ "description": "A runner that has just started asks about a session that finished before. The line has it idle twice, then no longer has it, then has a turn running in it.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:10:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "idle"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:10:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "idle"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {
+      "sessions": []
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "method": "_session/batch_get",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "sessions": [
+       {
+        "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+        "cwd": "/tmp",
+        "title": "Fix the date format",
+        "updatedAt": "2026-12-11T16:10:00.000Z",
+        "_meta": {
+         "jetbrains": {
+          "air": {
+           "version": 1,
+           "archived": false,
+           "state": "running"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ ]
+}

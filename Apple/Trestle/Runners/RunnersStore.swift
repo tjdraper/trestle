@@ -37,8 +37,8 @@ final class RunnersStore {
         }
         for link in links { link.start() }
         #if os(macOS)
-        computerUse.start { [weak self] isInUse in
-            for link in self?.links ?? [] { link.setAtComputer(isInUse) }
+        computerUse.start { [weak self] isAtComputer in
+            for link in self?.links ?? [] { link.setAtComputer(isAtComputer) }
         }
         #endif
     }
@@ -74,7 +74,7 @@ final class RunnersStore {
         let link = RunnerLink(paired: credential)
         links.append(link)
         #if os(macOS)
-        link.setAtComputer(computerUse.isInUse)
+        link.setAtComputer(computerUse.isReported)
         #endif
         link.start(adopting: connection)
         return link

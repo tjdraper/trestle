@@ -1,6 +1,11 @@
 package sessions
 
-import "time"
+import (
+	"strings"
+	"time"
+
+	"github.com/tjdraper/trestle/Runner/internal/lines"
+)
 
 // News is something that happened in a session that a person may want to be told of, or a form
 // outside any session, which has LineID and FormID in place of SessionID.
@@ -35,17 +40,17 @@ func (m *Coordinator) StillNews(n News) bool {
 	if n.NeedsYou {
 		return m.stillWaiting(n)
 	}
-	m.mu.Lock()
-	s := m.sessions[n.SessionID]
-	m.mu.Unlock()
-	if s == nil {
-		return false
-	}
-	s.mu.Lock()
-	e := s.entryLocked()
-	isBusy := e.watched || s.inTurnLocked() || e.state == StateWaitingOnPerson || e.state == StateHeldByTerminal
-	s.mu.Unlock()
-	if isBusy {
+	if s := m.learned(n.SessionID); s != nil {
+		s.mu.Lock()
+		e := s.entryLocked()
+		isBusy := e.watched || s.inTurnLocked() || e.state == StateWaitingOnPerson || e.state == StateHeldByTerminal
+		s.mu.Unlock()
+		if isBusy {
+			return false
+		}
+	} else if _, r, found, err := m.listed(n.SessionID); err != nil {
+		m.log.Warn("couldn't read whether a finished session has gone on", "code", err.Code)
+	} else if !found || r.busy() {
 		return false
 	}
 	metas, err := m.store.SessionMetas(m.ctx, []string{n.SessionID})
@@ -57,6 +62,50 @@ func (m *Coordinator) StillNews(n News) bool {
 	// ended.
 	meta := metas[n.SessionID]
 	return meta.ArchivedAt.Before(n.At) && (meta.MarkedUnread || meta.ReadAt.Before(n.At))
+}
+
+// Title is the session's title, or empty when it has none or its line can't say.
+func (m *Coordinator) Title(id string) string {
+	var summary map[string]any
+	if s := m.learned(id); s != nil {
+		s.mu.Lock()
+		summary = s.summaryLocked(m.ctx)
+		s.mu.Unlock()
+	} else if l, r, found, err := m.listed(id); err == nil && found {
+		summary = m.summarize(m.ctx, l, m.entryOf(l, r))
+	}
+	title, _ := summary["title"].(string)
+	return title
+}
+
+// learned returns the session when the runner has read about it since starting, or nil.
+func (m *Coordinator) learned(id string) *Session {
+	m.mu.Lock()
+	s := m.sessions[id]
+	m.mu.Unlock()
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cwd == "" {
+		return nil
+	}
+	return s
+}
+
+// listed returns the line's own row for a session, starting the line when it isn't running.
+func (m *Coordinator) listed(id string) (*lines.Line, row, bool, *Error) {
+	lineID, harnessID, _ := strings.Cut(id, ":")
+	l := m.lines.Line(lineID)
+	if l == nil {
+		return nil, row{}, false, nil
+	}
+	if err := m.ready(m.ctx, l); err != nil {
+		return l, row{}, false, err
+	}
+	r, found, err := m.indexRow(m.ctx, l, harnessID)
+	return l, r, found, err
 }
 
 func (m *Coordinator) stillWaiting(n News) bool {

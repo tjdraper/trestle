@@ -120,6 +120,7 @@ func start(t *testing.T) *setup {
 	s.Notifier.apple.hosts = map[string]string{production: server.URL, sandbox: server.URL}
 	s.Notifier.apple.retryAfter = []time.Duration{time.Millisecond, time.Millisecond}
 	s.settleDelay = 20 * time.Millisecond
+	s.resumeDelay = 20 * time.Millisecond
 	s.still.Store(true)
 	t.Cleanup(func() {
 		cancel()
@@ -270,6 +271,68 @@ func TestWhileSomeoneIsAtAComputerAFinishedSessionWaitsUntilTheyLeave(t *testing
 		}
 		if got := len(s.apple.received()); whileThere != 0 || got != want {
 			t.Errorf("unread %v: %d pushes while someone was there and %d once they left, want 0 and %d", stillUnread, whileThere, got, want)
+		}
+	}
+}
+
+// stopWhileHolding has another run of the runner get news while someone is at a computer, then stop.
+func stopWhileHolding(t *testing.T, s *setup, news ...sessions.News) {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	before := New(ctx, s.store, s.keys, "Ivy", s.stillNews, s.Notifier.log)
+	before.settleDelay = time.Millisecond
+	before.SetAtComputer("mac", true)
+	for _, n := range news {
+		before.SessionNews(n)
+	}
+	stop()
+	before.Wait()
+}
+
+func TestAPushHeldWhenTheRunnerStopsGoesOutAfterItStartsAgain(t *testing.T) {
+	// Arrange
+	s := start(t)
+	failed := sessions.News{SessionID: session, Title: "As it was", What: "Failed", At: time.Now()}
+	stopWhileHolding(t, s, failed, sessions.News{SessionID: "claude:other", NeedsYou: true, What: "Needs you", At: time.Now()})
+	s.SetAtComputer("mac", true)
+
+	// Act
+	s.ResumeHeld(func(string) string { return "As it's called now" })
+	time.Sleep(10 * s.resumeDelay)
+	whileThere := len(s.apple.received())
+	s.SetAtComputer("mac", false)
+	s.Wait()
+
+	// Assert
+	pushes := s.apple.received()
+	if whileThere != 0 || len(pushes) != 2 {
+		t.Fatalf("%d pushes while someone was there and %d once they left, want 0, and the failed session's to both devices", whileThere, len(pushes))
+	}
+	alert := pushes[0].body["aps"].(map[string]any)["alert"].(map[string]any)
+	if alert["title"] != "As it's called now" || alert["body"] != "Failed" {
+		t.Errorf("alert %v, want the title it has now and how it ended", alert)
+	}
+	if left, err := s.store.HeldPushes(t.Context()); err != nil || len(left) != 0 {
+		t.Errorf("still holding %v after pushing (%v)", left, err)
+	}
+}
+
+func TestAPushIsntKeptOnceItsOldNews(t *testing.T) {
+	now := time.Now()
+	finished := sessions.News{SessionID: session, What: "Finished", At: now}
+	for name, later := range map[string]sessions.News{
+		"read as it finished again": {SessionID: session, What: "Finished", Watched: true, At: now.Add(time.Second)},
+		"asked a person since":      {SessionID: session, What: "Needs you", NeedsYou: true, At: now.Add(time.Second)},
+	} {
+		// Arrange
+		s := start(t)
+
+		// Act
+		stopWhileHolding(t, s, finished, later)
+
+		// Assert
+		if kept, err := s.store.HeldPushes(t.Context()); err != nil || len(kept) != 0 {
+			t.Errorf("%s: kept %v (%v), want nothing", name, kept, err)
 		}
 	}
 }

@@ -7,6 +7,7 @@
 #include "Notices/NoticesStore.h"
 #include "Notifications/ComputerUse.h"
 #include "Notifications/DesktopNotifications.h"
+#include "Notifications/PushHolding.h"
 #include "Notifications/SessionAlerts.h"
 #include "Pairing/DeviceKeyring.h"
 #include "QuickLook/QuickLook.h"
@@ -43,6 +44,7 @@ class AppSession : public QObject {
     Q_PROPERTY(DashboardModel* dashboard READ dashboard CONSTANT)
     Q_PROPERTY(SessionCommands* commands READ commands CONSTANT)
     Q_PROPERTY(SessionSettings* sessionSettings READ sessionSettings CONSTANT)
+    Q_PROPERTY(PushHolding* pushHolding READ pushHolding CONSTANT)
     Q_PROPERTY(FileDownloads* downloads READ downloads CONSTANT)
     Q_PROPERTY(QuickLook* quickLook READ quickLook CONSTANT)
     Q_PROPERTY(SessionTabs* tabs READ tabs CONSTANT)
@@ -76,6 +78,7 @@ public:
     [[nodiscard]] DashboardModel* dashboard() { return &m_dashboard; }
     [[nodiscard]] SessionCommands* commands() { return &m_commands; }
     [[nodiscard]] SessionSettings* sessionSettings() { return &m_sessionSettings; }
+    [[nodiscard]] PushHolding* pushHolding() { return &m_pushHolding; }
     [[nodiscard]] FileDownloads* downloads() { return &m_downloads; }
     [[nodiscard]] QuickLook* quickLook() { return &m_quickLook; }
     [[nodiscard]] SessionTabs* tabs() { return &m_tabs; }
@@ -103,5 +106,6 @@ private:
     CommandPalette m_palette;
     DesktopNotifications m_notifications;
     SessionAlerts m_alerts;
+    PushHolding m_pushHolding;
     ComputerUse m_computerUse;
 };

@@ -25,6 +25,10 @@ import (
 // for another turn to start. It's also how long someone who left a computer still counts as there.
 const settleDelay = 30 * time.Second
 
+// resumeDelay is how long the runner waits after starting before it pushes what it held back when it
+// stopped, since an app can take half a minute to connect again and say someone is there.
+const resumeDelay = time.Minute
+
 // Notifier pushes what happens in sessions to the devices that want it.
 type Notifier struct {
 	ctx    context.Context
@@ -34,9 +38,13 @@ type Notifier struct {
 	log    *slog.Logger
 	apple  *apple
 	// stillNews is whether nobody has dealt with what news is about since it was told.
-	stillNews   func(sessions.News) bool
+	stillNews func(sessions.News) bool
+	// title is what a session is called now, for a push held since before the runner started, or nil
+	// with none.
+	title       func(sessionID string) string
 	people      *people
 	settleDelay time.Duration
+	resumeDelay time.Duration
 	now         func() time.Time
 	// buildsChanged asks the build watcher to look again.
 	buildsChanged chan struct{}
@@ -55,7 +63,8 @@ type Notifier struct {
 func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner string, stillNews func(sessions.News) bool, log *slog.Logger) *Notifier {
 	return &Notifier{
 		ctx: ctx, store: db, keys: keys, runner: runner, log: log, apple: newApple(), stillNews: stillNews,
-		people: newPeople(), settleDelay: settleDelay, now: time.Now, buildsChanged: make(chan struct{}, 1), held: map[string]context.CancelFunc{},
+		people: newPeople(), settleDelay: settleDelay, resumeDelay: resumeDelay, now: time.Now, buildsChanged: make(chan struct{}, 1),
+		held: map[string]context.CancelFunc{},
 	}
 }
 
@@ -81,6 +90,7 @@ func (n *Notifier) SessionNews(news sessions.News) {
 	if stop := n.held[subject]; stop != nil {
 		stop()
 		delete(n.held, subject)
+		n.dropHeld(news)
 	}
 	if news.Watched && !news.NeedsYou {
 		return
@@ -90,28 +100,77 @@ func (n *Notifier) SessionNews(news sessions.News) {
 		n.wg.Go(func() { n.push(news) })
 		return
 	}
+	// What needs a person isn't kept, since the request ends with the runner.
+	if !news.NeedsYou {
+		if err := n.store.HoldPush(n.ctx, store.HeldPush{SessionID: news.SessionID, What: news.What, FinishedAt: news.At}); err != nil {
+			n.log.Error("couldn't keep a held push", "error", err)
+		}
+	}
+	n.holdLocked(news, n.settleDelay)
+}
+
+// ResumeHeld takes up the pushes held back when the runner last stopped. It's called once, before
+// any news comes. title is what a session is called now.
+func (n *Notifier) ResumeHeld(title func(sessionID string) string) {
+	pushes, err := n.store.HeldPushes(n.ctx)
+	if err != nil {
+		n.log.Error("couldn't read the held pushes", "error", err)
+		return
+	}
+	if len(pushes) == 0 {
+		return
+	}
+	n.log.Info("resuming held pushes", "count", len(pushes))
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.title = title
+	for _, p := range pushes {
+		n.holdLocked(sessions.News{SessionID: p.SessionID, What: p.What, At: p.FinishedAt}, n.resumeDelay)
+	}
+}
+
+func (n *Notifier) holdLocked(news sessions.News, delay time.Duration) {
 	ctx, stop := context.WithCancel(n.ctx)
-	n.held[subject] = stop
+	n.held[news.Subject()] = stop
 	n.wg.Go(func() {
 		defer stop()
-		n.pushLater(ctx, news)
+		n.pushLater(ctx, news, delay)
 	})
 }
 
-func (n *Notifier) pushLater(ctx context.Context, news sessions.News) {
+func (n *Notifier) dropHeld(news sessions.News) {
+	if news.SessionID == "" {
+		return
+	}
+	if err := n.store.DropHeldPush(n.ctx, news.SessionID, news.At); err != nil && n.ctx.Err() == nil {
+		n.log.Error("couldn't forget a held push", "error", err)
+	}
+}
+
+func (n *Notifier) pushLater(ctx context.Context, news sessions.News, delay time.Duration) {
 	started := time.Now()
 	select {
 	case <-ctx.Done():
 		return
-	case <-time.After(n.settleDelay):
+	case <-time.After(delay):
 	}
 	if !news.NeedsYou && !n.people.waitUntilAway(ctx, n.settleDelay) {
 		return
 	}
 	isStillNews := n.stillNews(news)
 	n.log.Info("held a push", "needsYou", news.NeedsYou, "duration", time.Since(started).Round(time.Second), "stillNews", isStillNews)
-	if isStillNews && ctx.Err() == nil {
+	// Newer news, or a runner that's stopping, has the push from here.
+	if ctx.Err() != nil {
+		return
+	}
+	if isStillNews {
+		if news.Title == "" && n.title != nil {
+			news.Title = n.title(news.SessionID)
+		}
 		n.push(news)
+	}
+	if !news.NeedsYou {
+		n.dropHeld(news)
 	}
 }
 
