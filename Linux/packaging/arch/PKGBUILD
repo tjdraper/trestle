@@ -6,7 +6,7 @@
 # minor it was built against. It never updates itself; pacman does.
 
 pkgname=trestle
-pkgver=2026.8
+pkgver=2026.9
 pkgrel=1
 _qt=6.12
 pkgdesc='A front-end for coding agent harnesses, such as Claude Code'
@@ -32,8 +32,8 @@ depends=(
 options=(!debug !strip)
 source_x86_64=("https://github.com/tjdraper/trestle/releases/download/v$pkgver/$pkgname-$pkgver-$pkgrel-x86_64.tar.zst")
 source_aarch64=("https://github.com/tjdraper/trestle/releases/download/v$pkgver/$pkgname-$pkgver-$pkgrel-aarch64.tar.zst")
-sha256sums_x86_64=('e12cb413f1c3def387d92e69ba353ffc174a1c498feabc4f97c5afac174e25aa')
-sha256sums_aarch64=('b5f28ce2c0ed3a9f33c90002cc7d7d895196044411236c4b0e8690c548fa2ca1')
+sha256sums_x86_64=('1da572841cb2198beeb8af0d19db30563beb8b541aa2ab0a62731f31b543fdd2')
+sha256sums_aarch64=('2711b875bd16ee879a2aa88f4c1bd61df48b5c3f876127a3fa06e0100874b965')
 
 package() {
     cp -a usr "$pkgdir/"

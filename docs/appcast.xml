@@ -3,6 +3,41 @@
     <channel>
         <title>Trestle</title>
         <item>
+            <title>2026.9</title>
+            <pubDate>Wed, 23 Dec 2026 14:02:43 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle</link>
+            <sparkle:version>2026.9</sparkle:version>
+            <sparkle:shortVersionString>2026.9</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## [2026.9] - 2026-12-23
+
+### Added
+
+- Trestle for Linux, with the features of the Mac app: following and starting sessions on every paired computer, notifications, Quick Look, and updates from within the app. Available as an AppImage for x86_64 and arm64, and as an Arch package. A smaller download has only the runner, for computers that only run sessions.
+- Notifications on iPhone and iPad are held back while a Mac or Linux computer with Trestle open is in use, which shows the same notifications. A finished session still unread when the computer is no longer in use sends a notification then. A session waiting on an answer sends one after 30 seconds. A setting on each computer turns this off, such as for a computer used only by agents.
+- On Linux, straight quotes and double hyphens turn into curly quotes and dashes during typing, except in code. Undo restores the original characters, and a setting turns this off.
+
+### Changed
+
+- With no computer in use, a session waiting on an answer sends a notification to iPhone and iPad right away. A finished session sends one after 30 seconds, unless already read.
+- On Linux, the New Session tab has the design introduced on the Mac in 2026.8: the runner, agent, and folder are lists that are always visible, each with a search field. A session started from another one, such as with Ctrl+N, takes the same agent, model, effort, and mode.
+- In dark mode on iPhone and iPad, backgrounds are dark gray instead of black.
+- The composer’s button designs fit in better on iPhone and iPad.
+- The Wrap button on code blocks matches Copy Code, and shows a checkmark while wrapping is on.
+- Agents are told how Trestle shows files, so files and images mentioned from outside the session’s folder open more reliably.
+- The message for a missing file gives the full path Trestle tried.
+
+### Fixed
+
+- The Linux AppImage for x86_64 showed no paired runners on newer systems, such as Arch, because the keyring couldn’t be read.
+- On Linux, unavailable buttons look dimmed everywhere, and first-time setup works from the keyboard alone.
+- On Linux, a question answered on another device no longer stays in Settings.
+
+Holding back notifications also needs the update on the runner, so every computer running sessions should be updated. On GNOME and X11, Trestle can’t tell when the computer is in use, so notifications aren’t held back there.
+]]></description>
+            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.9/Trestle-2026.9.zip" length="114599246" type="application/octet-stream" sparkle:edSignature="wI1Oant+NUYMIl+W3apiISfgkYOPbri0PrdZkU4SgWyUiwvWWr8UasHJHlYvOg2FrRGyz3jrVJbRh0s7k39qDA=="/>
+        </item>
+        <item>
             <title>2026.8</title>
             <pubDate>Mon, 21 Dec 2026 22:28:19 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle</link>
@@ -52,35 +87,6 @@ The model menu, Finder aliases, and requests outside a session need the update o
 The last fix comes from the runner, so update every computer running sessions to get it there.
 ]]></description>
             <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.7/Trestle-2026.7.zip" length="113999926" type="application/octet-stream" sparkle:edSignature="yndSWJaElfPMdObBSQK4A557iMzzqb8N2ZvPNLkze0gXS+nyx5Vl7ZEUaubOLxccVveM9ViP4KH+8Cx92LL/CA=="/>
-        </item>
-        <item>
-            <title>2026.6</title>
-            <pubDate>Sat, 19 Dec 2026 10:18:23 -0600</pubDate>
-            <link>https://github.com/tjdraper/trestle</link>
-            <sparkle:version>2026.6</sparkle:version>
-            <sparkle:shortVersionString>2026.6</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## [2026.6] - 2026-12-19
-
-### Added
-
-- A loading sign while a session opens, when it takes more than a moment, in place of an empty window.
-
-### Changed
-
-- A long session shows its latest messages right away, even over a slow connection. Earlier ones load above by themselves, without moving what you’re reading.
-- Opening a search result, or jumping to the top, loads that part of a long session first and fills in what’s between afterwards.
-- Images load as you scroll near them, rather than all at once when a session opens. Each keeps its place until it arrives, so nothing jumps.
-- When a runner can be reached both directly, such as over your local network, and through Tailscale, Trestle prefers the direct connection. Connecting through Tailscale can take up to a second longer when the direct address doesn’t answer.
-
-### Fixed
-
-- A device on a slow connection no longer holds up a session on your other devices, or the other sessions it opens itself.
-- A session no longer stays empty when its messages arrive at the same moment it opens.
-
-Opening long sessions quickly needs the update on both ends, so update every computer running sessions too.
-]]></description>
-            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.6/Trestle-2026.6.zip" length="113993973" type="application/octet-stream" sparkle:edSignature="NtVPX7iPy0tXxQmXJkgV/wZPQzVW8eJJpRjwp2Qgbc5QuVjQ1AfVeNcdT7Uu9qsnaoGeKfXpkfWhCI4EkWb1Aw=="/>
         </item>
     </channel>
 </rss>

@@ -3,6 +3,41 @@
     <channel>
         <title>Trestle for Linux</title>
         <item>
+            <title>2026.9</title>
+            <pubDate>Wed, 23 Dec 2026 14:07:09 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle/releases/tag/v2026.9</link>
+            <sparkle:version>2026.9</sparkle:version>
+            <sparkle:shortVersionString>2026.9</sparkle:shortVersionString>
+            <description sparkle:format="markdown"><![CDATA[## [2026.9] - 2026-12-23
+
+### Added
+
+- Trestle for Linux, with the features of the Mac app: following and starting sessions on every paired computer, notifications, Quick Look, and updates from within the app. Available as an AppImage for x86_64 and arm64, and as an Arch package. A smaller download has only the runner, for computers that only run sessions.
+- Notifications on iPhone and iPad are held back while a Mac or Linux computer with Trestle open is in use, which shows the same notifications. A finished session still unread when the computer is no longer in use sends a notification then. A session waiting on an answer sends one after 30 seconds. A setting on each computer turns this off, such as for a computer used only by agents.
+- On Linux, straight quotes and double hyphens turn into curly quotes and dashes during typing, except in code. Undo restores the original characters, and a setting turns this off.
+
+### Changed
+
+- With no computer in use, a session waiting on an answer sends a notification to iPhone and iPad right away. A finished session sends one after 30 seconds, unless already read.
+- On Linux, the New Session tab has the design introduced on the Mac in 2026.8: the runner, agent, and folder are lists that are always visible, each with a search field. A session started from another one, such as with Ctrl+N, takes the same agent, model, effort, and mode.
+- In dark mode on iPhone and iPad, backgrounds are dark gray instead of black.
+- The composer’s button designs fit in better on iPhone and iPad.
+- The Wrap button on code blocks matches Copy Code, and shows a checkmark while wrapping is on.
+- Agents are told how Trestle shows files, so files and images mentioned from outside the session’s folder open more reliably.
+- The message for a missing file gives the full path Trestle tried.
+
+### Fixed
+
+- The Linux AppImage for x86_64 showed no paired runners on newer systems, such as Arch, because the keyring couldn’t be read.
+- On Linux, unavailable buttons look dimmed everywhere, and first-time setup works from the keyboard alone.
+- On Linux, a question answered on another device no longer stays in Settings.
+
+Holding back notifications also needs the update on the runner, so every computer running sessions should be updated. On GNOME and X11, Trestle can’t tell when the computer is in use, so notifications aren’t held back there.
+]]></description>
+            <enclosure sparkle:os="linux-x86_64" url="https://github.com/tjdraper/trestle/releases/download/v2026.9/Trestle-2026.9-x86_64.AppImage" length="211139064" type="application/octet-stream" sparkle:edSignature="QWCdqIL9FczbiHwWNyYpCxTZbMFtpfWXOhWLi/FopIOBRowYot03214+7sYQ7Wm0npPKCcYcyQhcze6gJTDCAQ=="/>
+            <enclosure sparkle:os="linux-aarch64" url="https://github.com/tjdraper/trestle/releases/download/v2026.9/Trestle-2026.9-aarch64.AppImage" length="206195208" type="application/octet-stream" sparkle:edSignature="/oV8+k714INjsP4iq5j+koL17QUifAiDfUWmDGrkhNxngAwCSJhP+Xi1CSaiPCYt3XU5rRhazi0F/nxu+KluDw=="/>
+        </item>
+        <item>
             <title>2026.8</title>
             <pubDate>Mon, 21 Dec 2026 23:09:04 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle/releases/tag/v2026.8</link>
