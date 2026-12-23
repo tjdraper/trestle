@@ -48,6 +48,7 @@ ScrollView {
                         Layout.fillWidth: true
                         text: qsTr("Conversation width: %1").arg(SessionWidths.titles[view.settings.width])
                         color: Theme.text
+                        wrapMode: Text.Wrap
                     }
 
                     WidthPills {
