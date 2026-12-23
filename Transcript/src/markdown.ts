@@ -2,7 +2,7 @@ import type { Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
 import { post } from "./bridge.ts";
 import { chunkCopyButton, copyButton } from "./copy.ts";
-import { h } from "./dom.ts";
+import { checkmark, h } from "./dom.ts";
 import { highlightedCode } from "./highlight.ts";
 import { markdownImage, runnerImage, runnerImagePath } from "./images.ts";
 import { isImagePath, pathElement, pathFromFileURL, pathInCode, pathsInText } from "./paths.ts";
@@ -83,7 +83,7 @@ export function setWrapsCode(wraps: boolean): void {
 }
 
 function wrapButton(block: HTMLElement, text: string): HTMLButtonElement {
-    const button = h("button", "wrap-button", "Wrap");
+    const button = h("button", "wrap-button", checkmark("wrap-check"), "Wrap");
     button.type = "button";
     const show = () => {
         const wrapped = wrapsCode !== toggledCode.has(text);

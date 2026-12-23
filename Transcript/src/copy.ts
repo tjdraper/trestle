@@ -1,5 +1,5 @@
 import { post } from "./bridge.ts";
-import { h, icon } from "./dom.ts";
+import { checkmark, h, icon } from "./dom.ts";
 
 // The app writes to the clipboard, since a web view's clipboard access depends on the platform and
 // needs a person's gesture the bridge can't prove.
@@ -26,6 +26,6 @@ export function copyButton(label: string, text: () => string, title = "Copy"): H
 // in the margin for a mouse or trackpad, and words, a big enough target for a finger, for touch.
 export function chunkCopyButton(text: () => string): HTMLButtonElement {
     const button = copyButton("Copy Chunk", text, "Copy Chunk");
-    button.append(icon("copy-icon", "M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3"), icon("copied-icon", "M3 8.5l3.5 3.5L13 4.5"));
+    button.append(icon("copy-icon", "M5.5 5.5h8v8h-8z M10.5 5.5v-3h-8v8h3"), checkmark("copied-icon"));
     return button;
 }

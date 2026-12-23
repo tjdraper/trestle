@@ -29,3 +29,7 @@ export function icon(className: string, path: string): SVGSVGElement {
     svg.append(line);
     return svg;
 }
+
+export function checkmark(className: string): SVGSVGElement {
+    return icon(className, "M3 8.5l3.5 3.5L13 4.5");
+}

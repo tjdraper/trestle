@@ -145,8 +145,21 @@ body {
     margin-left: 0;
 }
 
-.wrap-button[aria-pressed="true"] {
-    color: var(--text);
+.wrap-check {
+    display: none;
+    width: 1em;
+    height: 1em;
+    margin-right: 4px;
+    vertical-align: -0.125em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.wrap-button[aria-pressed="true"] > .wrap-check {
+    display: inline-block;
 }
 
 .copy-button:focus-visible,
