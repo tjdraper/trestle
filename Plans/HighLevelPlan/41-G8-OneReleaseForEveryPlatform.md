@@ -84,4 +84,9 @@ That should come to about 7 minutes, which is an estimate from the number of fil
 - A rehearsal isn't notarized, so a release takes as much longer as Apple does.
 - Testing everything on Clu took 33 minutes from nothing, and 10 after a change to the Linux app. On Ivy it took 1.
 
-**Still to do, with 2026.9:** the hook turned on in each clone, a test record on Clu, and the release itself. Notarization in the new script, the printed `gh` commands, the TestFlight upload, and setting What to Test only run in a real release, so they haven't been tried.
+**2026.9 (2026-12-23)** was the first real release, for the Mac, Linux, iPhone, and iPad, from one command, with its commit and tag on `6bf9c26`.
+
+- **It took 7 minutes 45 seconds,** Apple's notarization included, against about 38 for 2026.8. The Mac app was done in 3½ minutes, the arm64 builds in 5, and the x86_64 builds, still the longest, in 7.
+- **The printed commands worked** as they are. The same notes are on GitHub, in all three feeds, and in TestFlight's What to Test.
+- **The release refuses untested code:** tried in a throwaway clone on Ivy, where the released code got past the check, and one untested line in the runner was refused for both computers before anything was built.
+- The hook is on in both checkouts.
