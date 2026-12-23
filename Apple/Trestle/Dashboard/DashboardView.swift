@@ -31,6 +31,7 @@ struct DashboardView: View {
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 480)
         .background(DashboardTabWindow(tabs: tabs))
+        .background(TabBarSourceWindow(tabs: tabs, source: nil))
         #endif
         .onChange(of: model.query) { search() }
         .onChange(of: model.place) { search() }

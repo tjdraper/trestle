@@ -49,7 +49,7 @@ struct DraftWindow: View {
         .avoidsOnlyDockedKeyboard()
         .quickSwitcher()
         #endif
-        .focusedSceneValueInFront(\.newSessionSource, draft.map { NewSessionSource(tab: .draft($0), runners: runners) })
+        .newSessionsStart(like: draft.map { NewSessionSource(tab: .draft($0), runners: runners) }, in: tabs)
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 400)
         .background(DraftTabWindow(tabs: tabs, joinsFront: openedFromApp))
@@ -59,7 +59,11 @@ struct DraftWindow: View {
             guard draft == nil else { return }
             let place = tabs.takeDraftPlace()
             openedFromApp = place != nil
+            #if os(macOS)
+            let draft = SessionDraft(place ?? tabs.tabBarSource()?.place)
+            #else
             let draft = SessionDraft(place)
+            #endif
             draft.pickDefaults(in: draftRunners)
             self.draft = draft
         }

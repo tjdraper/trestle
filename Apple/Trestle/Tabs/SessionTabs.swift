@@ -32,6 +32,9 @@ final class SessionTabs {
     /// draft from the tab bar's + has none, and joins its tabs already.
     private var draftPlace: DraftPlace?
     #if os(macOS)
+    /// What a draft from the tab bar's + starts like: the tab that last had the keyboard, which is
+    /// the one the + was clicked beside. AppKit opens that draft itself, without saying from where.
+    @ObservationIgnored var tabBarSource: () -> NewSessionSource? = { nil }
     private weak var dashboardWindow: NSWindow?
     #endif
     /// Whether the dashboard, opened again after it was closed, joins the front window's tabs.
