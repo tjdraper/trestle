@@ -3,26 +3,28 @@ package sessions
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
-// A session's mode and options, such as its model and effort, are kept in the store whenever they
-// change and when the runner closes the session, since closing an idle one would otherwise lose
-// what Claude Code keeps no record of, such as its effort. Opening the session read only shows
-// them, and loading it again sets back any the line came back without.
+// A session's mode and options, such as its model and effort, are kept in the store when it starts,
+// whenever they change, and when the runner closes it. Claude Code keeps no effort with a session,
+// and the Claude adapter loads one with the model from Claude Code's settings, when they name one,
+// whatever model it had. Opening the session read only shows the kept ones, and loading it again
+// sets back any the line came back without.
 
-// keptGrace is how much later than the options were kept the session can have changed and still
-// be the one they were kept for. Past it, something else, such as a terminal, used the session
-// since, and its own choices stand.
+// keptGrace is how much later than the options were kept the session can have changed for its kept
+// oversight to be set back. Past it, a terminal may have used the session with more oversight.
+// The rest are set back however long ago they were kept, since the line has nothing better.
 const keptGrace = 10 * time.Second
 
 // keepOptionsLocked records the session's mode and options as they are now, when the line has
 // told the runner them.
 func (s *Session) keepOptionsLocked() {
 	// A load brings the line's own values, which the kept ones are set back over once it's done.
-	if s.loading || s.m.store == nil {
+	if s.loading || s.restoring || s.m.store == nil {
 		return
 	}
 	k, ok := s.currentOptionsLocked()
@@ -56,8 +58,8 @@ func (s *Session) currentOptionsLocked() (store.KeptOptions, bool) {
 	return k, len(k.Options) > 0 || k.ModeID != ""
 }
 
-// keptOptions returns the session's kept mode and options, unless the session changed well after
-// they were kept.
+// keptOptions returns the session's kept mode and options, without those that change oversight when
+// the session changed well after they were kept.
 func (m *Coordinator) keptOptions(ctx context.Context, s *Session) (store.KeptOptions, bool) {
 	k, found, err := m.store.SessionOptions(ctx, s.id)
 	if err != nil {
@@ -70,10 +72,47 @@ func (m *Coordinator) keptOptions(ctx context.Context, s *Session) (store.KeptOp
 	s.mu.Lock()
 	updated := s.updatedAt
 	s.mu.Unlock()
-	if t, err := time.Parse(time.RFC3339Nano, updated); err == nil && t.After(k.KeptAt.Add(keptGrace)) {
-		return store.KeptOptions{}, false
+	if changedSince(k, updated) {
+		oversight := s.line.Manifest().Oversight
+		k.ModeID = ""
+		k.Options = slices.DeleteFunc(k.Options, func(o store.SessionOption) bool {
+			_, changesOversight := oversight.ConfigOptions[o.ID]
+			return changesOversight
+		})
 	}
 	return k, true
+}
+
+// changedSince is whether a session last updated at updated changed well after k was kept.
+func changedSince(k store.KeptOptions, updated string) bool {
+	t, err := time.Parse(time.RFC3339Nano, updated)
+	return err == nil && t.After(k.KeptAt.Add(keptGrace))
+}
+
+// keptThroughTitle returns what keeps a closed session's options current once its title is set,
+// since the harness counts a new title as a change to the session.
+func (m *Coordinator) keptThroughTitle(ctx context.Context, s *Session) func() {
+	nothing := func() {}
+	s.mu.Lock()
+	inLine := s.inLine
+	s.mu.Unlock()
+	if inLine {
+		return nothing
+	}
+	k, found, err := m.store.SessionOptions(ctx, s.id)
+	if err != nil || !found {
+		return nothing
+	}
+	r, found, e := m.indexRow(ctx, s.line, s.harnessID)
+	if e != nil || !found || changedSince(k, r.UpdatedAt) {
+		return nothing
+	}
+	return func() {
+		k.KeptAt = time.Now()
+		if err := m.store.KeepSessionOptions(ctx, s.id, k); err != nil {
+			m.log.Warn("couldn't keep a session's options", "error", err)
+		}
+	}
 }
 
 // showKeptOptions gives a session that isn't open in its line its kept mode and options, on the
@@ -106,13 +145,13 @@ func (m *Coordinator) showKeptOptions(ctx context.Context, s *Session) {
 }
 
 // restoreKeptOptions sets back the kept options and mode a session came back from its line
-// without, model first, since effort depends on it.
-func (m *Coordinator) restoreKeptOptions(ctx context.Context, s *Session) {
+// without, model first, since effort depends on it. It returns whether the session has them all.
+func (m *Coordinator) restoreKeptOptions(ctx context.Context, s *Session) bool {
 	k, ok := m.keptOptions(ctx, s)
 	if !ok {
-		return
+		return true
 	}
-	restored := 0
+	restored, complete := 0, true
 	for _, o := range k.Options {
 		s.mu.Lock()
 		current, offered := s.options[o.ID]
@@ -126,6 +165,7 @@ func (m *Coordinator) restoreKeptOptions(ctx context.Context, s *Session) {
 		params := map[string]any{"sessionId": s.harnessID, "configId": o.ID, "value": o.Value}
 		if err := s.line.Call(ctx, "session/set_config_option", params, &res); err != nil {
 			m.log.Warn("couldn't set back a session's option", "configId", o.ID, "error", fromLine(s.line.ID(), err).Message)
+			complete = false
 			continue
 		}
 		s.mu.Lock()
@@ -139,6 +179,7 @@ func (m *Coordinator) restoreKeptOptions(ctx context.Context, s *Session) {
 	if k.ModeID != "" && k.ModeID != mode {
 		if err := s.line.Call(ctx, "session/set_mode", map[string]any{"sessionId": s.harnessID, "modeId": k.ModeID}, nil); err != nil {
 			m.log.Warn("couldn't set back a session's mode", "error", fromLine(s.line.ID(), err).Message)
+			complete = false
 		} else {
 			s.mu.Lock()
 			s.modeChangedLocked(k.ModeID)
@@ -149,4 +190,5 @@ func (m *Coordinator) restoreKeptOptions(ctx context.Context, s *Session) {
 	if restored > 0 {
 		m.log.Info("set back a session's options", "lineId", s.line.ID(), "count", restored)
 	}
+	return complete
 }

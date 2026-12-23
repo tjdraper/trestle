@@ -253,6 +253,7 @@ func (m *Coordinator) turn(s *Session, prompt []json.RawMessage, inline []store.
 		// The line stopped, and lineStopped has already ended the turn.
 		return
 	}
+	s.keepOptionsLocked()
 	ended := map[string]any{"stopReason": res.StopReason}
 	var failure map[string]any
 	if err != nil {
@@ -516,10 +517,12 @@ func (m *Coordinator) SetTitle(ctx context.Context, id, title string, answer Ans
 		var res struct {
 			Title string `json:"title"`
 		}
+		keep := m.keptThroughTitle(ctx, s)
 		if err := s.line.Call(ctx, "session/set_title", map[string]any{"sessionId": s.harnessID, "title": title}, &res); err != nil {
 			answer(nil, fromLine(s.line.ID(), err))
 			return
 		}
+		keep()
 		if res.Title != "" {
 			title = res.Title
 		}

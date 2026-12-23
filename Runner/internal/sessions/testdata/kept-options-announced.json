@@ -1,0 +1,361 @@
+{
+ "description": "As kept-options.json, with the line announcing its default options right after it loads the session, before the runner sets the kept ones back.",
+ "runs": [
+  [
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "method": "initialize",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 1,
+     "result": {
+      "protocolVersion": 1,
+      "agentCapabilities": {
+       "loadSession": true,
+       "promptCapabilities": {
+        "image": true,
+        "embeddedContext": true
+       },
+       "sessionCapabilities": {
+        "close": {},
+        "delete": {},
+        "title": {},
+        "resume": {},
+        "list": {}
+       }
+      },
+      "_meta": {
+       "sessionRead": {
+        "supported": true
+       },
+       "jetbrains": {
+        "air": {
+         "version": 1,
+         "capabilities": [
+          "sessionBatchGet",
+          "sessionWriterGuard"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "method": "session/new",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 2,
+     "result": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "modes": {
+       "currentModeId": "default",
+       "availableModes": [
+        {
+         "id": "plan",
+         "name": "Plan"
+        },
+        {
+         "id": "default",
+         "name": "Manual"
+        },
+        {
+         "id": "bypassPermissions",
+         "name": "Bypass"
+        }
+       ]
+      },
+      "configOptions": [
+       {
+        "id": "model",
+        "name": "Model",
+        "type": "select",
+        "currentValue": "opus",
+        "options": [
+         {
+          "value": "opus",
+          "name": "Opus"
+         },
+         {
+          "value": "haiku",
+          "name": "Haiku"
+         }
+        ]
+       },
+       {
+        "id": "effort",
+        "name": "Effort",
+        "type": "select",
+        "currentValue": "medium",
+        "options": [
+         {
+          "value": "medium",
+          "name": "Medium"
+         },
+         {
+          "value": "low",
+          "name": "Low"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "method": "session/set_config_option",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 3,
+     "result": {
+      "configOptions": [
+       {
+        "id": "model",
+        "name": "Model",
+        "type": "select",
+        "currentValue": "opus",
+        "options": [
+         {
+          "value": "opus",
+          "name": "Opus"
+         },
+         {
+          "value": "haiku",
+          "name": "Haiku"
+         }
+        ]
+       },
+       {
+        "id": "effort",
+        "name": "Effort",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "medium",
+          "name": "Medium"
+         },
+         {
+          "value": "low",
+          "name": "Low"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "method": "session/close",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 4,
+     "result": {}
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "method": "session/load",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 5,
+     "result": {
+      "modes": {
+       "currentModeId": "default",
+       "availableModes": [
+        {
+         "id": "plan",
+         "name": "Plan"
+        },
+        {
+         "id": "default",
+         "name": "Manual"
+        },
+        {
+         "id": "bypassPermissions",
+         "name": "Bypass"
+        }
+       ]
+      },
+      "configOptions": [
+       {
+        "id": "model",
+        "name": "Model",
+        "type": "select",
+        "currentValue": "opus",
+        "options": [
+         {
+          "value": "opus",
+          "name": "Opus"
+         },
+         {
+          "value": "haiku",
+          "name": "Haiku"
+         }
+        ]
+       },
+       {
+        "id": "effort",
+        "name": "Effort",
+        "type": "select",
+        "currentValue": "medium",
+        "options": [
+         {
+          "value": "medium",
+          "name": "Medium"
+         },
+         {
+          "value": "low",
+          "name": "Low"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "config_option_update",
+       "configOptions": [
+        {
+         "id": "model",
+         "name": "Model",
+         "type": "select",
+         "currentValue": "opus",
+         "options": [
+          {
+           "value": "opus",
+           "name": "Opus"
+          },
+          {
+           "value": "haiku",
+           "name": "Haiku"
+          }
+         ]
+        },
+        {
+         "id": "effort",
+         "name": "Effort",
+         "type": "select",
+         "currentValue": "medium",
+         "options": [
+          {
+           "value": "medium",
+           "name": "Medium"
+          },
+          {
+           "value": "low",
+           "name": "Low"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "from": "client",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 6,
+     "method": "session/set_config_option",
+     "params": {}
+    }
+   },
+   {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "id": 6,
+     "result": {
+      "configOptions": [
+       {
+        "id": "model",
+        "name": "Model",
+        "type": "select",
+        "currentValue": "opus",
+        "options": [
+         {
+          "value": "opus",
+          "name": "Opus"
+         },
+         {
+          "value": "haiku",
+          "name": "Haiku"
+         }
+        ]
+       },
+       {
+        "id": "effort",
+        "name": "Effort",
+        "type": "select",
+        "currentValue": "low",
+        "options": [
+         {
+          "value": "medium",
+          "name": "Medium"
+         },
+         {
+          "value": "low",
+          "name": "Low"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
+ ]
+}

@@ -55,6 +55,8 @@ type Session struct {
 	// loading holds events back from followers while a stream is sent again from the start, so
 	// they get session/reset before its events.
 	loading bool
+	// restoring keeps the line's own options from replacing the kept ones before they're set back.
+	restoring bool
 	// cursor is where the last read outside the line ended.
 	cursor       string
 	indexUpdated string

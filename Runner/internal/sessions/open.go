@@ -74,6 +74,7 @@ func (m *Coordinator) New(ctx context.Context, f Follower, lineID, cwd string, a
 	s.inLine, s.state = true, StateIdle
 	s.stream = newStream()
 	s.setACPLocked(res)
+	s.keepOptionsLocked()
 	s.publishLocked(f, OpenParams{}.following(f), func(opened map[string]any) { answer(opened, nil) }, "")
 	m.changed(s.id)
 	m.log.Info("session started", "lineId", lineID)
@@ -169,11 +170,18 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 // back the options it had when the runner last closed it. The caller holds s.op, and publishes
 // the stream once it's loaded.
 func (m *Coordinator) load(ctx context.Context, s *Session) *Error {
-	if e := m.loadInLine(ctx, s); e != nil {
-		return e
+	s.mu.Lock()
+	s.restoring = true
+	s.mu.Unlock()
+	e := m.loadInLine(ctx, s)
+	complete := e == nil && m.restoreKeptOptions(ctx, s)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.restoring = false
+	if complete && s.inLine {
+		s.keepOptionsLocked()
 	}
-	m.restoreKeptOptions(ctx, s)
-	return nil
+	return e
 }
 
 func (m *Coordinator) loadInLine(ctx context.Context, s *Session) *Error {

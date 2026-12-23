@@ -1285,41 +1285,101 @@ func TestASubagentAnnouncedInAirsFormSendsItsOwnMessagesUnderItsParent(t *testin
 }
 
 func TestASessionClosedWhileIdleComesBackWithTheOptionsItHad(t *testing.T) {
+	for _, tc := range []struct {
+		name, recording string
+		// keptEarlier is how long before the session last changed its options were kept.
+		keptEarlier time.Duration
+	}{
+		{"kept as it closed", "kept-options.json", 0},
+		{"changed since, such as by a rename or a crash", "kept-options.json", time.Hour},
+		{"with the line announcing its defaults", "kept-options-announced.json", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			m := startCoordinator(t, tc.recording)
+			m.idleUnit = time.Millisecond
+			ctx := context.Background()
+			first := newFollower("mac", true)
+			if _, err := call(func(a Answer) { m.New(ctx, first, "claude", t.TempDir(), a) }); err != nil {
+				t.Fatal(err)
+			}
+			low, _ := json.Marshal("low")
+			if _, err := call(func(a Answer) {
+				m.SetOption(ctx, first, SetModeParams{SessionID: sessionA, ConfigID: "effort", Value: low}, a)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			m.Disconnected(first)
+			waitUntilClosed(t, m, sessionA)
+			if tc.keptEarlier > 0 {
+				k, _, err := m.store.SessionOptions(ctx, sessionA)
+				if err != nil {
+					t.Fatal(err)
+				}
+				k.KeptAt = time.Now().Add(-tc.keptEarlier)
+				k.ModeID = "bypassPermissions"
+				if err := m.store.KeepSessionOptions(ctx, sessionA, k); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			opened, err := call(func(a Answer) { m.Open(ctx, newFollower("phone", true), OpenParams{SessionID: sessionA}, a) })
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			acp, _ := opened.(map[string]any)["acp"].(map[string]json.RawMessage)
+			if !strings.Contains(string(acp["configOptions"]), `"id":"effort"`) || !strings.Contains(string(acp["configOptions"]), `"currentValue":"low"`) {
+				t.Errorf("the session came back with options %s, want its effort set back to low", acp["configOptions"])
+			}
+			if !strings.Contains(string(acp["modes"]), `"currentModeId":"default"`) {
+				t.Errorf("the session came back with modes %s, want default", acp["modes"])
+			}
+			k, _, storeErr := m.store.SessionOptions(ctx, sessionA)
+			if storeErr != nil || !slices.Contains(k.Options, store.SessionOption{ID: "effort", Value: "low"}) {
+				t.Errorf("the store keeps %v, %v, want the effort at low", k.Options, storeErr)
+			}
+		})
+	}
+}
+
+func TestANewSessionsOptionsAreKeptBeforeAnyChange(t *testing.T) {
 	// Arrange
 	m := startCoordinator(t, "kept-options.json")
-	m.idleUnit = time.Millisecond
 	ctx := context.Background()
-	first := newFollower("mac", true)
-	if _, err := call(func(a Answer) { m.New(ctx, first, "claude", t.TempDir(), a) }); err != nil {
-		t.Fatal(err)
-	}
-	low, _ := json.Marshal("low")
-	if _, err := call(func(a Answer) {
-		m.SetOption(ctx, first, SetModeParams{SessionID: sessionA, ConfigID: "effort", Value: low}, a)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	m.Disconnected(first)
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		m.mu.Lock()
-		_, open := m.sessions[sessionA]
-		m.mu.Unlock()
-		if !open {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
 
 	// Act
-	opened, err := call(func(a Answer) { m.Open(ctx, newFollower("phone", true), OpenParams{SessionID: sessionA}, a) })
+	_, err := call(func(a Answer) { m.New(ctx, newFollower("mac", true), "claude", t.TempDir(), a) })
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	acp, _ := opened.(map[string]any)["acp"].(map[string]json.RawMessage)
-	if !strings.Contains(string(acp["configOptions"]), `"id":"effort"`) || !strings.Contains(string(acp["configOptions"]), `"currentValue":"low"`) {
-		t.Errorf("the session came back with options %s, want its effort set back to low", acp["configOptions"])
+	k, found, storeErr := m.store.SessionOptions(ctx, sessionA)
+	if storeErr != nil || !found || k.ModeID != "default" || !slices.Contains(k.Options, store.SessionOption{ID: "model", Value: "opus"}) {
+		t.Errorf("the store keeps %+v, %v, %v, want the session's mode and model", k, found, storeErr)
 	}
+}
+
+func waitUntilClosed(t *testing.T, m *Coordinator, id string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		s := m.sessions[id]
+		m.mu.Unlock()
+		if s == nil {
+			return
+		}
+		s.mu.Lock()
+		inLine := s.inLine
+		s.mu.Unlock()
+		if !inLine {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the runner didn't close the idle session")
 }
