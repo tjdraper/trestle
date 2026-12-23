@@ -6,7 +6,8 @@
 AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QString& stateFolder, const QString& downloadsFolder)
     : m_runners(m_keyring, RunnerLink::local()), m_localRunner(LocalRunnerService::Programs::find()),
       m_runnerLeftBehind(m_localRunner, *m_runners.local(), QStringLiteral(TRESTLE_VERSION)), m_updater(runningCopy),
-      m_notices(m_runners, m_localRunner, m_runnerLeftBehind, settings, AppUpdater::updatesItself()), m_firstRun(settings),
+      m_launcher(LauncherEntry::Places::find(), settings),
+      m_notices(m_runners, m_localRunner, m_runnerLeftBehind, m_launcher, settings, AppUpdater::updatesItself()), m_firstRun(settings),
       m_dashboard(m_runners, settings), m_commands(m_dashboard, [](const QString& text) { QGuiApplication::clipboard()->setText(text); }),
       m_sessionSettings(settings), m_downloads(downloadsFolder), m_quickLook(m_downloads),
       m_tabs({.runners = m_runners, .settings = m_sessionSettings, .downloads = m_downloads, .quickLook = m_quickLook},
@@ -43,6 +44,7 @@ QCoro::Task<> AppSession::start() {
     m_alerts.start();
     m_computerUse.start();
     m_updater.start();
+    m_launcher.keepCurrent();
     co_await m_localRunner.check();
     co_await m_runners.start();
     const bool runsLocally = m_localRunner.state() == LocalRunnerService::State::On || m_runners.local()->isConnected();

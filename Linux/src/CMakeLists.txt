@@ -45,6 +45,7 @@ qt_add_executable(trestle-app
     Dashboard/RunnerSessions.cpp Dashboard/RunnerSessions.h
     Dashboard/SessionOrganizer.cpp Dashboard/SessionOrganizer.h
     Dashboard/SidebarPlace.h
+    Launcher/DesktopEntry.cpp Launcher/DesktopEntry.h
     NewSession/DraftPlace.h
     NewSession/TypedPath.cpp NewSession/TypedPath.h
     Pairing/AccountPassword.cpp Pairing/AccountPassword.h
@@ -183,6 +184,7 @@ qt_add_qml_module(trestle-app
         Dashboard/SessionRow.cpp Dashboard/SessionRow.h
         Dashboard/SidebarRow.h
         FirstRun/FirstRun.cpp FirstRun/FirstRun.h
+        Launcher/LauncherEntry.cpp Launcher/LauncherEntry.h
         NewSession/Choice.cpp NewSession/Choice.h
         NewSession/ChoiceList.cpp NewSession/ChoiceList.h
         NewSession/FolderBrowser.cpp NewSession/FolderBrowser.h
@@ -262,7 +264,7 @@ target_compile_definitions(trestle-app PRIVATE TRESTLE_VERSION="${PROJECT_VERSIO
     TRESTLE_UPDATES_FEED="${TRESTLE_UPDATES_FEED}" TRESTLE_UPDATES_KEY="${TRESTLE_UPDATES_KEY}")
 # QML type registration includes each QML_ELEMENT's header by its bare name, so every
 # folder with one is on the include path.
-target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun NewSession Notices Notifications Pairing QuickLook
+target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Dashboard FirstRun Launcher NewSession Notices Notifications Pairing QuickLook
     Runners Runners/LineForms Runners/Login Runners/Settings Runners/ThisComputer Session Session/Bar Session/Files Session/Transcript Shared Tabs Theme Updates)
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent

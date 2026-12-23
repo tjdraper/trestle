@@ -69,7 +69,7 @@ Check off a slice here when its "done when" is true.
 - [x] [G3. The Linux session view and composer](36-G3-TheLinuxSessionViewAndComposer.md): UI, 2 sessions
 - [x] [G4. Quick Look on Linux](37-G4-QuickLookOnLinux.md): UI, 1 session
 - [x] [G5. Linux notifications](38-G5-LinuxNotifications.md): Mixed, 1 session
-- [ ] [G6. Linux packages and updates](39-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
+- [x] [G6. Linux packages and updates](39-G6-LinuxPackagesAndUpdates.md): Engine, 1–2 sessions, needs you
 - [x] [G7. Follow-up work found while working](40-G7-FollowUpWorkFoundWhileWorking.md): Mixed, 1 session
 - [x] [G8. One release for every platform](41-G8-OneReleaseForEveryPlatform.md): Engine, 1–2 sessions, needs you
 - [x] [G9. The New Session tab on Linux](42-G9-TheNewSessionTabOnLinux.md): UI, 1 session

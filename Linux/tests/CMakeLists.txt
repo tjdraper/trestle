@@ -204,8 +204,14 @@ trestle_test(NotificationsTests
     LIBRARIES ${RUNNER_LINK_LIBRARIES} Qt6::Concurrent QCoro6::DBus
 )
 
+trestle_test(LauncherTests
+    SOURCES Launcher/LauncherTests.cpp ${APP}/Launcher/DesktopEntry.cpp ${APP}/Launcher/LauncherEntry.cpp
+    LIBRARIES Qt6::Core Qt6::Qml
+)
+
 trestle_test(NoticesTests
     SOURCES Notices/NoticesTests.cpp Runners/EmptyKeyring.h Runners/FakeRunner.h ${SESSION_SOURCES}
+        ${APP}/Launcher/DesktopEntry.cpp ${APP}/Launcher/LauncherEntry.cpp
         ${APP}/Notices/AppNotices.cpp ${APP}/Notices/Notice.cpp ${APP}/Notices/NoticesStore.cpp ${APP}/Notices/RunnerNotices.cpp
         ${APP}/Runners/ThisComputer/LocalRunnerService.cpp ${APP}/Runners/ThisComputer/RunnerLeftBehind.cpp
         ${APP}/Runners/ThisComputer/RunnerFiles.cpp ${APP}/Updates/Appcast.cpp

@@ -1,11 +1,13 @@
 #include "../Runners/EmptyKeyring.h"
 #include "../Runners/FakeRunner.h"
+#include "Launcher/LauncherEntry.h"
 #include "Notices/NoticesStore.h"
 #include "Notices/RunnerNotices.h"
 #include "Runners/RunnersStore.h"
 #include "Runners/ThisComputer/LocalRunnerService.h"
 #include "Runners/ThisComputer/RunnerLeftBehind.h"
 
+#include <QDir>
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -44,7 +46,9 @@ struct Watched {
                    .copyTo = {}}),
           runners(keyring, runner.link(true)), leftBehind(service, *runners.local(), QStringLiteral("1.0")),
           settings(folder.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat),
-          store(std::make_unique<NoticesStore>(runners, service, leftBehind, settings, appUpdatesItself, [this] { return now; })) {}
+          launcher({.appImage = {}, .carried = {}, .userData = {}, .systemData = {}}, settings),
+          store(
+              std::make_unique<NoticesStore>(runners, service, leftBehind, launcher, settings, appUpdatesItself, [this] { return now; })) {}
 
     [[nodiscard]] bool start() {
         QCoro::waitFor(service.check());
@@ -67,6 +71,7 @@ struct Watched {
     RunnersStore runners;
     RunnerLeftBehind leftBehind;
     QSettings settings;
+    LauncherEntry launcher;
     std::unique_ptr<NoticesStore> store;
 };
 
@@ -154,8 +159,8 @@ private slots:
 
         // Act
         watched.store->perform(failures.actions.constLast());
-        watched.store = std::make_unique<NoticesStore>(watched.runners, watched.service, watched.leftBehind, watched.settings, true,
-                                                       [&watched] { return watched.now; });
+        watched.store = std::make_unique<NoticesStore>(watched.runners, watched.service, watched.leftBehind, watched.launcher,
+                                                       watched.settings, true, [&watched] { return watched.now; });
         watched.store->refresh();
         const bool staysDismissed = !watched.notice(QStringLiteral("fake/pairing"));
         runner.notify(QStringLiteral("runner/changed"), {{QStringLiteral("runner"), runnerStatus(3, latest.addSecs(60))}});
@@ -240,6 +245,43 @@ private slots:
 
         // Assert
         QCOMPARE(shows, NoticesStore::Shows::SandboxSheet);
+    }
+
+    void theLauncherIsOfferedUntilAnsweredEitherWay() {
+        for (const NoticeAction::Kind answer : {NoticeAction::Kind::AddToLauncher, NoticeAction::Kind::DeclineLauncher}) {
+            // Arrange
+            FakeRunner runner;
+            Watched watched(runner);
+            const QString entry = QStringLiteral("carried/applications/trestle.desktop");
+            const QString quickLook = QStringLiteral("carried/applications/trestle-quick-look.desktop");
+            QVERIFY(QDir().mkpath(watched.folder.filePath(QStringLiteral("carried/applications"))));
+            for (const QString& name : {entry, quickLook}) {
+                QFile file(watched.folder.filePath(name));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                file.write("[Desktop Entry]\nExec=trestle-app\n");
+            }
+            LauncherEntry launcher({.appImage = watched.folder.filePath(QStringLiteral("Trestle.AppImage")),
+                                    .carried = watched.folder.filePath(QStringLiteral("carried")),
+                                    .userData = watched.folder.filePath(QStringLiteral("user")),
+                                    .systemData = {}},
+                                   watched.settings);
+            watched.store =
+                std::make_unique<NoticesStore>(watched.runners, watched.service, watched.leftBehind, launcher, watched.settings, true);
+            QVERIFY(watched.start());
+            QVERIFY(watched.shows(QStringLiteral("app/launcher")));
+            const QList<NoticeAction> actions = watched.notice(QStringLiteral("app/launcher"))->actions;
+            const auto action = std::ranges::find(actions, answer, &NoticeAction::kind);
+            QVERIFY(action != actions.end());
+
+            // Act
+            const NoticesStore::Shows shows = watched.store->perform(*action);
+
+            // Assert
+            QCOMPARE(shows, NoticesStore::Shows::Nothing);
+            QTRY_VERIFY(!watched.notice(QStringLiteral("app/launcher")));
+            QCOMPARE(launcher.isAdded(), answer == NoticeAction::Kind::AddToLauncher);
+            watched.store.reset();
+        }
     }
 
     void aRunnerNotOnAtLoginOffersToTurnItOnInPlaceOfSayingItsUnreachable() {

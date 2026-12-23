@@ -28,6 +28,8 @@ public:
         LogIn,
         DismissPairingFailures,
         ShowSandboxFix,
+        AddToLauncher,
+        DeclineLauncher,
     };
 
     Kind kind = Kind::OpenSettings;
@@ -39,8 +41,8 @@ public:
     bool operator==(const NoticeAction&) const = default;
 };
 
-// Something wrong with a runner or the app that would otherwise go unseen, with what a person can do
-// about it.
+// Something wrong with a runner or the app that would otherwise go unseen, or something the app offers
+// once, with what a person can do about it.
 class Notice {
     Q_GADGET
     QML_VALUE_TYPE(notice)

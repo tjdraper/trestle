@@ -15,6 +15,7 @@
 
 #include <functional>
 
+class LauncherEntry;
 class LocalRunnerService;
 class RunnerLeftBehind;
 class RunnersStore;
@@ -38,8 +39,8 @@ public:
 
     // `appUpdatesItself` leaves out the buttons that check for an update, which a copy installed by a
     // package manager can't do. Tests pass their own clock.
-    NoticesStore(RunnersStore& runners, LocalRunnerService& service, RunnerLeftBehind& leftBehind, QSettings& settings,
-                 bool appUpdatesItself, Clock clock = &QDateTime::currentDateTimeUtc, QObject* parent = nullptr);
+    NoticesStore(RunnersStore& runners, LocalRunnerService& service, RunnerLeftBehind& leftBehind, LauncherEntry& launcher,
+                 QSettings& settings, bool appUpdatesItself, Clock clock = &QDateTime::currentDateTimeUtc, QObject* parent = nullptr);
 
     [[nodiscard]] QList<Notice> notices() const { return m_notices; }
     void setAppUpdate(const AppUpdate& update);
@@ -63,6 +64,7 @@ private:
     RunnersStore& m_runners;
     LocalRunnerService& m_service;
     RunnerLeftBehind& m_leftBehind;
+    LauncherEntry& m_launcher;
     QSettings& m_settings;
     bool m_appUpdatesItself;
     Clock m_clock;

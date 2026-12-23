@@ -4,6 +4,7 @@
 #include "Dashboard/DashboardModel.h"
 #include "Dashboard/SessionCommands.h"
 #include "FirstRun/FirstRun.h"
+#include "Launcher/LauncherEntry.h"
 #include "Notices/NoticesStore.h"
 #include "Notifications/ComputerUse.h"
 #include "Notifications/DesktopNotifications.h"
@@ -38,6 +39,7 @@ class AppSession : public QObject {
     Q_PROPERTY(LocalRunnerService* localRunner READ localRunner CONSTANT)
     Q_PROPERTY(RunnerLeftBehind* runnerLeftBehind READ runnerLeftBehind CONSTANT)
     Q_PROPERTY(AppUpdater* updater READ updater CONSTANT)
+    Q_PROPERTY(LauncherEntry* launcher READ launcher CONSTANT)
     Q_PROPERTY(NoticesStore* notices READ notices CONSTANT)
     Q_PROPERTY(TranscriptSandbox* transcriptSandbox READ transcriptSandbox CONSTANT)
     Q_PROPERTY(FirstRun* firstRun READ firstRun CONSTANT)
@@ -72,6 +74,7 @@ public:
     [[nodiscard]] LocalRunnerService* localRunner() { return &m_localRunner; }
     [[nodiscard]] RunnerLeftBehind* runnerLeftBehind() { return &m_runnerLeftBehind; }
     [[nodiscard]] AppUpdater* updater() { return &m_updater; }
+    [[nodiscard]] LauncherEntry* launcher() { return &m_launcher; }
     [[nodiscard]] NoticesStore* notices() { return &m_notices; }
     [[nodiscard]] TranscriptSandbox* transcriptSandbox() { return &m_transcriptSandbox; }
     [[nodiscard]] FirstRun* firstRun() { return &m_firstRun; }
@@ -94,6 +97,7 @@ private:
     LocalRunnerService m_localRunner;
     RunnerLeftBehind m_runnerLeftBehind;
     AppUpdater m_updater;
+    LauncherEntry m_launcher;
     NoticesStore m_notices;
     TranscriptSandbox m_transcriptSandbox;
     FirstRun m_firstRun;

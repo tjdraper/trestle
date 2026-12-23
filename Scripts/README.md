@@ -71,6 +71,7 @@ QCoro, qtkeychain, and ZXing are already built in the images the release uses, `
 ### How an update reaches Linux
 
 - **The AppImage** checks its feed at launch and once a day. An update waits until you install it, from Help > Check for Updates…, which replaces the AppImage beside itself and restarts it. Its runner runs from a copy in `~/.local/share/trestle/runner`, since an AppImage's files are gone once it quits, so the restarted app copies the new runner there and asks it to restart once the turns under way finish.
+- **The AppImage in a launcher** keeps working through an update, since the new file takes the old one's place, and the restarted app brings the entry and icons it added up to its own version's.
 - **The runner's tarball** updates with `trestle update`, which replaces `trestle` and its lines where they are and restarts the runner the same way.
 - **The Arch package** updates with pacman. Neither it nor a copy built from source updates itself.
 

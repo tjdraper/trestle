@@ -1,5 +1,6 @@
 #include "Notices/AppNotices.h"
 
+#include "Launcher/LauncherEntry.h"
 #include "Runners/RunnerLink.h"
 #include "Runners/ThisComputer/LocalRunnerService.h"
 #include "Runners/ThisComputer/RunnerLeftBehind.h"
@@ -15,8 +16,9 @@ QString text(const char* source) {
 } // namespace
 
 AppNotices::AppNotices(const AppUpdate& update, const RunnerLeftBehind& leftBehind, const LocalRunnerService& service,
-                       const RunnerLink& local, bool isSandboxPartial)
-    : m_update(update), m_leftBehind(leftBehind), m_service(service), m_local(local), m_isSandboxPartial(isSandboxPartial) {}
+                       const RunnerLink& local, const LauncherEntry& launcher, bool isSandboxPartial)
+    : m_update(update), m_leftBehind(leftBehind), m_service(service), m_local(local), m_launcher(launcher),
+      m_isSandboxPartial(isSandboxPartial) {}
 
 QList<Notice> AppNotices::all() const {
     QList<Notice> notices;
@@ -41,6 +43,17 @@ QList<Notice> AppNotices::all() const {
                         .detail = text("This system keeps apps from using user namespaces, so each transcript page is walled off by "
                                        "Chromium’s system call filter alone. An AppArmor profile for Trestle turns on the rest."),
                         .actions = {{.kind = NoticeAction::Kind::ShowSandboxFix, .runnerId = {}, .lineId = {}}},
+                        .isBusy = false});
+    }
+    if (m_launcher.isOffered()) {
+        notices.append({.noticeId = QStringLiteral("app/launcher"),
+                        .symbol = QStringLiteral("plus"),
+                        .title = text("Add Trestle to the launcher?"),
+                        .detail = m_launcher.failure().isEmpty()
+                                      ? text("This AppImage isn’t in your app launcher yet. Adding it also lets it be pinned to a dock.")
+                                      : m_launcher.failure(),
+                        .actions = {{.kind = NoticeAction::Kind::AddToLauncher, .runnerId = {}, .lineId = {}},
+                                    {.kind = NoticeAction::Kind::DeclineLauncher, .runnerId = {}, .lineId = {}}},
                         .isBusy = false});
     }
     return notices;

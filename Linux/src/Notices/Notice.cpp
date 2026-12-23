@@ -28,6 +28,10 @@ QString NoticeAction::title() const {
         return text("Log In…");
     case Kind::ShowSandboxFix:
         return text("Show How…");
+    case Kind::AddToLauncher:
+        return text("Add");
+    case Kind::DeclineLauncher:
+        return text("Not Now");
     }
     return {};
 }

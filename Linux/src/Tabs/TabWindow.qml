@@ -70,6 +70,7 @@ ApplicationWindow {
         if (active) {
             session.tabs.windowActivated(tabs);
             session.localRunner.refresh();
+            session.launcher.refresh();
             session.dashboard.refresh();
         }
     }
@@ -95,6 +96,41 @@ ApplicationWindow {
         onUpdatesRequested: tabWindow.present(updateSheet, {
             updater: tabWindow.session.updater
         })
+        onLauncherRequested: {
+            const launcher = tabWindow.session.launcher;
+            if (!launcher.isAdded) {
+                tabWindow.present(addToLauncher, {});
+            } else if (!launcher.remove()) {
+                tabWindow.present(launcherFailure, {});
+            }
+        }
+    }
+
+    Component {
+        id: addToLauncher
+
+        Alert {
+            message: qsTr("Add Trestle to the launcher?")
+            informative: qsTr("Trestle’s entry and icon go in your own data folder, and open this AppImage. "
+                + "It can then be pinned to a dock too. Remove from Launcher, in the Help menu, takes them out again.")
+            confirm: qsTr("Add")
+            onConfirmed: {
+                if (!tabWindow.session.launcher.add()) {
+                    tabWindow.present(launcherFailure, {});
+                }
+            }
+        }
+    }
+
+    Component {
+        id: launcherFailure
+
+        Alert {
+            message: qsTr("The Launcher Didn’t Change")
+            informative: tabWindow.session.launcher.failure
+            confirm: qsTr("OK")
+            canCancel: false
+        }
     }
 
     Component {

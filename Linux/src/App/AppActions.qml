@@ -18,6 +18,7 @@ Item {
     readonly property SessionCommands commands: session.commands
     readonly property DashboardModel dashboard: session.dashboard
     readonly property bool isDashboard: tabs.current?.isDashboard ?? false
+    readonly property LauncherEntry launcherEntry: session.launcher
     readonly property SessionSettings sessionSettings: session.sessionSettings
     readonly property TranscriptBridge transcript: tabs.current?.transcript ?? null
     readonly property Composer composer: tabs.current?.composer ?? null
@@ -30,10 +31,12 @@ Item {
     signal closeWindowRequested
     signal fullScreenRequested
     signal updatesRequested
+    signal launcherRequested
 
     property alias newSession: newSession
     property alias settings: settings
     property alias checkForUpdates: checkForUpdates
+    property alias launcher: launcher
     property alias closeTab: closeTab
     property alias closeWindow: closeWindow
     property alias quit: quit
@@ -95,6 +98,14 @@ Item {
         text: qsTr("Check for Updates…")
         enabled: !actions.isBlocked
         onTriggered: actions.updatesRequested()
+    }
+
+    Action {
+        id: launcher
+
+        text: actions.launcherEntry.isAdded ? qsTr("Remove from Launcher") : qsTr("Add to Launcher…")
+        enabled: !actions.isBlocked && (actions.launcherEntry.canAdd || actions.launcherEntry.isAdded)
+        onTriggered: actions.launcherRequested()
     }
 
     Action {

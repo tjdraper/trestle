@@ -220,5 +220,10 @@ MenuBar {
         CommandItem {
             action: menuBar.actions.checkForUpdates
         }
+
+        CommandItem {
+            action: menuBar.actions.launcher
+            isOffered: menuBar.actions.launcherEntry.canAdd || menuBar.actions.launcherEntry.isAdded
+        }
     }
 }

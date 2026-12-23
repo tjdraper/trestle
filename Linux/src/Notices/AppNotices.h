@@ -5,6 +5,7 @@
 #include <QList>
 #include <QString>
 
+class LauncherEntry;
 class LocalRunnerService;
 class RunnerLeftBehind;
 class RunnerLink;
@@ -19,13 +20,13 @@ struct AppUpdate {
 };
 
 // What's wrong with this copy of Trestle, or with the runner on this computer: an update waiting,
-// the runner's move to this copy's version, a runner that isn't set to run at login, and a transcript
-// running under part of its sandbox.
+// the runner's move to this copy's version, a runner that isn't set to run at login, a transcript
+// running under part of its sandbox, and the offer to add an AppImage to the launcher.
 class AppNotices {
 public:
     // `isSandboxPartial` is whether a transcript page ran under part of its sandbox (`TranscriptSandbox`).
     AppNotices(const AppUpdate& update, const RunnerLeftBehind& leftBehind, const LocalRunnerService& service, const RunnerLink& local,
-               bool isSandboxPartial);
+               const LauncherEntry& launcher, bool isSandboxPartial);
 
     [[nodiscard]] QList<Notice> all() const;
 
@@ -41,5 +42,6 @@ private:
     const RunnerLeftBehind& m_leftBehind;
     const LocalRunnerService& m_service;
     const RunnerLink& m_local;
+    const LauncherEntry& m_launcher;
     bool m_isSandboxPartial;
 };
