@@ -18,6 +18,9 @@ struct MarkdownFence {
     // Whether Return on a line adds one rather than sends. The line that opens a fence counts as inside
     // it, and the line that closes one as outside.
     [[nodiscard]] static bool isInFence(int line, const QList<MarkdownFence>& fences);
+    // Whether a place is in a fence or after an unclosed backtick on its line, where a curly quote would
+    // change the code the agent receives.
+    [[nodiscard]] static bool isInCode(const QTextDocument& document, int position, const QList<MarkdownFence>& fences);
 
     bool operator==(const MarkdownFence&) const = default;
 };

@@ -116,6 +116,7 @@ SessionColumn {
                 Layout.rightMargin: 6 - boxInset
                 composer: view.composer
                 textSize: view.settings.textSize
+                usesSmartPunctuation: view.settings.usesSmartPunctuation
             }
 
             FormattingBar {

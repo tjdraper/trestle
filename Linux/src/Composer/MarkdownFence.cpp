@@ -45,3 +45,8 @@ QList<MarkdownFence> MarkdownFence::all(const QTextDocument& document) {
 bool MarkdownFence::isInFence(int line, const QList<MarkdownFence>& fences) {
     return std::ranges::any_of(fences, [line](const MarkdownFence& fence) { return fence.contains(line) && line != fence.closer; });
 }
+
+bool MarkdownFence::isInCode(const QTextDocument& document, int position, const QList<MarkdownFence>& fences) {
+    const QTextBlock line = document.findBlock(position);
+    return isInFence(line.blockNumber(), fences) || line.text().left(position - line.position()).count(u'`') % 2 == 1;
+}

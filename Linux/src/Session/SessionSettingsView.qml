@@ -78,6 +78,17 @@ ScrollView {
             }
 
             FormSection {
+                heading: qsTr("Prompts")
+                footnote: qsTr("As you type, straight quotes turn curly and -- turns into a dash, except in code. Undo gives back what you typed.")
+
+                CheckBox {
+                    text: qsTr("Use smart quotes and dashes")
+                    checked: view.settings.usesSmartPunctuation
+                    onToggled: view.settings.usesSmartPunctuation = checked
+                }
+            }
+
+            FormSection {
                 heading: qsTr("Trusted Image Hosts")
                 footnote: qsTr("Images in replies from these hosts load without asking. Images from other hosts wait until you choose to load them.")
 

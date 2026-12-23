@@ -1,5 +1,7 @@
 #include "Composer/PromptDocument.h"
 
+#include "Composer/SmartPunctuation.h"
+
 #include <QQmlEngine>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -99,6 +101,25 @@ void PromptDocument::replace(int start, int length, const QString& replacement) 
 
 void PromptDocument::insert(int selectionStart, int selectionEnd, const QString& text) {
     replace(selectionStart, selectionEnd - selectionStart, text);
+}
+
+bool PromptDocument::typeSmartly(int selectionStart, int selectionEnd, const QString& typed) {
+    const QTextBlock line = m_document.findBlock(selectionStart);
+    const QString before = line.text().left(selectionStart - line.position());
+    const qsizetype hyphens = typed == u"-" ? 0 : SmartPunctuation::hyphensToDash(before);
+    const bool isQuote = typed == u"\"" || typed == u"'";
+    if (hyphens == 0 && !isQuote) {
+        return false;
+    }
+    insert(selectionStart, selectionEnd, typed);
+    const int start = selectionStart - static_cast<int>(hyphens);
+    if (MarkdownFence::isInCode(m_document, start, m_highlighter->fences())) {
+        return true;
+    }
+    const QString dashes = SmartPunctuation::dashes(hyphens);
+    const QString last = isQuote ? QString(SmartPunctuation::quote(typed.front(), before.chopped(hyphens) + dashes)) : typed;
+    replace(start, static_cast<int>(hyphens + typed.size()), dashes + last);
+    return true;
 }
 
 void PromptDocument::format(MarkdownFormatting::Style style, int selectionStart, int selectionEnd) {

@@ -108,7 +108,8 @@ qt_add_library(SessionTabSources STATIC ${SESSION_SOURCES}
     ${APP}/Composer/MarkdownFormatting.cpp ${APP}/Composer/MarkdownHighlighter.cpp ${APP}/Composer/MarkdownQuote.cpp
     ${APP}/Composer/PromptAttachment.cpp ${APP}/QuickLook/QuickLook.cpp
     ${APP}/Composer/PromptCompleter.cpp ${APP}/Composer/PromptCompletion.cpp ${APP}/Composer/PromptDocument.cpp
-    ${APP}/Composer/SessionPickers.cpp ${APP}/NewSession/Choice.cpp ${APP}/NewSession/SessionDraft.cpp
+    ${APP}/Composer/SessionPickers.cpp ${APP}/Composer/SmartPunctuation.cpp
+    ${APP}/NewSession/Choice.cpp ${APP}/NewSession/SessionDraft.cpp
     ${APP}/Session/Bar/SessionBar.cpp
     ${APP}/Session/Files/FileDownloads.cpp ${APP}/Session/Files/SessionFiles.cpp ${APP}/Session/Files/ShowInFiles.cpp
     ${APP}/Session/SessionFollower.cpp ${APP}/Session/SessionSending.cpp ${APP}/Session/SessionSettings.cpp

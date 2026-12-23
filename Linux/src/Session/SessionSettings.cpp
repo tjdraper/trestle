@@ -12,6 +12,7 @@ const QString widthKey = QStringLiteral("Sessions/width");
 const QString textSizeKey = QStringLiteral("Sessions/textSize");
 const QString wrapsCodeKey = QStringLiteral("Sessions/wrapsCode");
 const QString showsFormattingKey = QStringLiteral("Sessions/showsFormatting");
+const QString usesSmartPunctuationKey = QStringLiteral("Sessions/usesSmartPunctuation");
 const QString trustedHostsKey = QStringLiteral("Sessions/trustedImageHosts");
 const QString trustedRunnersKey = QStringLiteral("Sessions/trustedImageRunners");
 
@@ -78,6 +79,14 @@ bool SessionSettings::showsFormatting() const {
 
 void SessionSettings::setShowsFormatting(bool shows) {
     set(showsFormattingKey, shows);
+}
+
+bool SessionSettings::usesSmartPunctuation() const {
+    return m_settings.value(usesSmartPunctuationKey, true).toBool();
+}
+
+void SessionSettings::setUsesSmartPunctuation(bool uses) {
+    set(usesSmartPunctuationKey, uses);
 }
 
 QStringList SessionSettings::trustedHosts() const {

@@ -411,6 +411,81 @@ private slots:
         QVERIFY(prompt.quotes().isEmpty());
     }
 
+    void typedPunctuationTurnsSmartOutsideCode_data() {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("expected");
+        const auto row = [](const char* name, const char16_t* typed, const char16_t* expected) {
+            QTest::newRow(name) << QString::fromUtf16(typed) << QString::fromUtf16(expected);
+        };
+        row("a pair", u"say \"hi\" now", u"say \u201Chi\u201D now");
+        row("single quotes and an apostrophe", u"'it's'", u"\u2018it\u2019s\u2019");
+        row("one inside another", u"\"'a' b\"", u"\u201C\u2018a\u2019 b\u201D");
+        row("an empty pair", u"\"\"", u"\u201C\u201D");
+        row("in parentheses", u"(\"a\")", u"(\u201Ca\u201D)");
+        row("around emphasis", u"\"**a**\"", u"\u201C**a**\u201D");
+        row("inside emphasis", u"**\"a\"**", u"**\u201Ca\u201D**");
+        row("on a new line", u"a\n\"b\"", u"a\n\u201Cb\u201D");
+        row("after a slash", u"a/\"b\"", u"a/\u201Cb\u201D");
+        row("a dash", u"a -- b--c", u"a \u2014 b\u2014c");
+        row("a dash before a quote", u"a--\"b\"", u"a\u2014\u201Cb\u201D");
+        row("a dash before a new line", u"a --\nb", u"a \u2014\nb");
+        row("three hyphens and four", u"a---b----c", u"a\u2014b\u2014\u2014c");
+        row("one hyphen", u"- a-b", u"- a-b");
+        row("hyphens with nothing after them", u"a --", u"a --");
+        row("hyphens in inline code", u"`ls --all` -- b", u"`ls --all` \u2014 b");
+        row("hyphens in a code block", u"```\nls --all\n```", u"```\nls --all\n```");
+        row("in inline code", u"`a \"b\"` \"c\"", u"`a \"b\"` \u201Cc\u201D");
+        row("in a code block", u"```\n\"a\"\n```\n\"b\"", u"```\n\"a\"\n```\n\u201Cb\u201D");
+    }
+
+    void typedPunctuationTurnsSmartOutsideCode() {
+        // Arrange
+        QFETCH(const QString, typed);
+        QFETCH(const QString, expected);
+        PromptDocument prompt;
+
+        // Act
+        for (const QChar each : typed) {
+            const int end = prompt.document().characterCount() - 1;
+            if (!prompt.typeSmartly(end, end, each)) {
+                prompt.insert(end, end, each);
+            }
+        }
+
+        // Assert
+        QCOMPARE(prompt.text(), expected);
+    }
+
+    void undoGivesBackThePunctuationTyped() {
+        // Arrange
+        PromptDocument prompt;
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nTextEdit {}", QUrl());
+        const std::unique_ptr<QObject> editor(component.create());
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        prompt.attach(editor->property("textDocument").value<QQuickTextDocument*>(), QFont());
+        prompt.insert(0, 0, QStringLiteral("6 foot"));
+
+        // Act
+        const bool typedQuote = prompt.typeSmartly(2, 6, QStringLiteral("\""));
+        const QString curly = prompt.text();
+        QMetaObject::invokeMethod(editor.get(), "undo");
+        const QString straight = prompt.text();
+        QMetaObject::invokeMethod(editor.get(), "undo");
+
+        // Assert
+        QCOMPARE(curly, QStringLiteral("6 \u201C"));
+        QCOMPARE(straight, QStringLiteral("6 \""));
+        QVERIFY(typedQuote);
+        QCOMPARE(prompt.text(), QStringLiteral("6 foot"));
+        prompt.insert(0, 6, QStringLiteral("a --"));
+        QVERIFY(prompt.typeSmartly(4, 4, QStringLiteral(" ")));
+        QCOMPARE(prompt.text(), QStringLiteral("a \u2014 "));
+        QMetaObject::invokeMethod(editor.get(), "undo");
+        QCOMPARE(prompt.text(), QStringLiteral("a -- "));
+    }
+
     void thePromptTakesItsEditorsTextSize() {
         // Arrange
         PromptDocument prompt;

@@ -24,6 +24,8 @@ class SessionSettings : public QObject {
     // Whether code blocks start with their lines wrapped. Each block's own toggle changes it there.
     Q_PROPERTY(bool wrapsCode READ wrapsCode WRITE setWrapsCode NOTIFY changed)
     Q_PROPERTY(bool showsFormatting READ showsFormatting WRITE setShowsFormatting NOTIFY changed)
+    // Whether quotes and dashes typed in a prompt turn into their typographic forms.
+    Q_PROPERTY(bool usesSmartPunctuation READ usesSmartPunctuation WRITE setUsesSmartPunctuation NOTIFY changed)
     Q_PROPERTY(QStringList trustedHosts READ trustedHosts NOTIFY trustChanged)
     // Each with its `id` and `name`.
     Q_PROPERTY(QVariantList trustedRunners READ trustedRunners NOTIFY trustChanged)
@@ -44,6 +46,8 @@ public:
     void setWrapsCode(bool wraps);
     [[nodiscard]] bool showsFormatting() const;
     void setShowsFormatting(bool shows);
+    [[nodiscard]] bool usesSmartPunctuation() const;
+    void setUsesSmartPunctuation(bool uses);
 
     [[nodiscard]] QStringList trustedHosts() const;
     void trustHost(const QString& host);

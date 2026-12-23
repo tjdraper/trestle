@@ -52,6 +52,10 @@ public:
     void replace(int start, int length, const QString& replacement);
     // In place of what's selected in the editor.
     Q_INVOKABLE void insert(int selectionStart, int selectionEnd, const QString& text);
+    // Types over what's selected when that makes smart punctuation: a quote turns curly, and hyphens turn
+    // into a dash once something else follows them, except in code. Answers whether it typed anything.
+    // Turning is an edit of its own, so Undo gives back what was typed.
+    Q_INVOKABLE bool typeSmartly(int selectionStart, int selectionEnd, const QString& typed);
     void format(MarkdownFormatting::Style style, int selectionStart, int selectionEnd);
 
 signals:

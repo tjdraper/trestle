@@ -38,6 +38,7 @@ qt_add_executable(trestle-app
     Composer/MarkdownFormatting.cpp Composer/MarkdownFormatting.h
     Composer/MarkdownHighlighter.cpp Composer/MarkdownHighlighter.h
     Composer/MarkdownQuote.cpp Composer/MarkdownQuote.h
+    Composer/SmartPunctuation.cpp Composer/SmartPunctuation.h
     Dashboard/DashboardSearch.cpp Dashboard/DashboardSearch.h
     Dashboard/DashboardSelection.cpp Dashboard/DashboardSelection.h
     Dashboard/DayRange.cpp Dashboard/DayRange.h

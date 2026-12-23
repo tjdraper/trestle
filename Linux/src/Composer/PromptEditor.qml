@@ -12,6 +12,7 @@ ScrollView {
 
     required property Composer composer
     required property int textSize
+    required property bool usesSmartPunctuation
     readonly property PromptDocument prompt: composer.prompt
     property alias textArea: editor
     // Room each side of the text for the box behind a code block or a quote.
@@ -39,7 +40,9 @@ ScrollView {
 
     // A break typed as a plain line break, where Qt's own Shift+Return would put in another character.
     function addLine() {
-        prompt.insert(editor.selectionStart, editor.selectionEnd, "\n");
+        if (!typeSmartly("\n")) {
+            prompt.insert(editor.selectionStart, editor.selectionEnd, "\n");
+        }
     }
 
     function pasteAnything() {
@@ -48,8 +51,21 @@ ScrollView {
         }
     }
 
+    function typeSmartly(text: string): bool {
+        return usesSmartPunctuation && !editor.readOnly && prompt.typeSmartly(editor.selectionStart, editor.selectionEnd, text);
+    }
+
+    // Keys such as Backspace and Tab carry control characters as their text.
+    function typesText(event: var): bool {
+        const isCommand = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier);
+        return !isCommand && event.text >= " " && event.text !== "\x7f";
+    }
+
     // Answers whether the box took the key.
     function take(event: var): bool {
+        if (typesText(event)) {
+            return typeSmartly(event.text);
+        }
         const modifiers = event.modifiers & ~Qt.KeypadModifier;
         switch (event.key) {
         case Qt.Key_Return:
