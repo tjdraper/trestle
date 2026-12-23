@@ -39,7 +39,7 @@ Check off a slice here when its "done when" is true.
 
 - [x] [E1. The app and its runners](16-E1-TheAppAndItsRunners.md): Mixed, 1–2 sessions, installed build
 - [x] [E2. The dashboard](17-E2-TheDashboard.md): UI, 1–2 sessions
-- [ ] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
+- [x] [E3. Tabs and windows](18-E3-TabsAndWindows.md): UI, 1–2 sessions
 - [x] [E4. The session view](19-E4-TheSessionView.md): UI, 1–2 sessions
 - [x] [E5. The composer](20-E5-TheComposer.md): UI, 1–2 sessions
 - [x] [E6. Steering a running turn](21-E6-SteeringARunningTurn.md): Mixed, 1–2 sessions
@@ -57,7 +57,7 @@ Check off a slice here when its "done when" is true.
 
 ### Interlude: Fixes from use
 
-- [ ] [F6. Fixes from use](30-F6-FixesFromUse.md): UI, 2 sessions, TestFlight
+- [x] [F6. Fixes from use](30-F6-FixesFromUse.md): UI, 2 sessions, TestFlight
 - [x] [F7. A Trestle skill for agents](31-F7-ATrestleSkillForAgents.md): Mixed, 1–2 sessions
 - [x] [F8. Opening sessions in pieces](32-F8-OpeningSessionsInPieces.md): Mixed, 2–3 sessions, TestFlight
 - [x] [F9. Forms outside any session on Apple devices](33-F9-FormsOutsideAnySessionOnAppleDevices.md): Mixed, 1–2 sessions, TestFlight
