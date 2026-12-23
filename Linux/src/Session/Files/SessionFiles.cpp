@@ -50,7 +50,7 @@ void SessionFiles::saveAs(const QString& path, QWindow* window) {
 void SessionFiles::showInFiles(const QString& path) {
     const QString resolved = resolve(path);
     if (!QFileInfo::exists(resolved)) {
-        fail(resolved, tr("There’s no file at this path."));
+        fail(resolved, describeMissingFile(resolved));
         return;
     }
     ShowInFiles::show(resolved);
@@ -64,7 +64,7 @@ QCoro::Task<std::optional<QString>> SessionFiles::fetch(QString path) {
     const RunnerLink* link = m_follower.link();
     if (isOnThisComputer()) {
         if (!QFileInfo::exists(path)) {
-            fail(path, tr("There’s no file at this path."));
+            fail(path, describeMissingFile(path));
             co_return std::nullopt;
         }
         co_return path;
@@ -132,7 +132,7 @@ QCoro::Task<QJsonObject> SessionFiles::loadImage(QString requestId, QString path
     if (isOnThisComputer()) {
         const QFileInfo info(resolved);
         if (!info.isFile()) {
-            co_return TranscriptImages::failed(requestId, tr("There’s no file at this path."));
+            co_return TranscriptImages::failed(requestId, describeMissingFile(resolved));
         }
         const QString mimeType = QMimeDatabase().mimeTypeForFile(info).name();
         if (!TranscriptImages::draws(mimeType)) {
@@ -154,7 +154,7 @@ QCoro::Task<QJsonObject> SessionFiles::loadImage(QString requestId, QString path
     const QString sessionId = m_follower.sessionId();
     const Outcome<FileReading::RunnerFile> started = co_await FileReading::start(connection, sessionId, resolved);
     if (!started.succeeded()) {
-        co_return TranscriptImages::failed(requestId, describeFailure(started.failure()));
+        co_return TranscriptImages::failed(requestId, describeFileFailure(started.failure(), resolved));
     }
     const FileReading::RunnerFile& file = started.value();
     if (!TranscriptImages::draws(file.mimeType)) {

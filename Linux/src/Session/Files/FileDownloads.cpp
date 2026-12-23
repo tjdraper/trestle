@@ -87,7 +87,7 @@ QCoro::Task<std::optional<QString>> FileDownloads::download(QString path, QStrin
         co_return std::nullopt;
     }
     if (!started.succeeded()) {
-        failed(describeFailure(started.failure()));
+        failed(describeFileFailure(started.failure(), path));
         co_return std::nullopt;
     }
     const FileReading::RunnerFile& reading = started.value();

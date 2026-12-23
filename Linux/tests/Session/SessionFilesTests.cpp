@@ -17,7 +17,8 @@ std::optional<QJsonObject> answerReading(const QJsonObject& request) {
     const QJsonObject params = request.value(u"params").toObject();
     if (method == u"files/read") {
         if (!params.value(u"path").toString().endsWith(u"report.txt")) {
-            return FakeRunner::error(1031, QStringLiteral("There’s no file at this path."));
+            return FakeRunner::error(ErrorCode::fileUnreadable, QStringLiteral("There's no file at this path."),
+                                     {{QStringLiteral("reason"), QStringLiteral("missing")}});
         }
         return FakeRunner::result({{QStringLiteral("readId"), QStringLiteral("r_1")},
                                    {QStringLiteral("name"), QStringLiteral("../.report.txt")},
@@ -83,7 +84,7 @@ private slots:
 
         // Assert
         QVERIFY(!path);
-        QCOMPARE(downloads.of(LongSession::id()).constFirst().failure, QStringLiteral("There’s no file at this path."));
+        QCOMPARE(downloads.of(LongSession::id()).constFirst().failure, QStringLiteral("There’s no file at this path: /p/missing.pdf"));
         QVERIFY(downloads.of(QStringLiteral("claude:other")).isEmpty());
     }
 
@@ -135,6 +136,23 @@ private slots:
         QCOMPARE(load(QStringLiteral("notes.txt")), QStringLiteral("imageFailed"));
         QCOMPARE(load(QStringLiteral("missing.png")), QStringLiteral("imageFailed"));
         QCOMPARE(files.resolve(QStringLiteral("build/../a.txt")), QStringLiteral("/home/someone/notes/a.txt"));
+    }
+
+    void aMissingImageNamesThePathItTried() {
+        // Arrange
+        LongSession session;
+        QVERIFY(session.open());
+        const QTemporaryDir folder;
+        FileDownloads downloads(folder.path());
+        QuickLook quickLook(downloads);
+        SessionFiles files(*session.follower, downloads, quickLook);
+
+        // Act
+        const QJsonObject answer = QCoro::waitFor(files.loadImage(QStringLiteral("1"), QStringLiteral("shot.png")));
+
+        // Assert
+        QCOMPARE(answer.value(u"type").toString(), QStringLiteral("imageFailed"));
+        QCOMPARE(answer.value(u"message").toString(), QStringLiteral("There’s no file at this path: /home/someone/notes/shot.png"));
     }
 
     void quickLookShowsOnlyAnImage() {

@@ -1,5 +1,6 @@
 #include "QuickLook/QuickLook.h"
 
+#include "Runners/FailureText.h"
 #include "Session/Transcript/TranscriptImages.h"
 #include "Shared/PortalFileChooser.h"
 
@@ -66,7 +67,7 @@ bool QuickLook::show(const QByteArray& data, const QString& name, const QString&
 std::optional<QString> QuickLook::showFile(const QString& path) {
     const QFileInfo info(path);
     if (!info.isFile()) {
-        return tr("There’s no file at this path.");
+        return describeMissingFile(path);
     }
     if (info.size() > limit) {
         return tr("The image is larger than 50 MB.");

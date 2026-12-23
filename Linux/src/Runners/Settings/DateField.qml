@@ -40,10 +40,16 @@ Button {
         // A press on the button leaves it open for the click to close.
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         padding: 10
-        palette.windowText: Theme.text
-        palette.text: Theme.text
+        palette.active.windowText: Theme.text
+        palette.inactive.windowText: Theme.text
+        palette.disabled.windowText: Theme.tertiaryText
+        palette.active.text: Theme.text
+        palette.inactive.text: Theme.text
+        palette.disabled.text: Theme.tertiaryText
         palette.button: Theme.fill
-        palette.buttonText: Theme.text
+        palette.active.buttonText: Theme.text
+        palette.inactive.buttonText: Theme.text
+        palette.disabled.buttonText: Theme.tertiaryText
 
         background: Rectangle {
             color: Theme.content

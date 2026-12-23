@@ -35,17 +35,12 @@ std::optional<Any> readPersonRequest(const QString& method, const QString& sessi
 }
 
 std::optional<Any> readLineForm(const QString& method, const QJsonObject& params) {
+    if (method == u"form/requested") {
+        return LineFormAsked::read(params);
+    }
     const QString lineId = params.value(u"lineId").toString();
     const QString formId = params.value(u"formId").toString();
-    if (lineId.isEmpty() || formId.isEmpty()) {
-        return std::nullopt;
-    }
-    if (method == u"form/requested") {
-        return LineFormAsked{
-            .lineId = lineId,
-            .request = {.kind = PersonRequest::Kind::Form, .requestId = formId, .request = params.value(u"request").toObject()}};
-    }
-    if (method == u"form/resolved") {
+    if (method == u"form/resolved" && !lineId.isEmpty() && !formId.isEmpty()) {
         return LineFormResolved{.lineId = lineId, .formId = formId};
     }
     return std::nullopt;
@@ -94,6 +89,17 @@ SessionsChanged readSessionsChanged(const QJsonObject& params) {
 }
 
 } // namespace
+
+std::optional<LineFormAsked> LineFormAsked::read(const QJsonObject& params) {
+    const QString lineId = params.value(u"lineId").toString();
+    const QString formId = params.value(u"formId").toString();
+    if (lineId.isEmpty() || formId.isEmpty()) {
+        return std::nullopt;
+    }
+    return LineFormAsked{
+        .lineId = lineId,
+        .request = {.kind = PersonRequest::Kind::Form, .requestId = formId, .request = params.value(u"request").toObject()}};
+}
 
 namespace RunnerNotification {
 

@@ -57,8 +57,7 @@ private:
     QString m_failure;
 };
 
-// The forms outside any session one runner's lines are waiting on, oldest first. The runner sends one
-// only to the connections open as it's asked, so they're kept across a reconnect.
+// The forms outside any session one runner's lines are waiting on, oldest first.
 class LineForms : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -73,6 +72,9 @@ public:
 
     LineForms(Connection connection, LineName lineName, QObject* parent = nullptr);
 
+    // Takes the runner's own list on connecting, which drops any answered while the app was away. A
+    // runner older than the list refuses it, and the forms it sent before are kept.
+    void load(const RunnerConnection::Ptr& connection);
     void receive(const RunnerNotification::Any& notification);
     [[nodiscard]] QList<LineForm*> forms() const { return m_forms; }
     [[nodiscard]] bool hasForms() const { return !m_forms.isEmpty(); }
@@ -88,6 +90,8 @@ signals:
 
 private:
     QCoro::Task<> sendAnswer(QPointer<LineForm> form, QString action, QJsonObject content);
+    void replace(const QList<RunnerNotification::LineFormAsked>& listed);
+    [[nodiscard]] LineForm* find(const QString& formId) const;
     void remove(const QString& formId);
 
     Connection m_connection;

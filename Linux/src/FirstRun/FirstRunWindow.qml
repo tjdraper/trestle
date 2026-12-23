@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 import Trestle
 
@@ -26,6 +27,29 @@ Window {
     readonly property int fixedWidth: 620
     readonly property int fittedHeight: Math.min(page.implicitHeight + 56, Screen.desktopAvailableHeight - 80)
 
+    // What the current step offers, which has the keyboard so Space or Return goes through the steps.
+    readonly property T.AbstractButton nextButton: [turnOnButton, findRunnerButton, claudeStep.nextButton, usesOtherRunner ? pairButton : null, startButton].find(button => button?.visible && button.enabled) ?? null
+
+    // A control the person moved to keeps the keyboard, so a step that finishes meanwhile doesn't
+    // change what the next key does.
+    function focusNextButton() {
+        const isControl = activeFocusItem instanceof T.AbstractButton || activeFocusItem instanceof TextInput;
+        // A button keeps the keyboard after its step hides it.
+        if (nextButton !== null && !(isControl && activeFocusItem.visible)) {
+            nextButton.forceActiveFocus(Qt.TabFocusReason);
+        }
+    }
+
+    // A held key goes on repeating as the next step's button takes the keyboard.
+    function pressFocusedButton(event: KeyEvent) {
+        const button = activeFocusItem as T.AbstractButton;
+        if (button !== null && !event.isAutoRepeat) {
+            button.click();
+        }
+    }
+
+    onNextButtonChanged: Qt.callLater(focusNextButton)
+
     function pair() {
         (addRunnerSheet.createObject(window.contentItem) as AddRunnerSheet).open();
     }
@@ -39,6 +63,26 @@ Window {
     title: qsTr("Welcome to Trestle")
     color: Theme.window
     flags: Qt.Dialog
+
+    // Controls made after the window opens, such as a login's steps, otherwise take Qt Quick's light
+    // system palette.
+    palette.window: Theme.window
+    // Text colors are set a group at a time, since `palette.text` alone would replace the disabled one.
+    palette.active.windowText: Theme.text
+    palette.inactive.windowText: Theme.text
+    palette.disabled.windowText: Theme.tertiaryText
+    palette.base: Theme.content
+    palette.active.text: Theme.text
+    palette.inactive.text: Theme.text
+    palette.disabled.text: Theme.tertiaryText
+    palette.button: Theme.fill
+    palette.active.buttonText: Theme.text
+    palette.inactive.buttonText: Theme.text
+    palette.disabled.buttonText: Theme.tertiaryText
+    palette.highlight: Theme.accent
+    palette.highlightedText: Theme.accentText
+    palette.placeholderText: Theme.tertiaryText
+
     onActiveChanged: {
         if (active) {
             service.refresh();
@@ -76,6 +120,8 @@ Window {
                 anchors.top: parent.top
                 anchors.margins: 28
                 spacing: 12
+                Keys.onReturnPressed: event => window.pressFocusedButton(event)
+                Keys.onEnterPressed: event => window.pressFocusedButton(event)
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -124,6 +170,8 @@ Window {
                         spacing: 8
 
                         Button {
+                            id: turnOnButton
+
                             visible: window.service.state === LocalRunnerService.Off || window.service.state === LocalRunnerService.Stopped
                             enabled: !window.service.isInstalling
                             text: qsTr("Turn On")
@@ -132,6 +180,8 @@ Window {
                         }
 
                         Button {
+                            id: findRunnerButton
+
                             visible: window.service.state === LocalRunnerService.MissingCommand
                             text: qsTr("Check Again")
                             onClicked: window.service.refresh()
@@ -189,6 +239,8 @@ Window {
                     }
 
                     Button {
+                        id: pairButton
+
                         text: window.runners.hasPaired ? qsTr("Pair Another…") : qsTr("Pair…")
                         highlighted: window.usesOtherRunner && !window.runners.hasPaired
                         onClicked: window.pair()
@@ -208,6 +260,8 @@ Window {
                     }
 
                     Button {
+                        id: startButton
+
                         text: qsTr("Start a Session")
                         highlighted: true
                         onClicked: {

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 import Trestle
 
@@ -16,7 +17,13 @@ ColumnLayout {
     readonly property int loginState: login?.state ?? LineLogin.Running
     readonly property bool expectsInput: login?.expectsInput ?? false
 
+    // The button that puts the login away, once it has ended.
+    readonly property T.AbstractButton doneButton: loginState === LineLogin.Running ? null : endButton
+
     function send() {
+        if (codeField.text.trim() === "") {
+            return;
+        }
         view.link.sendLoginInput(codeField.text);
         codeField.clear();
     }
@@ -113,6 +120,8 @@ ColumnLayout {
         }
 
         Button {
+            id: endButton
+
             text: view.loginState === LineLogin.Running ? qsTr("Cancel") : qsTr("Done")
             highlighted: view.loginState !== LineLogin.Running
             onClicked: view.link.endLogin()

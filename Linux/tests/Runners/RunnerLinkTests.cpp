@@ -15,6 +15,13 @@ QJsonObject promptFor(const QString& loginId, const QString& url, bool expectsIn
             {QStringLiteral("expectsInput"), expectsInput}};
 }
 
+QJsonObject lineForm(const QString& formId) {
+    return {{QStringLiteral("lineId"), claude},
+            {QStringLiteral("formId"), formId},
+            {QStringLiteral("request"), QJsonObject{{QStringLiteral("mode"), QStringLiteral("form")},
+                                                    {QStringLiteral("message"), QStringLiteral("Which workspace?")}}}};
+}
+
 } // namespace
 
 class RunnerLinkTests : public QObject {
@@ -320,6 +327,60 @@ private slots:
         // Assert
         QCOMPARE(url, QString());
         QTRY_VERIFY(link->lineForms()->forms().isEmpty());
+        link->stop();
+    }
+
+    void formsAnsweredWhileAwayAreGoneAndOnesStillWaitingKeepTheirAnswers() {
+        // Arrange
+        FakeRunner runner;
+        const RunnerLink::Ptr link = runner.link(false);
+        link->start();
+        QTRY_VERIFY(link->isConnected());
+        runner.notify(QStringLiteral("form/requested"), lineForm(QStringLiteral("fm_1")));
+        runner.notify(QStringLiteral("form/requested"), lineForm(QStringLiteral("fm_2")));
+        QTRY_COMPARE(link->lineForms()->forms().size(), 2);
+        const LineForm* waiting = link->lineForms()->forms().constLast();
+        const QSignalSpy settled(link->lineForms(), &LineForms::settled);
+        const QSignalSpy asked(link->lineForms(), &LineForms::asked);
+        runner.answers.insert(QStringLiteral("lineForms/list"),
+                              FakeRunner::result({{QStringLiteral("forms"),
+                                                   QJsonArray{lineForm(QStringLiteral("fm_2")), lineForm(QStringLiteral("fm_3"))}}}));
+
+        // Act
+        runner.transport->close();
+        QTRY_VERIFY(!link->isConnected());
+        QTRY_VERIFY(link->isConnected());
+
+        // Assert
+        const QList<LineForm*> forms = link->lineForms()->forms();
+        QCOMPARE(forms.size(), 2);
+        QCOMPARE(forms.constFirst(), waiting);
+        QCOMPARE(forms.constLast()->formId(), QStringLiteral("fm_3"));
+        QCOMPARE(settled.size(), 1);
+        QCOMPARE(settled.constFirst().constFirst().toString(), QStringLiteral("fm_1"));
+        QVERIFY(asked.isEmpty());
+        link->stop();
+    }
+
+    void aRunnerOlderThanTheListOfFormsKeepsTheOnesItSent() {
+        // Arrange
+        FakeRunner runner;
+        runner.answers.insert(QStringLiteral("lineForms/list"),
+                              FakeRunner::error(ErrorCode::methodNotFound, QStringLiteral("There's no such method.")));
+        const RunnerLink::Ptr link = runner.link(false);
+        link->start();
+        QTRY_VERIFY(link->isConnected());
+        runner.notify(QStringLiteral("form/requested"), lineForm(QStringLiteral("fm_1")));
+        QTRY_COMPARE(link->lineForms()->forms().size(), 1);
+
+        // Act
+        runner.transport->close();
+        QTRY_VERIFY(!link->isConnected());
+        QTRY_VERIFY(link->isConnected());
+
+        // Assert
+        QCOMPARE(runner.paramsOf(QStringLiteral("lineForms/list")).size(), 2);
+        QCOMPARE(link->lineForms()->forms().size(), 1);
         link->stop();
     }
 

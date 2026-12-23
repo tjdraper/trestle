@@ -54,6 +54,8 @@ Claude Code sets `CLAUDE_CODE_SESSION_ID` in its Bash tool's environment, so the
 
 `claude/plugin/` is a Claude Code plugin holding Trestle's skill, which tells a session how to find past sessions, start sessions on other runners, and have them report back. `sessionMeta` passes it to the adapter in `plugins`, which the Agent SDK hands Claude Code as `--plugin-dir`, so every session Trestle starts has it and the user's own Claude setup is untouched. Claude Code names it `trestle@inline`, and `"enabledPlugins": {"trestle@inline": false}` in any of Claude Code's settings files turns it off. Keep the skill to when to reach for each command, since `trestle --help` already says how.
 
+The skill loads only for its own requests, so what every session needs to know goes in the plugin's `SessionStart` hook (`claude/plugin/hooks/hooks.json`), whose output Claude Code adds to the session's context: how the apps show the paths an agent names. Keep it to a sentence, since every session pays for it.
+
 Claude Code's installer puts `claude` in `~/.local/bin` and adds that folder to the PATH only in the shell config it chooses, so the Claude line names it in `fallbackDirs`. Without it, a Mac whose login shell is zsh and whose terminal runs fish, with only fish's config adding the folder, would report Claude Code missing.
 
 The settings commands cover Claude Code's `/plugin`, its aliases `/plugins` and `/marketplace`, and `/mcp`, which the adapter runs without a permission request, as well as `/permissions`, `/hooks`, `/config`, and `/add-dir`.

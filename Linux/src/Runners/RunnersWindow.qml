@@ -27,6 +27,26 @@ Window {
     minimumHeight: 420
     title: qsTr("Settings")
     color: Theme.window
+
+    // Controls made after the window opens, such as a device's row, otherwise take Qt Quick's light
+    // system palette.
+    palette.window: Theme.window
+    // Text colors are set a group at a time, since `palette.text` alone would replace the disabled one.
+    palette.active.windowText: Theme.text
+    palette.inactive.windowText: Theme.text
+    palette.disabled.windowText: Theme.tertiaryText
+    palette.base: Theme.content
+    palette.active.text: Theme.text
+    palette.inactive.text: Theme.text
+    palette.disabled.text: Theme.tertiaryText
+    palette.button: Theme.fill
+    palette.active.buttonText: Theme.text
+    palette.inactive.buttonText: Theme.text
+    palette.disabled.buttonText: Theme.tertiaryText
+    palette.highlight: Theme.accent
+    palette.highlightedText: Theme.accentText
+    palette.placeholderText: Theme.tertiaryText
+
     // Anything may have been installed or started in a terminal while the person was away.
     onActiveChanged: {
         if (active) {

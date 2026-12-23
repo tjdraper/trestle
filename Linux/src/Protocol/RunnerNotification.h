@@ -80,6 +80,9 @@ struct PersonAnswered {
 struct LineFormAsked {
     QString lineId;
     PersonRequest request;
+
+    // From the parameters of `form/requested`, which `lineForms/list` answers with too.
+    [[nodiscard]] static std::optional<LineFormAsked> read(const QJsonObject& params);
 };
 
 // One answered here or elsewhere, or finished in the browser.
@@ -118,9 +121,9 @@ struct Other {
     QJsonObject params;
 };
 
-using Any = std::variant<Closing, LineChanged, SettingsChanged, RunnerChanged, LoginPrompt, LoginFinished, PairingCompleted, ProjectsChanged,
-                         SessionsChanged, SessionEvent, PersonAsked, PersonAnswered, LineFormAsked, LineFormResolved, SessionCaughtUp,
-                         SessionReset, SessionStateChanged, Other>;
+using Any = std::variant<Closing, LineChanged, SettingsChanged, RunnerChanged, LoginPrompt, LoginFinished, PairingCompleted,
+                         ProjectsChanged, SessionsChanged, SessionEvent, PersonAsked, PersonAnswered, LineFormAsked, LineFormResolved,
+                         SessionCaughtUp, SessionReset, SessionStateChanged, Other>;
 
 // Other for a method the app doesn't decode, and for one whose parameters aren't what the spec says.
 [[nodiscard]] Any read(const QString& method, const QJsonObject& params);

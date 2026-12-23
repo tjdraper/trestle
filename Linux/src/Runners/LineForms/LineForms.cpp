@@ -4,6 +4,7 @@
 
 #include <QCoro/QCoroFuture>
 #include <QDesktopServices>
+#include <QJsonArray>
 #include <QLoggingCategory>
 #include <QQmlEngine>
 #include <QUrl>
@@ -48,9 +49,48 @@ void LineForm::openUrl() {
 LineForms::LineForms(Connection connection, LineName lineName, QObject* parent)
     : QObject(parent), m_connection(std::move(connection)), m_lineName(std::move(lineName)) {}
 
+void LineForms::load(const RunnerConnection::Ptr& connection) {
+    connection->call(QStringLiteral("lineForms/list"), {}, [this](const RunnerConnection::Answer& answer) {
+        if (!answer.succeeded() || !answer.value().value(u"forms").isArray()) {
+            return;
+        }
+        QList<RunnerNotification::LineFormAsked> listed;
+        for (const auto& value : answer.value().value(u"forms").toArray()) {
+            if (const auto form = RunnerNotification::LineFormAsked::read(value.toObject())) {
+                listed.append(*form);
+            }
+        }
+        replace(listed);
+    });
+}
+
+void LineForms::replace(const QList<RunnerNotification::LineFormAsked>& listed) {
+    const QList<LineForm*> before = std::exchange(m_forms, {});
+    for (const RunnerNotification::LineFormAsked& each : listed) {
+        // One that's still waiting keeps the answers a person has begun.
+        const auto known = std::ranges::find(before, each.request.requestId, &LineForm::formId);
+        m_forms.append(known != before.end() ? *known : new LineForm(*this, m_lineName(each.lineId), each.request));
+    }
+    if (m_forms == before) {
+        return;
+    }
+    emit changed();
+    for (LineForm* form : before) {
+        if (!m_forms.contains(form)) {
+            form->deleteLater();
+            emit settled(form->formId());
+        }
+    }
+}
+
+LineForm* LineForms::find(const QString& formId) const {
+    const auto found = std::ranges::find(m_forms, formId, &LineForm::formId);
+    return found == m_forms.end() ? nullptr : *found;
+}
+
 void LineForms::receive(const RunnerNotification::Any& notification) {
     if (const auto* asked = std::get_if<RunnerNotification::LineFormAsked>(&notification)) {
-        if (std::ranges::any_of(m_forms, [asked](const LineForm* form) { return form->formId() == asked->request.requestId; })) {
+        if (find(asked->request.requestId) != nullptr) {
             return;
         }
         auto* form = new LineForm(*this, m_lineName(asked->lineId), asked->request);
@@ -96,12 +136,11 @@ QCoro::Task<> LineForms::sendAnswer(QPointer<LineForm> form, QString action, QJs
 }
 
 void LineForms::remove(const QString& formId) {
-    const auto found = std::ranges::find_if(m_forms, [&formId](const LineForm* form) { return form->formId() == formId; });
-    if (found == m_forms.end()) {
+    LineForm* form = find(formId);
+    if (form == nullptr) {
         return;
     }
-    LineForm* form = *found;
-    m_forms.erase(found);
+    m_forms.removeOne(form);
     form->deleteLater();
     emit changed();
     emit settled(formId);

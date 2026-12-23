@@ -75,16 +75,21 @@ Window {
     flags: Qt.Dialog
 
     palette.window: Theme.window
-    palette.windowText: Theme.text
+    palette.active.windowText: Theme.text
+    palette.inactive.windowText: Theme.text
+    palette.disabled.windowText: Theme.tertiaryText
     palette.base: Theme.content
-    palette.text: Theme.text
+    palette.active.text: Theme.text
+    palette.inactive.text: Theme.text
+    palette.disabled.text: Theme.tertiaryText
     palette.button: Theme.fill
-    palette.buttonText: Theme.text
+    palette.active.buttonText: Theme.text
+    palette.inactive.buttonText: Theme.text
+    palette.disabled.buttonText: Theme.tertiaryText
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.accentText
     palette.toolTipBase: Theme.content
     palette.toolTipText: Theme.text
-    palette.disabled.buttonText: Theme.tertiaryText
 
     onVisibleChanged: {
         if (visible) {

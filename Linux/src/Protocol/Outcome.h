@@ -51,6 +51,7 @@ inline constexpr int heldByTerminal = 1012;
 inline constexpr int alreadyAnswered = 1013;
 inline constexpr int loginRequired = 1023;
 inline constexpr int harnessUpdateFailed = 1025;
+inline constexpr int fileUnreadable = 1031;
 } // namespace ErrorCode
 
 // What was asked for, or why it didn't happen.

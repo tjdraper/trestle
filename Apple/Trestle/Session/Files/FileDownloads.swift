@@ -59,7 +59,7 @@ final class FileDownloads {
                 self?.remove(id)
             } catch {
                 Self.logger.info("A download failed")
-                self?.update(id) { $0.state = .failed(FailureText.describe(error)) }
+                self?.update(id) { $0.state = .failed(FailureText.describe(error, readingFileAt: path)) }
             }
             self?.tasks[id] = nil
         }

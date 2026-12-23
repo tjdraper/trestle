@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 import Trestle
 
@@ -25,6 +26,8 @@ FirstRunStep {
     readonly property bool isTooOld: line?.isHarnessTooOld ?? false
     // A login that just ended stays until the person is done with it.
     readonly property bool showsLogin: isReachable && link.login !== null
+
+    readonly property T.AbstractButton nextButton: [logInButton, loginSteps.doneButton, installButton, checkButton].find(button => button?.visible) ?? null
 
     readonly property string explanation: {
         if (!isReachable) {
@@ -77,18 +80,24 @@ FirstRunStep {
         spacing: 8
 
         Button {
+            id: installButton
+
             visible: step.isMissing && !step.line?.loginShellFailed
             text: qsTr("Install Claude Code…")
             onClicked: Qt.openUrlExternally("https://code.claude.com/docs/en/setup")
         }
 
         Button {
+            id: checkButton
+
             text: qsTr("Check Again")
             onClicked: step.link.recheckLines()
         }
     }
 
     Button {
+        id: logInButton
+
         visible: step.needsLogin && !step.showsLogin
         text: qsTr("Log In…")
         highlighted: true
@@ -96,6 +105,8 @@ FirstRunStep {
     }
 
     LineLoginSteps {
+        id: loginSteps
+
         Layout.fillWidth: true
         visible: step.showsLogin
         link: step.link

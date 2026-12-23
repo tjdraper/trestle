@@ -22,4 +22,17 @@ enum FailureText {
             error.localizedDescription
         }
     }
+
+    /// The same for reading the file at `path`, which a missing file's message names, since an
+    /// agent's relative path may not lead where the agent meant.
+    static func describe(_ error: any Error, readingFileAt path: String) -> String {
+        if let error = error as? ProtocolError, error.code == ProtocolError.fileUnreadable, error.data?["reason"] == .string("missing") {
+            return missingFile(at: path)
+        }
+        return describe(error)
+    }
+
+    static func missingFile(at path: String) -> String {
+        "There's no file at this path: \(path)"
+    }
 }

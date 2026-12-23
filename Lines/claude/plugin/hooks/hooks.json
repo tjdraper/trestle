@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'The person reads this session in the Trestle app, where a path in inline code is a file they can open, the path of an image shows the image, and a relative path is read from the folder this session started in, so give the full path of any file outside that folder.'"
+          }
+        ]
+      }
+    ]
+  }
+}

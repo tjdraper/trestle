@@ -803,6 +803,10 @@ pre.code {
     color: var(--text-secondary);
 }
 
+.remote-image-note {
+    overflow-wrap: anywhere;
+}
+
 .remote-image-actions {
     display: flex;
     flex-wrap: wrap;

@@ -1,6 +1,7 @@
 #include "Runners/FailureText.h"
 
 #include <QCoreApplication>
+#include <QJsonObject>
 
 QString describeFailure(const Failure& failure) {
     const auto text = [](const char* source) { return QCoreApplication::translate("FailureText", source); };
@@ -27,4 +28,14 @@ QString describeFailure(const Failure& failure) {
         return text("The pairing couldn’t be kept in your keyring. Unlock it, or install one such as GNOME Keyring, and pair again.");
     }
     return {};
+}
+
+QString describeFileFailure(const Failure& failure, const QString& path) {
+    const bool isMissing =
+        failure.isRefusal(ErrorCode::fileUnreadable) && failure.data.toObject().value(u"reason").toString() == u"missing";
+    return isMissing ? describeMissingFile(path) : describeFailure(failure);
+}
+
+QString describeMissingFile(const QString& path) {
+    return QCoreApplication::translate("FailureText", "There’s no file at this path: %1").arg(path);
 }

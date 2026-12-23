@@ -168,6 +168,7 @@ QCoro::Task<std::optional<Failure>> RunnerLink::follow(RunnerConnection::Ptr con
     }
     // A runner older than notifications refuses it, which leaves the rest working.
     m_notifications.load(connection);
+    m_lineForms.load(connection);
     loadRunnerStatus(connection);
     const std::optional<Failure> unlisted = co_await m_sessions.load(connection);
     if (unlisted) {

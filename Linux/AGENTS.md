@@ -76,7 +76,7 @@ Everything runs on the main thread, as the Apple app's code runs on the main act
 
 ## Colors
 
-Color views with the `Theme` singleton's roles, never with literal colors. `src/Theme/ThemePalette.h` says which of the Mac's semantic colors each role stands for. A window that shows menus or tooltips sets its own `palette` from the roles, as `TabWindow.qml` does, since popups otherwise stay light in a dark theme. The roles follow the Omarchy theme live, or the desktop's light or dark elsewhere, so check every view in a light and a dark theme (`omarchy-theme-set "Rose Pine"` and `omarchy-theme-set "Tokyo Night"`, switching back to the user's theme afterwards). The transcript takes its colors from the app (§10 of the plan).
+Color views with the `Theme` singleton's roles, never with literal colors. `src/Theme/ThemePalette.h` says which of the Mac's semantic colors each role stands for. A window that shows menus or tooltips sets its own `palette` from the roles, as `TabWindow.qml` does, since popups otherwise stay light in a dark theme. So does every other window and every popup with controls, as `Sheet.qml` does. Set `windowText`, `text`, and `buttonText` in each of `palette.active`, `palette.inactive`, and `palette.disabled`: `palette.text` sets all three groups, so disabled controls wouldn't dim. The roles follow the Omarchy theme live, or the desktop's light or dark elsewhere, so check every view in a light and a dark theme (`omarchy-theme-set "Rose Pine"` and `omarchy-theme-set "Tokyo Night"`, switching back to the user's theme afterwards). The transcript takes its colors from the app (§10 of the plan).
 
 ## Using Clu
 

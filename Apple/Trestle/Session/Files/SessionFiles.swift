@@ -60,7 +60,7 @@ final class SessionFiles {
     private func performHere(_ action: Action, on url: URL) {
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else {
-            downloads.fail(url.lastPathComponent, sessionId: follower.sessionId, message: "There's no file at this path.")
+            downloads.fail(url.lastPathComponent, sessionId: follower.sessionId, message: FailureText.missingFile(at: url.path))
             return
         }
         if case .saveAs = action, isFolder.boolValue {
@@ -146,9 +146,9 @@ final class SessionFiles {
             guard file.size <= TranscriptImages.limit else { return failed("The image is larger than 5 MB.") }
             return loaded(try await connection.readData(file), file.mimeType)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return failed("There's no file at this path.")
+            return failed(FailureText.missingFile(at: path))
         } catch {
-            return failed(FailureText.describe(error))
+            return failed(FailureText.describe(error, readingFileAt: path))
         }
     }
 
