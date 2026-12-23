@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Trestle
 @testable import TrestleKit
@@ -27,6 +28,28 @@ struct RunnerLinkTests {
         link.stop()
     }
 
+    #if os(macOS)
+    @Test func theRunnerIsToldWhetherSomeoneIsAtTheMacOnConnectingAndAsItChanges() async throws {
+        // Arrange
+        let link = RunnerLink(local: "Studio")
+        let transport = ReplayingTransport()
+        link.setAtComputer(true)
+
+        // Act
+        link.start(adopting: try await RunnerConnection.open(transport, hello: hello))
+        try await waitUntil { link.status == .connected }
+        let onConnecting = transport.atComputer
+        link.setAtComputer(true)
+        link.setAtComputer(false)
+        try? await waitUntil { transport.atComputer.count > 1 }
+
+        // Assert
+        #expect(onConnecting == [true])
+        #expect(transport.atComputer == [true, false])
+        link.stop()
+    }
+    #endif
+
     @Test func aNewSessionKeepsTheEventsThatArriveWithItsAnswer() async throws {
         // Arrange
         let link = RunnerLink(local: "Studio")
@@ -52,14 +75,21 @@ struct RunnerLinkTests {
 private final class ReplayingTransport: MessageTransport {
     let messages: AsyncThrowingStream<[Data], any Error>
     private let continuation: AsyncThrowingStream<[Data], any Error>.Continuation
+    private let saidAtComputer = OSAllocatedUnfairLock(initialState: [Bool]())
 
     init() {
         (messages, continuation) = AsyncThrowingStream.makeStream()
     }
 
+    /// What each `notifications/setAtComputer` said, in order.
+    var atComputer: [Bool] { saidAtComputer.withLock { $0 } }
+
     func send(_ message: Data) async throws {
         let request = try JSONDecoder().decode(JSONValue.self, from: message)
         guard let id = request["id"], case .string(let method) = request["method"] else { return }
+        if method == "notifications/setAtComputer", case .bool(let isAtComputer) = request["params"]?["atComputer"] {
+            saidAtComputer.withLock { $0.append(isAtComputer) }
+        }
         let answer: [String: JSONValue] = ["jsonrpc": .string("2.0"), "id": id, "result": try result(of: method, request["params"])]
         let batch = [.object(answer)] + (try replay(after: method, answer["result"]))
         continuation.yield(try batch.map { try JSONEncoder().encode($0) })

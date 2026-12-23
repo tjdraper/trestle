@@ -75,6 +75,7 @@ QCoro::Task<bool> RunnersStore::load() {
     });
     for (const DeviceCredential& credential : std::as_const(credentials)) {
         const RunnerLink::Ptr link = RunnerLink::paired(credential);
+        link->setAtComputer(m_isAtComputer);
         m_paired.append({.credential = credential, .link = link});
         link->start();
     }
@@ -148,6 +149,7 @@ QCoro::Task<Outcome<RunnerLink*>> RunnersStore::pair(PairingCode code, QString p
     }
     m_paired = kept;
     qCInfo(lcRunners) << "Paired with a runner";
+    link->setAtComputer(m_isAtComputer);
     link->start(connection);
     emit linksChanged();
     co_return link.get();
@@ -174,6 +176,13 @@ QCoro::Task<> RunnersStore::forgetPaired(QString linkId) {
     emit linksChanged();
     const bool isSaved = co_await save(m_paired);
     qCInfo(lcRunners) << "Forgot a runner" << (isSaved ? "" : "but couldn't remove it from the keyring");
+}
+
+void RunnersStore::setAtComputer(bool isAtComputer) {
+    m_isAtComputer = isAtComputer;
+    for (RunnerLink* link : links()) {
+        link->setAtComputer(isAtComputer);
+    }
 }
 
 QList<RunnerLink*> RunnersStore::links() const {

@@ -21,9 +21,9 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
-// watchedDelay is how long a request a person seems to be looking at waits before it's pushed,
-// since a window left open doesn't mean anyone is at it.
-const watchedDelay = 30 * time.Second
+// settleDelay is how long most news waits before it's pushed, for someone to see it where they are or
+// for another turn to start. It's also how long someone who left a computer still counts as there.
+const settleDelay = 30 * time.Second
 
 // Notifier pushes what happens in sessions to the devices that want it.
 type Notifier struct {
@@ -33,10 +33,11 @@ type Notifier struct {
 	runner string
 	log    *slog.Logger
 	apple  *apple
-	// waiting is whether what news is about still waits on a person.
-	waiting      func(sessions.News) bool
-	watchedDelay time.Duration
-	now          func() time.Time
+	// stillNews is whether nobody has dealt with what news is about since it was told.
+	stillNews   func(sessions.News) bool
+	people      *people
+	settleDelay time.Duration
+	now         func() time.Time
 	// buildsChanged asks the build watcher to look again.
 	buildsChanged chan struct{}
 
@@ -44,25 +45,34 @@ type Notifier struct {
 
 	mu  sync.Mutex
 	key *Key
-	// held stops the push held back for each session a person seems to be looking at, and each
-	// form outside any session, by the news's subject.
+	// held stops the push held back for each session, and each form outside any session, by the
+	// news's subject.
 	held map[string]context.CancelFunc
 }
 
-// New makes a notifier for the runner named runner, which keeps its key in keys. waiting is whether
-// what news is about still waits on a person.
-func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner string, waiting func(sessions.News) bool, log *slog.Logger) *Notifier {
+// New makes a notifier for the runner named runner, which keeps its key in keys. stillNews is whether
+// nobody has dealt with what news is about since it was told.
+func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner string, stillNews func(sessions.News) bool, log *slog.Logger) *Notifier {
 	return &Notifier{
-		ctx: ctx, store: db, keys: keys, runner: runner, log: log, apple: newApple(), waiting: waiting,
-		watchedDelay: watchedDelay, now: time.Now, buildsChanged: make(chan struct{}, 1), held: map[string]context.CancelFunc{},
+		ctx: ctx, store: db, keys: keys, runner: runner, log: log, apple: newApple(), stillNews: stillNews,
+		people: newPeople(), settleDelay: settleDelay, now: time.Now, buildsChanged: make(chan struct{}, 1), held: map[string]context.CancelFunc{},
 	}
 }
 
 // Wait waits for pushes under way to stop, once the notifier's context is cancelled.
 func (n *Notifier) Wait() { n.wg.Wait() }
 
+// SetAtComputer says whether a person is at the computer at the other end of connection, where the
+// app shows notifications of its own. A connection that ends has nobody there.
+func (n *Notifier) SetAtComputer(connection any, isThere bool) {
+	if n.people.set(connection, isThere) {
+		n.log.Info("whether anyone is at a computer changed", "anyone", isThere)
+	}
+}
+
 // SessionNews pushes news of a session, or of a form outside any session, to every device that
-// wants it. It returns at once, since a session calls it while it's locked.
+// wants it. While someone is at a computer, a session that needs them waits a moment, and one that
+// finished waits until they leave. It returns at once, since a session calls it while it's locked.
 func (n *Notifier) SessionNews(news sessions.News) {
 	subject := news.Subject()
 	n.mu.Lock()
@@ -75,7 +85,8 @@ func (n *Notifier) SessionNews(news sessions.News) {
 	if news.Watched && !news.NeedsYou {
 		return
 	}
-	if !news.Watched {
+	// A window left open doesn't mean anyone is at it, so what's watched is pushed too.
+	if news.NeedsYou && !news.Watched && !n.people.anyone(n.settleDelay) {
 		n.wg.Go(func() { n.push(news) })
 		return
 	}
@@ -83,14 +94,25 @@ func (n *Notifier) SessionNews(news sessions.News) {
 	n.held[subject] = stop
 	n.wg.Go(func() {
 		defer stop()
-		select {
-		case <-ctx.Done():
-		case <-time.After(n.watchedDelay):
-			if n.waiting(news) {
-				n.push(news)
-			}
-		}
+		n.pushLater(ctx, news)
 	})
+}
+
+func (n *Notifier) pushLater(ctx context.Context, news sessions.News) {
+	started := time.Now()
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(n.settleDelay):
+	}
+	if !news.NeedsYou && !n.people.waitUntilAway(ctx, n.settleDelay) {
+		return
+	}
+	isStillNews := n.stillNews(news)
+	n.log.Info("held a push", "needsYou", news.NeedsYou, "duration", time.Since(started).Round(time.Second), "stillNews", isStillNews)
+	if isStillNews && ctx.Err() == nil {
+		n.push(news)
+	}
 }
 
 func (n *Notifier) push(news sessions.News) {

@@ -14,6 +14,9 @@ final class RunnersStore {
     /// The runner the settings show next, such as one whose Runner Settings a person chose.
     var settingsRunnerID: String?
     private let keychain = DeviceKeychain()
+    #if os(macOS)
+    private let computerUse = ComputerUse()
+    #endif
     private static let logger = Logger(subsystem: AppLog.subsystem, category: "Runners")
 
     var local: RunnerLink? { links.first(where: \.isLocal) }
@@ -33,6 +36,11 @@ final class RunnersStore {
             Self.logger.error("Reading device credentials failed")
         }
         for link in links { link.start() }
+        #if os(macOS)
+        computerUse.start { [weak self] isInUse in
+            for link in self?.links ?? [] { link.setAtComputer(isInUse) }
+        }
+        #endif
     }
 
     /// The app is back from the background, where its connections may have been closed.
@@ -65,6 +73,9 @@ final class RunnersStore {
         }
         let link = RunnerLink(paired: credential)
         links.append(link)
+        #if os(macOS)
+        link.setAtComputer(computerUse.isInUse)
+        #endif
         link.start(adopting: connection)
         return link
     }

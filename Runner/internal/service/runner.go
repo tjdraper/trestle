@@ -132,7 +132,7 @@ func Run(ctx context.Context, cfg Config) error {
 	keyHash := tlsidentity.EncodeKeyHash(identity.KeyHash)
 
 	self := describe(cfg.Version, cfg.Build)
-	notifier := notifications.New(ctx, db, devicekeys.Default("Trestle runner push key", cfg.DataDir, "push"), self.Name, coordinator.Waiting, cfg.Log)
+	notifier := notifications.New(ctx, db, devicekeys.Default("Trestle runner push key", cfg.DataDir, "push"), self.Name, coordinator.StillNews, cfg.Log)
 	coordinator.Tell = notifier.SessionNews
 	notifier.WatchBuilds(func() bool { return keeper.Get().BuildExpiryWarnings })
 	defer notifier.Wait()

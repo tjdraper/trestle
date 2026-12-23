@@ -53,6 +53,9 @@ public:
     // doesn't keep listing a device that's gone.
     Q_INVOKABLE void forget(const QString& linkId);
 
+    // Tells every runner, now and as it connects, whether someone is using this computer.
+    void setAtComputer(bool isAtComputer);
+
     [[nodiscard]] QList<RunnerLink*> links() const;
     [[nodiscard]] RunnerLink* local() const { return m_local.get(); }
     [[nodiscard]] bool hasPaired() const { return !m_paired.isEmpty(); }
@@ -89,6 +92,7 @@ private:
     QList<Paired> m_paired;
     QString m_chosenId;
     QString m_loadFailure;
+    bool m_isAtComputer = false;
     bool m_isLoaded = false;
     bool m_isLoading = false;
 };

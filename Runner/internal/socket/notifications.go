@@ -15,12 +15,17 @@ const codePushFailed = 1060
 func (s *Server) answerNotifications(c *conn, m request) bool {
 	switch m.Method {
 	case "notifications/get", "notifications/update", "notifications/register",
-		"notifications/setKey", "notifications/removeKey", "notifications/test":
+		"notifications/setKey", "notifications/removeKey", "notifications/test", "notifications/setAtComputer":
 	default:
 		return false
 	}
 	if s.Notifications == nil {
 		c.fail(m.ID, -32601, "The runner doesn't know this method.", nil)
+		return true
+	}
+	if m.Method == "notifications/setAtComputer" {
+		// Not on a goroutine, so one that follows another right away is taken after it.
+		s.setAtComputer(c, m)
 		return true
 	}
 	// The Keychain and Apple can each keep a request waiting.
@@ -43,6 +48,21 @@ func (s *Server) answerNotifications(c *conn, m request) bool {
 		}
 	})
 	return true
+}
+
+func (s *Server) setAtComputer(c *conn, m request) {
+	var p struct {
+		AtComputer *bool `json:"atComputer"`
+	}
+	switch {
+	case json.Unmarshal(m.Params, &p) != nil || p.AtComputer == nil:
+		c.fail(m.ID, -32602, "notifications/setAtComputer needs atComputer.", nil)
+	case !c.Interactive():
+		c.fail(m.ID, codeNeedsPerson, "No person is at this connection.", nil)
+	default:
+		s.Notifications.SetAtComputer(c, *p.AtComputer)
+		c.reply(m.ID, struct{}{})
+	}
 }
 
 var errNotPaired = errors.New("the connection isn't a paired device's")

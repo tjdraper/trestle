@@ -254,6 +254,51 @@ private slots:
         link->stop();
     }
 
+    void whetherSomeoneIsAtTheComputerIsSentOnEachConnectionAndAsItChanges() {
+        // Arrange
+        FakeRunner runner;
+        const auto sent = [&runner] {
+            QList<bool> values;
+            for (const QJsonObject& params : runner.paramsOf(QStringLiteral("notifications/setAtComputer"))) {
+                values.append(params.value(u"atComputer").toBool());
+            }
+            return values;
+        };
+        const RunnerLink::Ptr link = runner.link(false);
+        link->setAtComputer(true);
+
+        // Act
+        link->start();
+        QTRY_VERIFY(link->isConnected());
+        const QList<bool> onConnecting = sent();
+        link->setAtComputer(true);
+        link->setAtComputer(false);
+        const QList<bool> onChanging = sent();
+        link->reconnect();
+        QTRY_VERIFY(link->isConnected());
+
+        // Assert
+        QCOMPARE(onConnecting, QList<bool>{true});
+        QCOMPARE(onChanging, (QList<bool>{true, false}));
+        QCOMPARE(sent(), (QList<bool>{true, false, false}));
+        link->stop();
+    }
+
+    void aRunnerOlderThanAtComputerStillConnects() {
+        // Arrange
+        FakeRunner runner;
+        runner.answers.insert(QStringLiteral("notifications/setAtComputer"), FakeRunner::error(-32601, QStringLiteral("Method not found")));
+        const RunnerLink::Ptr link = runner.link(false);
+
+        // Act
+        link->start();
+
+        // Assert
+        QTRY_VERIFY(link->isConnected());
+        QTRY_VERIFY(link->notifications()->isLoaded());
+        link->stop();
+    }
+
     void aRefusedChoiceIsPutBack() {
         // Arrange
         FakeRunner runner;

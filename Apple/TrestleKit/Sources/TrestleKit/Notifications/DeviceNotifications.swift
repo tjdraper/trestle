@@ -113,6 +113,11 @@ extension RunnerConnection {
         try await call("notifications/register", registration)
     }
 
+    /// Says whether a person is at the computer this app runs on, which has the runner hold back pushes.
+    public func setAtComputer(_ isAtComputer: Bool) async throws {
+        try await call("notifications/setAtComputer", ["atComputer": isAtComputer])
+    }
+
     /// Gives the runner its key for Apple's push service. `key` is the text of Apple's `.p8` file.
     public func setPushKey(_ key: String, keyId: String, teamId: String) async throws -> DeviceNotifications {
         try await call("notifications/setKey", ["keyId": keyId, "teamId": teamId, "key": key], as: DeviceNotifications.self)

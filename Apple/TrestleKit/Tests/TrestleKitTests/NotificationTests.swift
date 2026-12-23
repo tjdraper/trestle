@@ -56,6 +56,26 @@ struct NotificationTests {
         #expect(removed.push.keyId == nil)
     }
 
+    @Test func macSaysWhetherSomeoneIsAtIt() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("22-notifications.json"), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        _ = try? await connection.setPushKey("key", keyId: "ABC123DEFG", teamId: "nope")
+        _ = try await connection.setPushKey("key", keyId: "ABC123DEFG", teamId: "TEAM123456")
+        _ = try await connection.notifications()
+        _ = try await connection.removePushKey()
+
+        // Act
+        try await connection.setAtComputer(true)
+        try await connection.setAtComputer(false)
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(transport.sent.suffix(2).map { $0["params"] } == [
+            .object(["atComputer": .bool(true)]), .object(["atComputer": .bool(false)]),
+        ])
+    }
+
     @Test func signingInReportsTheBuildAndWhenItExpires() async throws {
         // Arrange
         let transport = FixtureTransport(try Fixture.load("12-versions-tokens-and-presence.json"), connection: "phone")

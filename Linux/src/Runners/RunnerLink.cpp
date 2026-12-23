@@ -166,6 +166,7 @@ QCoro::Task<std::optional<Failure>> RunnerLink::follow(RunnerConnection::Ptr con
             co_return loaded.failure();
         }
     }
+    sendAtComputer();
     // A runner older than notifications refuses it, which leaves the rest working.
     m_notifications.load(connection);
     m_lineForms.load(connection);
@@ -181,6 +182,20 @@ QCoro::Task<std::optional<Failure>> RunnerLink::follow(RunnerConnection::Ptr con
     qCInfo(lcRunners) << "Connected to a runner," << (m_isLocal ? "on this computer" : "paired");
     co_await qCoro(connection.get(), &RunnerConnection::closed);
     co_return std::nullopt;
+}
+
+void RunnerLink::setAtComputer(bool isAtComputer) {
+    if (isAtComputer != m_isAtComputer) {
+        m_isAtComputer = isAtComputer;
+        sendAtComputer();
+    }
+}
+
+void RunnerLink::sendAtComputer() {
+    // An older runner refuses it, and pushes as if nobody were here.
+    if (m_connection) {
+        m_connection->call(QStringLiteral("notifications/setAtComputer"), {{QStringLiteral("atComputer"), m_isAtComputer}});
+    }
 }
 
 QFuture<RunnerConnection::Answer> RunnerLink::loadLines(const RunnerConnection::Ptr& connection) {

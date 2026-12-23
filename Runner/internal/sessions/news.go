@@ -1,5 +1,7 @@
 package sessions
 
+import "time"
+
 // News is something that happened in a session that a person may want to be told of, or a form
 // outside any session, which has LineID and FormID in place of SessionID.
 type News struct {
@@ -15,6 +17,8 @@ type News struct {
 	What string
 	// Watched is whether a person was reading the session, as far as the runner can tell.
 	Watched bool
+	// At is when it happened.
+	At time.Time
 }
 
 // Subject is what the news is about, the session or the form, unique across both.
@@ -25,8 +29,37 @@ func (n News) Subject() string {
 	return n.SessionID
 }
 
-// Waiting is whether what the news is about still waits on a person.
-func (m *Coordinator) Waiting(n News) bool {
+// StillNews is whether nobody has dealt with what the news is about: a request or form still waits,
+// or the session is still unread, with no turn since.
+func (m *Coordinator) StillNews(n News) bool {
+	if n.NeedsYou {
+		return m.stillWaiting(n)
+	}
+	m.mu.Lock()
+	s := m.sessions[n.SessionID]
+	m.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	e := s.entryLocked()
+	isBusy := e.watched || s.inTurnLocked() || e.state == StateWaitingOnPerson || e.state == StateHeldByTerminal
+	s.mu.Unlock()
+	if isBusy {
+		return false
+	}
+	metas, err := m.store.SessionMetas(m.ctx, []string{n.SessionID})
+	if err != nil {
+		m.log.Warn("couldn't read whether a session was read", "error", err)
+		return true
+	}
+	// Not the summary's unread, since a session closed in its line no longer knows when its turn
+	// ended.
+	meta := metas[n.SessionID]
+	return meta.ArchivedAt.Before(n.At) && (meta.MarkedUnread || meta.ReadAt.Before(n.At))
+}
+
+func (m *Coordinator) stillWaiting(n News) bool {
 	m.mu.Lock()
 	if n.FormID != "" {
 		defer m.mu.Unlock()
@@ -74,5 +107,5 @@ func (s *Session) tellLocked(needsYou bool, what string) {
 		return
 	}
 	title, _ := s.summaryLocked(s.m.ctx)["title"].(string)
-	s.m.Tell(News{SessionID: s.id, Title: title, NeedsYou: needsYou, What: what, Watched: s.entryLocked().watched})
+	s.m.Tell(News{SessionID: s.id, Title: title, NeedsYou: needsYou, What: what, Watched: s.entryLocked().watched, At: time.Now()})
 }

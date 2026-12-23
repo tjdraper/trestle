@@ -121,7 +121,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 - any of these from a connection that said `"interactive": false` in `hello`
 - any of these from a runner acting as a device, whatever it says. A device is a runner when it paired through a window opened for a runner (§12), never because it says so.
 
-**A runner acting as a device** acts for agents, with nobody at it. Besides the messages above, the runner refuses it these with `needsPerson`, whatever its parameters: `runner/restart`, `settings/update`, `devices/revoke`, `line/login/start`, `line/login/input`, `session/delete`, `attachments/clear`, `notifications/setKey`, and `notifications/removeKey`. Everything else works, so it can start, prompt, follow, and cancel sessions (§12).
+**A runner acting as a device** acts for agents, with nobody at it. Besides the messages above, the runner refuses it these with `needsPerson`, whatever its parameters: `runner/restart`, `settings/update`, `devices/revoke`, `line/login/start`, `line/login/input`, `session/delete`, `attachments/clear`, `notifications/setKey`, `notifications/removeKey`, and `notifications/setAtComputer`. Everything else works, so it can start, prompt, follow, and cancel sessions (§12).
 
 **Oversight** comes from the line's manifest, never from how the line labels an option. The manifest lists the line's modes from most oversight to least, such as `plan`, `default`, `acceptEdits`, `auto`, then `bypassPermissions` for Claude, and names each config option that changes oversight, with its values in the same order. A mode or value the manifest doesn't list counts as the least oversight of all, so a new mode in the harness needs a person until the manifest says otherwise. A config option the manifest doesn't name needs no person, so a manifest has to name every option that changes permissions.
 
@@ -493,8 +493,14 @@ A device is told when a session needs a person or finishes (§12 of the plan). T
 - **`notifications/register`** with `token`, the device's push token in hexadecimal, `environment`, `production` or `sandbox`, and `topic`, the app's bundle ID, has the runner push to this device. The app sends it each time it connects, since Apple can change the token. A token belongs to one device at a time, so one registered again under a new pairing leaves the old one. Only a device signed in over TLS registers, and the Unix socket is refused with `-32600`. The runner forgets the token when the device is revoked or Apple says it no longer works.
 - **`notifications/setKey`** with `keyId`, `teamId`, and `key`, the text of the `.p8` file Apple gives for an APNs key, gives the runner its key, replacing any it had, and answers as `notifications/get` does. The runner keeps it where §8 of the plan keeps keys, and never sends it back. A key that isn't a P-256 private key, or an ID that isn't 10 capital letters and digits, is refused with `-32602`. **`notifications/removeKey`** forgets it. A runner acting as a device is refused both (§5).
 - **`notifications/test`** pushes a test notification to this device, whatever its choices, and answers `{}` once Apple has accepted it. It fails with `pushFailed` (1060) and `data.reason`: `noKey`, `notRegistered`, `unreachable`, or `rejected`, with Apple's own reason in `data.apple`, such as `InvalidProviderToken` for a key that doesn't match its IDs.
+- **`notifications/setAtComputer`** with `atComputer`, `true` or `false`, says whether a person is at the computer this connection comes from, where the app shows notifications of its own. The runner answers `{}`. An app on a Mac or Linux sends it each time it connects and whenever it changes: `true` while someone has used the keyboard or mouse in the last 2 minutes, in any app, and `false` otherwise, or as soon as the app can tell the screen is locked. It sends nothing else about what the person does. A connection that hasn't sent it, or has ended, has nobody there. An iPhone or iPad doesn't send it, since the pushes go to it. A connection that said `"interactive": false` is refused with `needsPerson` (1004), as is a runner acting as a device (§5). An older runner answers `-32601`, and the app carries on without it.
 
-**When the runner pushes.** A session that a person is reading (§8) doesn't push when it finishes. When it needs a person, the runner waits 30 seconds and pushes if the request is still unanswered, since a window left open doesn't mean anyone is at it. A turn someone cancelled isn't pushed, nor one with a prompt waiting behind it.
+**When the runner pushes.** Someone at a computer sees the app's own notification there, so the runner holds a push back while any connection says someone is (`notifications/setAtComputer`), and for 30 seconds after the last one stops saying so, since an app that restarts looks the same.
+
+- **A session that needs a person** is pushed at once when nobody is at a computer. While someone is, or while a person is reading the session (§8), the runner waits 30 seconds and pushes if the request is still unanswered, since a window left open doesn't mean anyone is at it.
+- **A session that finished** is pushed after 30 seconds, or once nobody is at a computer if that's later. It isn't pushed if by then someone has read it on any device, it has been archived or deleted, or another turn has started. One that a person is reading (§8) when it finishes isn't pushed.
+
+A push held back is lost when the runner restarts. A turn someone cancelled isn't pushed, nor one with a prompt waiting behind it.
 
 **What a push holds.** The session's title, the runner's name, a word or two such as "Needs you" or "Finished", and in `trestle` the `deviceId` this runner gave the device, the `sessionId`, and `kind`, `needsYou`, `finished`, `buildExpiry`, or `test`. Nothing else from the session goes to Apple. A session's newest push replaces the one before it.
 
@@ -621,6 +627,7 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `notifications/setKey` | client | | | §12 |
 | `notifications/removeKey` | client | | | §12 |
 | `notifications/test` | client | | | §12 |
+| `notifications/setAtComputer` | client | | | §12 |
 | `pairing/open` | client | | always | §12 |
 | `pairing/close` | client | | | §12 |
 | `pairing/pair` | client | yes | | §12 |

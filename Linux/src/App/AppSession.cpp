@@ -28,6 +28,7 @@ AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QStr
     connect(&m_alerts, &SessionAlerts::withdrawn, &m_notifications, &DesktopNotifications::withdraw);
     connect(&m_notifications, &DesktopNotifications::chosen, &m_alerts, &SessionAlerts::choose);
     connect(&m_alerts, &SessionAlerts::sessionChosen, &m_tabs, &SessionTabs::openChosen);
+    connect(&m_computerUse, &ComputerUse::changed, &m_runners, &RunnersStore::setAtComputer);
     connect(&m_alerts, &SessionAlerts::formChosen, this, [this](const QString& runnerId, const QString& activationToken) {
         m_runners.choose(runnerId);
         emit settingsRequested(runnerId, activationToken);
@@ -37,6 +38,7 @@ AppSession::AppSession(QSettings& settings, RunningCopy& runningCopy, const QStr
 QCoro::Task<> AppSession::start() {
     m_tabs.restore();
     m_alerts.start();
+    m_computerUse.start();
     m_updater.start();
     co_await m_localRunner.check();
     co_await m_runners.start();

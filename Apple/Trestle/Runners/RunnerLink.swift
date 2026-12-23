@@ -52,6 +52,8 @@ final class RunnerLink: Identifiable {
     private var viewers = SessionViewers()
     /// Fetches the rest of each session, while the connection is to a runner that sends pieces.
     private var pieceLoader: SessionPieceLoader?
+    /// Whether someone is using this Mac, or nil on an iPhone or iPad, which doesn't say.
+    private var isAtComputer: Bool?
 
     nonisolated let id: String
     private var task: Task<Void, Never>?
@@ -160,6 +162,7 @@ final class RunnerLink: Identifiable {
         settings = try await connection.settings()
         devices = try await connection.devices()
         runnerStatus = try? await connection.status()
+        await sendAtComputer()
         await notifications.load(from: connection)
         await lineForms.load(from: connection)
         try await sessions.load(from: connection)
@@ -229,13 +232,6 @@ final class RunnerLink: Identifiable {
     func update(_ changed: RunnerSettings) async throws {
         guard let connection, let settings else { throw ConnectionError.closed }
         self.settings = try await connection.updateSettings(changed, from: settings)
-    }
-
-    /// Lists the lines again, which has the runner check again for a harness that was missing or
-    /// too old.
-    func recheckLines() async {
-        guard let connection, let listed = try? await connection.lines() else { return }
-        lines = listed
     }
 
     /// Follows a session for a window, reading it without opening it in its line, so a terminal can
@@ -320,6 +316,13 @@ final class RunnerLink: Identifiable {
 }
 
 extension RunnerLink {
+    /// Lists the lines again, which has the runner check again for a harness that was missing or
+    /// too old.
+    func recheckLines() async {
+        guard let connection, let listed = try? await connection.lines() else { return }
+        lines = listed
+    }
+
     func startLogin(_ line: Line) async throws {
         guard let connection else { throw ConnectionError.closed }
         let login = LineLogin(lineName: line.name, runnerName: name)
@@ -365,5 +368,22 @@ extension RunnerLink {
     /// Whether a window on this device is the one a person is looking at for the session.
     func isRead(_ sessionId: String) -> Bool {
         followers[sessionId]?.reads == true
+    }
+}
+
+/// Whether someone is using this Mac.
+extension RunnerLink {
+    /// Tells the runner, now and each time it connects, whether someone is using this Mac, so it holds
+    /// back pushes to their iPhone and iPad (spec §12).
+    func setAtComputer(_ isAtComputer: Bool) {
+        guard isAtComputer != self.isAtComputer else { return }
+        self.isAtComputer = isAtComputer
+        Task { await sendAtComputer() }
+    }
+
+    private func sendAtComputer() async {
+        guard let connection, let isAtComputer else { return }
+        // An older runner refuses it, and pushes as if nobody were here.
+        try? await connection.setAtComputer(isAtComputer)
     }
 }

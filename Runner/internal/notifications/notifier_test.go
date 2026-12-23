@@ -100,7 +100,8 @@ type setup struct {
 	private *ecdsa.PrivateKey
 	keyText string
 	log     *bytes.Buffer
-	waiting atomic.Bool
+	// still is whether nobody has dealt with the news since.
+	still atomic.Bool
 }
 
 // start makes a notifier with a key and a paired phone and iPad that both registered.
@@ -114,11 +115,12 @@ func start(t *testing.T) *setup {
 	s := &setup{apple: &fakeApple{}, log: &bytes.Buffer{}}
 	server := httptest.NewServer(s.apple)
 	s.Notifier = New(ctx, db, devicekeys.Files{Dir: filepath.Join(t.TempDir(), "push")}, "Ivy",
-		func(sessions.News) bool { return s.waiting.Load() }, slog.New(slog.NewTextHandler(s.log, nil)))
+		func(sessions.News) bool { return s.still.Load() }, slog.New(slog.NewTextHandler(s.log, nil)))
 	s.Notifier.apple.client = server.Client()
 	s.Notifier.apple.hosts = map[string]string{production: server.URL, sandbox: server.URL}
 	s.Notifier.apple.retryAfter = []time.Duration{time.Millisecond, time.Millisecond}
-	s.watchedDelay = 20 * time.Millisecond
+	s.settleDelay = 20 * time.Millisecond
+	s.still.Store(true)
 	t.Cleanup(func() {
 		cancel()
 		s.Wait()
@@ -229,7 +231,7 @@ func TestASessionSomeoneWatchesPushesOnlyWhatStaysUnanswered(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// Arrange
 			s := start(t)
-			s.waiting.Store(c.waiting)
+			s.still.Store(c.waiting)
 			c.news.SessionID = session
 
 			// Act
@@ -244,11 +246,98 @@ func TestASessionSomeoneWatchesPushesOnlyWhatStaysUnanswered(t *testing.T) {
 	}
 }
 
+func TestWhileSomeoneIsAtAComputerAFinishedSessionWaitsUntilTheyLeave(t *testing.T) {
+	for _, stillUnread := range []bool{true, false} {
+		// Arrange
+		s := start(t)
+		s.SetAtComputer("mac", true)
+		s.SetAtComputer("linux", true)
+
+		// Act
+		s.SessionNews(sessions.News{SessionID: session, What: "Finished"})
+		time.Sleep(10 * s.settleDelay)
+		s.SetAtComputer("linux", false)
+		time.Sleep(10 * s.settleDelay)
+		whileThere := len(s.apple.received())
+		s.still.Store(stillUnread)
+		s.SetAtComputer("mac", false)
+		s.Wait()
+
+		// Assert
+		want := 0
+		if stillUnread {
+			want = 2
+		}
+		if got := len(s.apple.received()); whileThere != 0 || got != want {
+			t.Errorf("unread %v: %d pushes while someone was there and %d once they left, want 0 and %d", stillUnread, whileThere, got, want)
+		}
+	}
+}
+
+func TestAnAppThatReconnectsDoesntLookLikeSomeoneLeaving(t *testing.T) {
+	// Arrange
+	p := newPeople()
+	p.set("before", true)
+	away := make(chan bool, 1)
+
+	// Act
+	go func() { away <- p.waitUntilAway(t.Context(), 200*time.Millisecond) }()
+	p.set("before", false)
+	time.Sleep(20 * time.Millisecond)
+	here := p.anyone(200 * time.Millisecond)
+	p.set("after", true)
+	var early bool
+	select {
+	case <-away:
+		early = true
+	case <-time.After(400 * time.Millisecond):
+	}
+	p.set("after", false)
+
+	// Assert
+	if !here || early {
+		t.Errorf("someone was there %v in the gap, and counted as gone %v while reconnected", here, early)
+	}
+	if !early && !<-away {
+		t.Error("they never counted as gone")
+	}
+}
+
+func TestARequestWaitsAMomentWhileSomeoneIsAtAComputer(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		there, waiting bool
+		atOnce, atLast int
+	}{
+		{"nobody there", false, true, 2, 2},
+		{"left unanswered", true, true, 0, 2},
+		{"answered in time", true, false, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			s := start(t)
+			s.settleDelay = 500 * time.Millisecond
+			s.still.Store(c.waiting)
+			s.SetAtComputer("mac", c.there)
+
+			// Act
+			s.SessionNews(sessions.News{SessionID: session, NeedsYou: true, What: "Needs you"})
+			time.Sleep(200 * time.Millisecond)
+			atOnce := len(s.apple.received())
+			s.Wait()
+
+			// Assert
+			if atLast := len(s.apple.received()); atOnce != c.atOnce || atLast != c.atLast {
+				t.Errorf("%d pushes at once and %d in the end, want %d and %d", atOnce, atLast, c.atOnce, c.atLast)
+			}
+		})
+	}
+}
+
 func TestNewerNewsReplacesAPushHeldBack(t *testing.T) {
 	// Arrange
 	s := start(t)
-	s.waiting.Store(true)
-	s.watchedDelay = time.Hour
+	s.settleDelay = 100 * time.Millisecond
 
 	// Act
 	s.SessionNews(sessions.News{SessionID: session, NeedsYou: true, Watched: true, What: "Needs you"})
@@ -356,7 +445,7 @@ func TestMalformedRegistrationsAndKeysAreRefused(t *testing.T) {
 func TestTheKeyIsKeptAcrossRestartsAndForgottenWhenRemoved(t *testing.T) {
 	// Arrange
 	s := start(t)
-	restarted := New(t.Context(), s.store, s.keys, "Ivy", s.Notifier.waiting, s.Notifier.log)
+	restarted := New(t.Context(), s.store, s.keys, "Ivy", s.stillNews, s.Notifier.log)
 
 	// Act
 	kept, keptErr := restarted.Status(t.Context(), phone)
@@ -456,7 +545,7 @@ func TestAFormOutsideAnySessionPushesItsLineAndFormOnlyWhileUnanswered(t *testin
 	for _, waiting := range []bool{true, false} {
 		// Arrange
 		s := start(t)
-		s.waiting.Store(waiting)
+		s.still.Store(waiting)
 
 		// Act
 		s.SessionNews(sessions.News{LineID: "claude", FormID: "fm_1", Title: "Claude", NeedsYou: true, What: "Needs you", Watched: true})

@@ -5,6 +5,7 @@
 #include "Dashboard/SessionCommands.h"
 #include "FirstRun/FirstRun.h"
 #include "Notices/NoticesStore.h"
+#include "Notifications/ComputerUse.h"
 #include "Notifications/DesktopNotifications.h"
 #include "Notifications/SessionAlerts.h"
 #include "Pairing/DeviceKeyring.h"
@@ -102,4 +103,5 @@ private:
     CommandPalette m_palette;
     DesktopNotifications m_notifications;
     SessionAlerts m_alerts;
+    ComputerUse m_computerUse;
 };

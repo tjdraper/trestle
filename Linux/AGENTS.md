@@ -15,7 +15,7 @@ The app's binary is `trestle-app`, since the runner and CLI are already `trestle
 
 Every build has zero warnings. The compiler's (`-Wall -Wextra -Wpedantic`), `clang-tidy`'s (`.clang-tidy`, standing in for SwiftLint), and `qmllint`'s (`src/.qmllint.ini`) are errors, so a build with a warning fails. Format C++ with `clang-format` (`.clang-format`). The container has no `clang-tidy`, so Clu's build is the one that runs it.
 
-What Clu needs installed: `cmake`, `ninja`, `gcc`, `clang` (for `clang-tidy` and `clang-format`), `qt6-base`, `qt6-declarative`, `qt6-svg`, `qt6-wayland`, `qt6-webengine`, `libsecret`, `openssl`, and `docker`, and for the rest of `Scripts/build-and-test.sh`, `go`, `golangci-lint`, and `npm`.
+What Clu needs installed: `cmake`, `ninja`, `gcc`, `clang` (for `clang-tidy` and `clang-format`), `qt6-base`, `qt6-declarative`, `qt6-svg`, `qt6-wayland`, `qt6-webengine`, `wayland`, `pkgconf`, `libsecret`, `openssl`, and `docker`, and for the rest of `Scripts/build-and-test.sh`, `go`, `golangci-lint`, and `npm`.
 
 QCoro, qtkeychain, and ZXing are downloaded at pinned versions and built statically by `cmake/Dependencies.cmake`, never installed from a package. The release's images have them already built from the same file (`packaging/libraries/`). OpenSSL comes from the system, since Qt's TLS loads the system's too.
 

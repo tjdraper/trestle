@@ -46,7 +46,7 @@ func TestNewsOfARequestAndOfTheTurnItWasIn(t *testing.T) {
 			t.Fatal(err)
 		}
 		asked := next(t, told)
-		waitingBefore := m.Waiting(News{SessionID: sessionA})
+		waitingBefore := m.StillNews(News{SessionID: sessionA, NeedsYou: true})
 		requested := person.waitFor(t, "the request", func(m message) bool { return m.Method == "permission/requested" })
 		id, _ := requested.Params["permissionId"].(string)
 		outcome, _ := json.Marshal(map[string]string{"outcome": "selected", "optionId": "allow-once"})
@@ -55,7 +55,7 @@ func TestNewsOfARequestAndOfTheTurnItWasIn(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		waitingAfter := m.Waiting(News{SessionID: sessionA})
+		waitingAfter := m.StillNews(News{SessionID: sessionA, NeedsYou: true})
 		ended := next(t, told)
 
 		// Assert
@@ -68,6 +68,62 @@ func TestNewsOfARequestAndOfTheTurnItWasIn(t *testing.T) {
 		if ended.NeedsYou || ended.What != "Finished" || ended.Watched != watched {
 			t.Errorf("with a person watching %v, the turn's end told %+v", watched, ended)
 		}
+	}
+}
+
+func TestATurnsEndIsOldNewsOnceItsReadArchivedOrFollowedByAnother(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		name string
+		act  func(*Coordinator, *Session)
+		want bool
+	}{
+		{"nothing", func(*Coordinator, *Session) {}, true},
+		{"read", func(m *Coordinator, s *Session) {
+			m.Organize(context.Background(), OrganizeParams{SessionID: s.id, Read: &yes}, func(any, *Error) {})
+		}, false},
+		{"marked unread again", func(m *Coordinator, s *Session) {
+			m.Organize(context.Background(), OrganizeParams{SessionID: s.id, Read: &yes}, func(any, *Error) {})
+			m.Organize(context.Background(), OrganizeParams{SessionID: s.id, Read: &no}, func(any, *Error) {})
+		}, true},
+		{"archived", func(m *Coordinator, s *Session) {
+			m.Organize(context.Background(), OrganizeParams{SessionID: s.id, Archived: &yes}, func(any, *Error) {})
+		}, false},
+		{"opened by a person", func(m *Coordinator, s *Session) {
+			_, _ = call(func(a Answer) {
+				m.Open(context.Background(), newFollower("person", true), OpenParams{SessionID: s.id}, a)
+			})
+		}, false},
+		{"another turn", func(_ *Coordinator, s *Session) {
+			s.mu.Lock()
+			s.state = StateRunning
+			s.mu.Unlock()
+		}, false},
+		{"closed in its line", func(_ *Coordinator, s *Session) {
+			s.mu.Lock()
+			s.state, s.turnEndedAt = StateClosed, time.Time{}
+			s.mu.Unlock()
+		}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			m := startCoordinator(t, "idle.json")
+			if _, err := call(func(a Answer) { m.New(context.Background(), newFollower("agent", false), "claude", t.TempDir(), a) }); err != nil {
+				t.Fatal(err)
+			}
+			s, _ := m.session(sessionA)
+			news := News{SessionID: sessionA, What: "Finished", At: time.Now()}
+			// The store keeps times in milliseconds.
+			time.Sleep(2 * time.Millisecond)
+
+			// Act
+			c.act(m, s)
+
+			// Assert
+			if got := m.StillNews(news); got != c.want {
+				t.Errorf("after %s, it's still news: %v, want %v", c.name, got, c.want)
+			}
+		})
 	}
 }
 
@@ -122,7 +178,7 @@ func TestAFormOutsideAnySessionIsNewsAndListedUntilAnswered(t *testing.T) {
 	requested := person.waitFor(t, "the form", func(m message) bool { return m.Method == "form/requested" })
 	formID, _ := requested.Params["formId"].(string)
 	listedForPerson, listedForAgent := m.LineForms(person), m.LineForms(agent)
-	waitingBefore := m.Waiting(news)
+	waitingBefore := m.StillNews(news)
 	response, _ := json.Marshal(map[string]string{"action": "decline"})
 	if _, err := call(func(a Answer) {
 		m.AnswerRequest(ctx, person, AnswerParams{FormID: formID, Response: response, ByPerson: true}, true, a)
@@ -130,7 +186,7 @@ func TestAFormOutsideAnySessionIsNewsAndListedUntilAnswered(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-replied
-	waitingAfter, listedAfter := m.Waiting(news), m.LineForms(person)
+	waitingAfter, listedAfter := m.StillNews(news), m.LineForms(person)
 
 	// Assert
 	if news.LineID != "claude" || news.FormID != formID || news.SessionID != "" || news.Title != "Claude" || !news.NeedsYou || !news.Watched {

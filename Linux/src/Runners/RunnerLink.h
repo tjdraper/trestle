@@ -86,6 +86,9 @@ public:
     void stop();
     // Connects again now, such as after the runner was installed or a person asked.
     Q_INVOKABLE void reconnect();
+    // Tells the runner, now and each time it connects, whether someone is using this computer, so it
+    // holds back pushes to their iPhone and iPad (spec §12).
+    void setAtComputer(bool isAtComputer);
 
     // Lists the lines again, which has the runner check again for a harness that was missing or too
     // old.
@@ -162,6 +165,7 @@ private:
     QFuture<RunnerConnection::Answer> loadSettings(const RunnerConnection::Ptr& connection);
     QFuture<RunnerConnection::Answer> loadDevices(const RunnerConnection::Ptr& connection);
     void loadRunnerStatus(const RunnerConnection::Ptr& connection);
+    void sendAtComputer();
     void fail(const Failure& failure);
     void setStatus(Status status, const QString& detail = {});
     void dropLogin();
@@ -175,6 +179,7 @@ private:
     std::optional<Presence> m_presence;
     // Goes up with every start and stop, so a loop waiting on an earlier one ends.
     int m_attempt = 0;
+    bool m_isAtComputer = false;
     Status m_status = Status::Connecting;
     bool m_isRunnerNewer = false;
     QString m_statusDetail;

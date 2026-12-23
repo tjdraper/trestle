@@ -191,6 +191,7 @@ qt_add_qml_module(trestle-app
         Notices/Notice.cpp Notices/Notice.h
         Notices/NoticesStore.cpp Notices/NoticesStore.h
         Notices/RunnerNotices.cpp Notices/RunnerNotices.h
+        Notifications/ComputerUse.cpp Notifications/ComputerUse.h
         Notifications/DesktopNotifications.cpp Notifications/DesktopNotifications.h
         Notifications/PushKeyForm.cpp Notifications/PushKeyForm.h
         Notifications/RunnerNotifications.cpp Notifications/RunnerNotifications.h
@@ -265,7 +266,7 @@ target_include_directories(trestle-app PRIVATE . App CommandPalette Composer Das
 target_link_libraries(trestle-app PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::DBus Qt6::Svg Qt6::Concurrent
     Qt6::WebChannel Qt6::WebEngineQuick
-    QCoro6::Core QCoro6::Network QCoro6::DBus qt6keychain ZXing::ZXing OpenSSL::Crypto
+    QCoro6::Core QCoro6::Network QCoro6::DBus qt6keychain ZXing::ZXing OpenSSL::Crypto IdleNotify
 )
 trestle_strict(trestle-app)
 
