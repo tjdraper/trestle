@@ -13,6 +13,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Trestle uses the camera to take photos you attach to a prompt.</string>
 	<key>TrestleBuildDate</key>
 	<string>$(TRESTLE_BUILD_DATE)</string>
 	<key>TrestleTeamID</key>

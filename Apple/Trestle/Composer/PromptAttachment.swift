@@ -161,13 +161,17 @@ extension PromptAttachment {
     /// runner takes into a prompt. Claude scales an image down to about 1,600 pixels on its longest
     /// side anyway, so nothing it would see is lost.
     private static func photo(_ item: PhotosPickerItem, name: String) async -> PromptAttachment? {
-        guard let data = try? await item.loadTransferable(type: Data.self), let jpeg = await jpeg(from: data) else { return nil }
+        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { return nil }
+        return await photo(image, name: name)
+    }
+
+    static func photo(_ image: UIImage, name: String) async -> PromptAttachment? {
+        guard let jpeg = await jpeg(from: image) else { return nil }
         return PromptAttachment(source: .pasted(jpeg), name: name, mimeType: "image/jpeg", size: Int64(jpeg.count))
     }
 
     @concurrent
-    private nonisolated static func jpeg(from data: Data) async -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
+    private nonisolated static func jpeg(from image: UIImage) async -> Data? {
         let longest: CGFloat = 2048
         let scale = min(1, longest / max(image.size.width, image.size.height))
         let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())

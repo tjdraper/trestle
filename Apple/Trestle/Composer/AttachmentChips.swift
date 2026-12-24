@@ -25,15 +25,22 @@ struct AttachButton: View {
     }
 }
 #else
-/// The + at the start of the box's row, which attaches photos from the library or files from Files.
+/// The + at the start of the box's row, which attaches a photo taken now, photos from the library, or
+/// files from Files.
 struct AttachButton: View {
     let attach: ([PromptAttachment]) -> Void
+    @State private var isTakingPhoto = false
+    @State private var isCameraRefused = false
     @State private var isChoosingPhotos = false
     @State private var isChoosingFiles = false
     @State private var photos: [PhotosPickerItem] = []
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Menu {
+            if CameraPhoto.isAvailable {
+                Button("Camera", systemImage: "camera", action: openCamera)
+            }
             Button("Photo Library", systemImage: "photo.on.rectangle") { isChoosingPhotos = true }
             Button("Choose Files", systemImage: "folder") { isChoosingFiles = true }
         } label: {
@@ -44,6 +51,22 @@ struct AttachButton: View {
         .menuIndicator(.hidden)
         .menuStyle(.button)
         .buttonStyle(ComposerCircleButtonStyle())
+        .fullScreenCover(isPresented: $isTakingPhoto) {
+            CameraPhoto { image in
+                Task {
+                    if let photo = await PromptAttachment.photo(image, name: "Photo.jpg") { attach([photo]) }
+                }
+            }
+            .ignoresSafeArea()
+        }
+        .alert("Trestle Can’t Use the Camera", isPresented: $isCameraRefused) {
+            Button("Open Settings") {
+                if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+            }
+            Button("Cancel", role: .cancel) { isCameraRefused = false }
+        } message: {
+            Text("Allow the camera for Trestle in Settings to take a photo.")
+        }
         // As they are, since photos are made JPEG here, and converting a long video takes minutes.
         .photosPicker(
             isPresented: $isChoosingPhotos, selection: $photos, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
@@ -55,6 +78,12 @@ struct AttachButton: View {
         }
         .fileImporter(isPresented: $isChoosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             attach(((try? result.get()) ?? []).compactMap(PromptAttachment.init(copying:)))
+        }
+    }
+
+    private func openCamera() {
+        Task {
+            if await CameraPhoto.isAllowed() { isTakingPhoto = true } else { isCameraRefused = true }
         }
     }
 }
