@@ -220,6 +220,7 @@ qt_add_qml_module(trestle-app
         Session/SessionFollower.cpp Session/SessionFollower.h
         Session/SessionSettings.cpp Session/SessionSettings.h
         Session/SessionStatus.cpp Session/SessionStatus.h
+        Session/Transcript/PagePictureKeeper.cpp Session/Transcript/PagePictureKeeper.h
         Session/Transcript/TranscriptBridge.cpp Session/Transcript/TranscriptBridge.h
         Session/Transcript/TranscriptSandbox.cpp Session/Transcript/TranscriptSandbox.h
         Session/Transcript/TranscriptPort.h

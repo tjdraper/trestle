@@ -51,6 +51,10 @@ WebEngineView {
         }
     }
 
+    PagePictureKeeper {
+        view: page
+    }
+
     Component.onCompleted: {
         const host = WebEngine.script();
         host.name = "trestleHost";

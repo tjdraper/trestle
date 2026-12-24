@@ -267,6 +267,10 @@ Window {
                 Component.onCompleted: channel.registerObject("port", port)
             }
 
+            PagePictureKeeper {
+                view: page
+            }
+
             Component.onCompleted: {
                 const made = prototype.instance();
                 source.install(made);

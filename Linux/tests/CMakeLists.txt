@@ -167,6 +167,11 @@ trestle_test(WholePixelsTests
     LIBRARIES Qt6::Quick
 )
 
+trestle_test(PagePictureKeeperTests
+    SOURCES Session/PagePictureKeeperTests.cpp ${APP}/Session/Transcript/PagePictureKeeper.cpp ${APP}/Session/Transcript/PagePictureKeeper.h
+    LIBRARIES Qt6::Quick
+)
+
 trestle_test(TranscriptPageTests
     SOURCES Session/TranscriptPageTests.cpp Session/LongSession.h Runners/EmptyKeyring.h Runners/FakeRunner.h
         ${APP}/Session/Transcript/TranscriptPort.h ${APP}/Session/Transcript/TranscriptSource.cpp ${APP}/Session/Transcript/TranscriptSource.h
