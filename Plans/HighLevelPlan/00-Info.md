@@ -76,12 +76,16 @@ Check off a slice here when its "done when" is true.
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](43-H1-TheTUI.md): UI, 2 sessions
+- [ ] [H1. The TUI](43-H1-TheTUI.md): UI, 3 sessions, needs you
+- [ ] [H2. Writing prompts in the TUI](44-H2-WritingPromptsInTheTUI.md): UI, 1–2 sessions
+- [ ] [H3. Images, files, and links in the TUI](45-H3-ImagesFilesAndLinksInTheTUI.md): UI, 1–2 sessions
+- [ ] [H4. Alerts, notices, and the list in the TUI](46-H4-AlertsNoticesAndTheListInTheTUI.md): UI, 1 session
+- [ ] [H5. Setup and settings in the TUI](47-H5-SetupAndSettingsInTheTUI.md): Mixed, 1–2 sessions, needs you
 
 ### Phase I: Imports and open source
 
-- [ ] [I1. Importing Amp and OpenClaw sessions](44-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](45-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [ ] [I1. Importing Amp and OpenClaw sessions](48-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
+- [ ] [I2. README, writing a line, and public release](49-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 
@@ -95,7 +99,7 @@ Check off a slice here when its "done when" is true.
 | M4. iPad and iPhone | Use Trestle from TestFlight on iPad and iPhone, with a notification when a session needs you | F1–F5 |
 | Interlude | The Mac, iPad, and iPhone apps with what daily use turned up, agents that know how to use Trestle, long sessions that open quickly on a slow connection, and forms outside any session | F6–F9 |
 | M5. The Linux app | Use the Linux app on Clu | G1–G9 |
-| M6. The TUI | Use Trestle from a terminal | H1 |
+| M6. The TUI | Use Trestle from a terminal, with what the app has | H1–H5 |
 | M7. Open source | Your Amp and OpenClaw history in Trestle, a README, a guide to writing a line, and published builds | I1–I2 |
 
 Phase G can start once E5 is done, in parallel with Phase F.
