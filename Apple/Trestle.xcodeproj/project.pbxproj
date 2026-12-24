@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7E030000000000000000000A /* Trestle Terminal.app in Embed the terminal's helper */ = {isa = PBXBuildFile; fileRef = 7E0300000000000000000002 /* Trestle Terminal.app */; platformFilters = (macos, ); settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		7E030000000000000000000D /* TrestleKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7E030000000000000000000C /* TrestleKit */; };
 		7E010000000000000000000D /* TrestleKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7E010000000000000000000C /* TrestleKit */; };
 		7E0100000000000000000012 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 7E0100000000000000000011 /* Sparkle */; };
 		7E010000000000000000000E /* Trestle.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7E000000000000000000000C /* Trestle.icon */; };
@@ -24,17 +26,71 @@
 		7E000000000000000000000C /* Trestle.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Trestle.icon; sourceTree = "<group>"; };
 		7E0100000000000000000002 /* Trestle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Trestle.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7E0200000000000000000002 /* TrestleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TrestleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E0300000000000000000002 /* Trestle Terminal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Trestle Terminal.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E0300000000000000000012 /* TerminalKeys.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TerminalKeys.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7E0300000000000000000010 /* Embed the terminal's helper */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				7E030000000000000000000A /* Trestle Terminal.app in Embed the terminal's helper */,
+			);
+			name = "Embed the terminal's helper";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		7E0300000000000000000013 /* Exceptions for "Trestle" folder in "TerminalKeys" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Pairing/DeviceCredential.swift,
+				Pairing/DeviceKeychain.swift,
+			);
+			target = 7E0300000000000000000001 /* TerminalKeys */;
+		};
+		7E0300000000000000000014 /* Exceptions for "TerminalKeys" folder in "TrestleTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				KeyRequests.swift,
+			);
+			target = 7E0200000000000000000001 /* TrestleTests */;
+		};
+		7E0300000000000000000017 /* Exceptions for "Trestle" folder in "TrestleTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Pairing/DeviceCredential.swift,
+				Pairing/DeviceKeychain.swift,
+			);
+			target = 7E0200000000000000000001 /* TrestleTests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		7E0100000000000000000003 /* Trestle */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7E0300000000000000000013 /* Exceptions for "Trestle" folder in "TerminalKeys" target */,
+				7E0300000000000000000017 /* Exceptions for "Trestle" folder in "TrestleTests" target */,
+			);
 			path = Trestle;
 			sourceTree = "<group>";
 		};
 		7E0200000000000000000003 /* TrestleTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = TrestleTests;
+			sourceTree = "<group>";
+		};
+		7E0300000000000000000003 /* TerminalKeys */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7E0300000000000000000014 /* Exceptions for "TerminalKeys" folder in "TrestleTests" target */,
+			);
+			path = TerminalKeys;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -56,6 +112,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7E0300000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7E030000000000000000000D /* TrestleKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -63,6 +127,7 @@
 			isa = PBXGroup;
 			children = (
 				7E0100000000000000000003 /* Trestle */,
+				7E0300000000000000000003 /* TerminalKeys */,
 				7E0200000000000000000003 /* TrestleTests */,
 				7E000000000000000000000B /* TrestleKit */,
 				7E000000000000000000000C /* Trestle.icon */,
@@ -76,6 +141,7 @@
 			isa = PBXGroup;
 			children = (
 				7E0100000000000000000002 /* Trestle.app */,
+				7E0300000000000000000002 /* Trestle Terminal.app */,
 				7E0200000000000000000002 /* TrestleTests.xctest */,
 			);
 			name = Products;
@@ -89,6 +155,7 @@
 				7E000000000000000000000F /* Trestle.entitlements */,
 				7E00000000000000000000F4 /* Trestle-iOS.entitlements */,
 				7E0000000000000000000010 /* ClaudeAdapter.entitlements */,
+				7E0300000000000000000012 /* TerminalKeys.entitlements */,
 				7E0000000000000000000011 /* Trestle-Info.plist */,
 			);
 			path = Configuration;
@@ -106,11 +173,13 @@
 				7E0100000000000000000006 /* Resources */,
 				7E010000000000000000000F /* Bundle the runner */,
 				7E0100000000000000000010 /* Bundle the transcript */,
+				7E0300000000000000000010 /* Embed the terminal's helper */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				7E010000000000000000000B /* PBXTargetDependency */,
+				7E030000000000000000000B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				7E0100000000000000000003 /* Trestle */,
@@ -148,6 +217,29 @@
 			productReference = 7E0200000000000000000002 /* TrestleTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		7E0300000000000000000001 /* TerminalKeys */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7E0300000000000000000007 /* Build configuration list for PBXNativeTarget "TerminalKeys" */;
+			buildPhases = (
+				7E0300000000000000000004 /* Sources */,
+				7E0300000000000000000005 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E0300000000000000000016 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7E0300000000000000000003 /* TerminalKeys */,
+			);
+			name = TerminalKeys;
+			packageProductDependencies = (
+				7E030000000000000000000C /* TrestleKit */,
+			);
+			productName = TerminalKeys;
+			productReference = 7E0300000000000000000002 /* Trestle Terminal.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -159,6 +251,9 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					7E0100000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					7E0300000000000000000001 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 					7E0200000000000000000001 = {
@@ -187,6 +282,7 @@
 			projectRoot = "";
 			targets = (
 				7E0100000000000000000001 /* Trestle */,
+				7E0300000000000000000001 /* TerminalKeys */,
 				7E0200000000000000000001 /* TrestleTests */,
 			);
 		};
@@ -266,6 +362,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7E0300000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -282,6 +385,18 @@
 			isa = PBXTargetDependency;
 			productRef = 7E020000000000000000000C /* SwiftLintBuildToolPlugin */;
 		};
+		7E030000000000000000000B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilters = (
+				macos,
+			);
+			target = 7E0300000000000000000001 /* TerminalKeys */;
+			targetProxy = 7E0300000000000000000011 /* PBXContainerItemProxy */;
+		};
+		7E0300000000000000000016 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = 7E0300000000000000000015 /* SwiftLintBuildToolPlugin */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXContainerItemProxy section */
@@ -291,6 +406,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 7E0100000000000000000001;
 			remoteInfo = Trestle;
+		};
+		7E0300000000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7E0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7E0300000000000000000001;
+			remoteInfo = TerminalKeys;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -568,6 +690,46 @@
 			};
 			name = Release;
 		};
+		7E0300000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Configuration/TerminalKeys.entitlements;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSBackgroundOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TRESTLE_BUNDLE_ID).Terminal";
+				PRODUCT_MODULE_NAME = TerminalKeys;
+				PRODUCT_NAME = "Trestle Terminal";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TRESTLE_BUNDLE_ID = "$(BUNDLE_ID_PREFIX).Trestle.Debug";
+			};
+			name = Debug;
+		};
+		7E0300000000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Configuration/TerminalKeys.entitlements;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSBackgroundOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TRESTLE_BUNDLE_ID).Terminal";
+				PRODUCT_MODULE_NAME = TerminalKeys;
+				PRODUCT_NAME = "Trestle Terminal";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TRESTLE_BUNDLE_ID = "$(BUNDLE_ID_PREFIX).Trestle";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -594,6 +756,15 @@
 			buildConfigurations = (
 				7E0200000000000000000008 /* Debug */,
 				7E0200000000000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7E0300000000000000000007 /* Build configuration list for PBXNativeTarget "TerminalKeys" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7E0300000000000000000008 /* Debug */,
+				7E0300000000000000000009 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -643,6 +814,16 @@
 			productName = Sparkle;
 		};
 		7E020000000000000000000C /* SwiftLintBuildToolPlugin */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E000000000000000000000D /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */;
+			productName = "plugin:SwiftLintBuildToolPlugin";
+		};
+		7E030000000000000000000C /* TrestleKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E000000000000000000000E /* XCLocalSwiftPackageReference "TrestleKit" */;
+			productName = TrestleKit;
+		};
+		7E0300000000000000000015 /* SwiftLintBuildToolPlugin */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 7E000000000000000000000D /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */;
 			productName = "plugin:SwiftLintBuildToolPlugin";

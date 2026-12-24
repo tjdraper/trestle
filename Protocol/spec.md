@@ -113,6 +113,7 @@ A paired device or a program on the runner's computer can do what a person can, 
 **What a client checks before sending one,** and sends `"byPerson": true` in its parameters only when it holds:
 
 - **In the apps,** a person chose this in the app's native interface: the bar where permission requests are answered, a form sheet, or a mode picker. Never in the transcript's web view, whose bridge carries no answers, and never on a timer or as a default.
+- **In the TUI,** the person also proved they were there when it opened, with Touch ID or the account password, and again whenever it had sat idle. It signs in as the app on the same computer, with the app's device key, so a runner sees one device.
 - **In the CLI and TUI,** the person typed the choice at an interactive terminal and then confirmed it at a prompt. Without a terminal, or with `--json`, the client sends `"interactive": false` in `hello` and refuses before sending anything.
 
 **What the runner refuses with `needsPerson` (1004),** without acting on the request:
@@ -136,7 +137,8 @@ A device without a presence key, such as the CLI on Linux, opens a pairing windo
 **What this doesn't stop.**
 
 - Every program running as you can reach the Unix socket (§4 of the plan), and a paired device holds its key. Either could claim `"interactive": true` and `"byPerson": true`. So for everything but pairing, the person rule holds because Trestle's own clients keep it, and the runner's checks catch a client that says it can't ask a person, such as the CLI run plainly by an agent.
-- The CLI's terminal check stops an agent that runs `trestle` as a command, but not one that drives it through a pseudo-terminal or tmux and types the confirmation itself.
+- The CLI's terminal check stops an agent that runs `trestle` as a command, but not one that drives it through a pseudo-terminal or tmux and types the confirmation itself. The TUI's password stops an agent that starts its own, but not one that types into a TUI a person left open in tmux before it locks.
+- On Linux, any program running as you can read the app's device keys from an unlocked keyring, whether or not the TUI is there. On a Mac, only programs signed for the app's keychain group can.
 - The runner can't tell that a presence key needs Face ID or Touch ID: a device registers its own presence key when it pairs, and a modified client could register an ordinary key. So `pairing/open` is checked by the runner itself only with `{"kind": "runner"}`. With `deviceKey`, it holds because Trestle's own apps keep the key in the Secure Enclave behind user presence, or on Linux encrypted with the account password. A program that reads the Linux app's keyring can still guess at that password offline, slowed by scrypt.
 - A runner acting as a device is refused all of these, since its kind comes from how it paired. But any program on its computer can drive this runner through it (§12), so turning `allowRunners` on trusts every program running as you on each runner that pairs.
 

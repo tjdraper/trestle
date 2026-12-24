@@ -1,23 +1,19 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
-	"log/slog"
-	"net"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/tjdraper/trestle/Runner/internal/authentication"
 	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
+	"github.com/tjdraper/trestle/Runner/internal/pairedrunners"
 	"github.com/tjdraper/trestle/Runner/internal/pairing"
-	"github.com/tjdraper/trestle/Runner/internal/remote"
 	"github.com/tjdraper/trestle/Runner/internal/socket"
+	"github.com/tjdraper/trestle/Runner/internal/socket/sockettest"
 	"github.com/tjdraper/trestle/Runner/internal/store"
 	"github.com/tjdraper/trestle/Runner/internal/tlsidentity"
 )
@@ -33,42 +29,7 @@ func startNetworkRunner(t *testing.T) string {
 // can also pair with other runners, keeping its device keys in a temporary folder.
 func startPairableRunner(t *testing.T, name, recording string, configure ...func(*socket.Server, *store.Store)) string {
 	t.Helper()
-	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	_ = l.Close()
-	identity, err := tlsidentity.Load(tlsidentity.FileStore{Path: filepath.Join(t.TempDir(), "identity.key")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	keys := devicekeys.Files{Dir: t.TempDir()}
-	return startNamedRunner(t, name, recording, append([]func(*socket.Server, *store.Store){func(server *socket.Server, db *store.Store) {
-		_, err := server.Settings.Update(context.Background(), map[string]json.RawMessage{
-			"listenAddresses": json.RawMessage(`["127.0.0.1"]`), "listenPort": json.RawMessage(strconv.Itoa(port)),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		keyHash := tlsidentity.EncodeKeyHash(identity.KeyHash)
-		server.Network = &socket.Network{
-			Identity:  identity,
-			Auth:      authentication.New(db, keyHash, authentication.NewLimiter(time.Now), time.Now),
-			Windows:   pairing.NewWindows(time.Now),
-			Store:     db,
-			AskPerson: func(context.Context, string) error { return nil },
-			CheckPassword: func(_ context.Context, password string) error {
-				// Spaces count in a password, so only the line exactly as typed is right.
-				if password != " right pass " {
-					return pairing.ErrWrongPassword
-				}
-				return nil
-			},
-			Now: time.Now,
-		}
-		server.Remote = remote.New(db, keys, remote.Self{Name: name, Version: "test", Platform: "macOS"}, slog.New(slog.DiscardHandler))
-	}}, configure...)...)
+	return sockettest.StartPairable(t, name, filepath.Join("..", "sessions", "testdata", recording), configure...)
 }
 
 var codePattern = regexp.MustCompile(`trestle pair (?:--as-runner )?(trestle-pair-1\.\S+)`)
@@ -143,12 +104,12 @@ func TestCLIPairsUsesARunnerAndIsRefusedOnceRevoked(t *testing.T) {
 		t.Errorf("pairing again with a used code exited %d: %q", reused.code, reused.stderr)
 	}
 	var list struct {
-		Runners []pairedRunner `json:"runners"`
+		Runners []pairedrunners.Runner `json:"runners"`
 	}
 	if json.Unmarshal([]byte(runners.stdout), &list) != nil || len(list.Runners) != 1 || list.Runners[0].Name != "Ivy" || list.Runners[0].DeviceID == "" {
 		t.Errorf("runners printed %q, want Ivy with its device ID", runners.stdout)
 	}
-	for _, file := range []string{filepath.Join(laptopDir, "runners.json"), filepath.Join(laptopDir, "devices", list.Runners[0].keyName()+".key")} {
+	for _, file := range []string{filepath.Join(laptopDir, "runners.json"), filepath.Join(laptopDir, "devices", list.Runners[0].KeyName()+".key")} {
 		if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v, want a file only its user can read", file, err)
 		}

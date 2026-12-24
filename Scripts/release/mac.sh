@@ -81,7 +81,12 @@ step "Checking the build"
 codesign --verify --deep --strict "$EXPORTED" || fail "the app's signature doesn't verify"
 check_signature "$EXPORTED" "$APP.app"
 check_signature "$EXPORTED/Contents/Helpers/trestle" "the runner"
+check_signature "$EXPORTED/Contents/Helpers/Trestle Terminal.app" "the terminal interface's helper"
 check_signature "$EXPORTED/Contents/Resources/lines/claude/claude-agent-acp" "the Claude adapter"
+# With another group than the app's, the TUI finds none of the app's pairings.
+keychain_group() { codesign --display --entitlements - --xml "$1" 2>/dev/null | plutil -extract keychain-access-groups.0 raw -; }
+[[ "$(keychain_group "$EXPORTED/Contents/Helpers/Trestle Terminal.app")" == "$(keychain_group "$EXPORTED")" ]] \
+    || fail "the terminal interface's helper isn't in the app's keychain group"
 # Under the hardened runtime, the adapter fails at startup without it (§5 of the plan).
 entitlements="$(codesign --display --entitlements - --xml "$EXPORTED/Contents/Resources/lines/claude/claude-agent-acp" 2>/dev/null || true)"
 grep -q "com.apple.security.cs.allow-jit" <<<"$entitlements" || fail "the Claude adapter isn't signed with allow-jit"

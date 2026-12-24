@@ -1,5 +1,6 @@
 included:
   - Trestle
+  - TerminalKeys
   - TrestleTests
   - TrestleKit/Sources
   - TrestleKit/Tests

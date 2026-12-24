@@ -1,0 +1,811 @@
+package tui
+
+import (
+	"encoding/json"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/tjdraper/trestle/Runner/internal/client"
+)
+
+// status is the one status a session shows, as in the apps.
+type status struct {
+	name  string
+	mark  string
+	style lipgloss.Style
+	// needsYou is a request, a form, a problem, or unread messages.
+	needsYou bool
+	// asks is a request or a form, which come before the rest of what needs you.
+	asks bool
+}
+
+func statusOf(s summary) status {
+	failed := func(name string) status { return status{name: name, mark: "✗", style: red, needsYou: true} }
+	switch s.State {
+	case "running":
+		return status{name: "Working", mark: "●", style: blue}
+	case "waitingOnPerson":
+		return status{name: "Needs You", mark: "◆", style: yellow, needsYou: true, asks: true}
+	case "heldByTerminal":
+		return status{name: "In Terminal", mark: "▪", style: faint}
+	}
+	switch {
+	case s.Error != nil && s.Error.Code == codeLoginRequired:
+		return failed("Needs Login")
+	case s.Error != nil:
+		return failed("Failed")
+	case s.StopReason == "max_tokens":
+		return failed("Token Limit")
+	case s.StopReason == "max_turn_requests":
+		return failed("Turn Limit")
+	case s.Unread:
+		return status{name: "Unread", mark: "●", style: cyan, needsYou: true}
+	}
+	return status{mark: " ", style: plain}
+}
+
+type place int
+
+const (
+	placeAll place = iota
+	placeNeedsYou
+	placeWorking
+	placePinned
+	placeArchived
+)
+
+var placeNames = []string{"All", "Needs You", "Working", "Pinned", "Archived"}
+
+// entry is a session in the list.
+type entry struct {
+	link    *runnerLink
+	session summary
+	// snippet and messageID are a search's best match in it.
+	snippet   []snippetPart
+	messageID string
+}
+
+type snippetPart struct {
+	Text  cleanText `json:"text"`
+	Match bool      `json:"match"`
+}
+
+type hit struct {
+	Session   summary       `json:"session"`
+	MessageID string        `json:"messageId"`
+	Snippet   []snippetPart `json:"snippet"`
+}
+
+type found struct {
+	link  *runnerLink
+	query string
+	hits  []hit
+	err   error
+}
+
+type searchDue struct{ query string }
+
+// searchAfter is how long typing pauses before a search goes to the runners.
+const searchAfter = 200 * time.Millisecond
+
+// dashboard lists every runner's sessions, what needs the person first.
+type dashboard struct {
+	links     []*runnerLink
+	place     place
+	runner    *runnerLink
+	projectID string
+	project   string
+
+	search    textinput.Model
+	searching bool
+	hits      map[*runnerLink][]hit
+	hitsFor   string
+
+	// selected is the session the cursor is on, which stays on it as the list changes.
+	selected string
+	index    int
+	top      int
+	panel    panel
+	notice   string
+	// isPairing is while a pairing code is on its way to another runner.
+	isPairing bool
+	// clickable is the entry on each row last drawn, for the mouse.
+	clickable map[int]entry
+}
+
+func newDashboard(links []*runnerLink) *dashboard {
+	d := &dashboard{links: links, search: newInput("Search titles and messages"), hits: map[*runnerLink][]hit{}}
+	return d
+}
+
+func entryID(e entry) string { return e.link.name + "\x00" + e.session.SessionID }
+
+type section struct {
+	name    string
+	entries []entry
+}
+
+func (d *dashboard) query() string { return strings.TrimSpace(d.search.Value()) }
+
+func (d *dashboard) includes(l *runnerLink, s summary) bool {
+	if d.runner != nil && (d.runner != l || d.projectID != "" && s.ProjectID != d.projectID) {
+		return false
+	}
+	switch st := statusOf(s); d.place {
+	case placeArchived:
+		return s.Archived
+	case placeNeedsYou:
+		return !s.Archived && st.needsYou
+	case placeWorking:
+		return !s.Archived && s.State == "running"
+	case placePinned:
+		return !s.Archived && s.Pinned
+	default:
+		return !s.Archived || d.query() != ""
+	}
+}
+
+// sections are the list, in the order it shows.
+func (d *dashboard) sections(now time.Time) []section {
+	if q := d.query(); q != "" {
+		return d.results(strings.ToLower(q))
+	}
+	var all []entry
+	for _, l := range d.links {
+		for _, s := range l.sessions {
+			if d.includes(l, s) {
+				all = append(all, entry{link: l, session: s})
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b entry) int {
+		if c := b.session.UpdatedAt.Compare(a.session.UpdatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.session.SessionID, b.session.SessionID)
+	})
+	if d.place != placeAll {
+		return byDay(all, now)
+	}
+	var asks, needs, working, pinned, rest []entry
+	for _, e := range all {
+		switch st := statusOf(e.session); {
+		case st.asks:
+			asks = append(asks, e)
+		case st.needsYou:
+			needs = append(needs, e)
+		case e.session.State == "running":
+			working = append(working, e)
+		case e.session.Pinned:
+			pinned = append(pinned, e)
+		default:
+			rest = append(rest, e)
+		}
+	}
+	var out []section
+	for _, s := range []section{{"Needs You", append(asks, needs...)}, {"Working", working}, {"Pinned", pinned}} {
+		if len(s.entries) > 0 {
+			out = append(out, s)
+		}
+	}
+	return append(out, byDay(rest, now)...)
+}
+
+func byDay(entries []entry, now time.Time) []section {
+	var out []section
+	for _, e := range entries {
+		name := dayName(e.session.UpdatedAt.Local(), now)
+		if len(out) == 0 || out[len(out)-1].name != name {
+			out = append(out, section{name: name})
+		}
+		out[len(out)-1].entries = append(out[len(out)-1].entries, e)
+	}
+	return out
+}
+
+func dayName(t, now time.Time) string {
+	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 12, 0, 0, 0, time.UTC) }
+	switch days := int(day(now).Sub(day(t)).Hours() / 24); {
+	case days <= 0:
+		return "Today"
+	case days == 1:
+		return "Yesterday"
+	case days < 7:
+		return t.Format("Monday")
+	case t.Year() == now.Year():
+		return t.Format("Monday, January 2")
+	}
+	return t.Format("January 2, 2006")
+}
+
+// results are the sessions whose titles match, then those whose messages do. Runners' ranks don't
+// compare, so each runner's best comes first, then each one's second best.
+func (d *dashboard) results(query string) []section {
+	words := strings.Fields(query)
+	var titled []entry
+	seen := map[string]bool{}
+	for _, l := range d.links {
+		for _, s := range l.sessions {
+			text, all := strings.ToLower(s.title()+" "+s.Cwd.line()), true
+			for _, w := range words {
+				all = all && strings.Contains(text, w)
+			}
+			if all && d.includes(l, s) {
+				titled = append(titled, entry{link: l, session: s})
+			}
+		}
+	}
+	slices.SortFunc(titled, func(a, b entry) int { return b.session.UpdatedAt.Compare(a.session.UpdatedAt) })
+	for _, e := range titled {
+		seen[entryID(e)] = true
+	}
+	var said []entry
+	for rank := 0; ; rank++ {
+		more := false
+		for _, l := range d.links {
+			if rank >= len(d.hits[l]) {
+				continue
+			}
+			more = true
+			h := d.hits[l][rank]
+			s := h.Session
+			if known, ok := l.sessions[s.SessionID]; ok {
+				s = known
+			}
+			e := entry{l, s, h.Snippet, h.MessageID}
+			if d.includes(l, s) && !seen[entryID(e)] {
+				said = append(said, e)
+			}
+		}
+		if !more {
+			break
+		}
+	}
+	var out []section
+	if len(titled) > 0 {
+		out = append(out, section{"Title or Folder", titled})
+	}
+	if len(said) > 0 {
+		out = append(out, section{"Messages", said})
+	}
+	return out
+}
+
+func (d *dashboard) entries() []entry {
+	var all []entry
+	for _, s := range d.sections(time.Now()) {
+		all = append(all, s.entries...)
+	}
+	return all
+}
+
+// settle keeps the cursor on its session, or near where it was once that's gone.
+func (d *dashboard) settle(entries []entry) {
+	for i, e := range entries {
+		if entryID(e) == d.selected {
+			d.index = i
+			return
+		}
+	}
+	d.index = min(max(d.index, 0), max(len(entries)-1, 0))
+	if len(entries) > 0 {
+		d.selected = entryID(entries[d.index])
+	}
+}
+
+func (d *dashboard) current() (entry, bool) {
+	entries := d.entries()
+	d.settle(entries)
+	if len(entries) == 0 {
+		return entry{}, false
+	}
+	return entries[d.index], true
+}
+
+func (d *dashboard) move(by int) {
+	entries := d.entries()
+	d.settle(entries)
+	if len(entries) > 0 {
+		d.index = min(max(d.index+by, 0), len(entries)-1)
+		d.selected = entryID(entries[d.index])
+	}
+}
+
+func (d *dashboard) toFirst() { d.selected, d.index, d.top = "", 0, 0 }
+
+type openSession struct {
+	entry entry
+}
+
+func msgCmd(msg tea.Msg) tea.Cmd { return func() tea.Msg { return msg } }
+
+func (d *dashboard) key(msg tea.KeyPressMsg) tea.Cmd {
+	name := msg.String()
+	if d.panel != nil {
+		open := d.panel
+		done, cmd := open.key(msg)
+		if done && d.panel == open {
+			d.panel = nil
+		}
+		return cmd
+	}
+	d.notice = ""
+	switch name {
+	case "up", "ctrl+p":
+		d.move(-1)
+		return nil
+	case "down", "ctrl+n":
+		d.move(1)
+		return nil
+	case "pgup":
+		d.move(-10)
+		return nil
+	case "pgdown":
+		d.move(10)
+		return nil
+	case "enter":
+		if e, ok := d.current(); ok {
+			return msgCmd(openSession{e})
+		}
+		return nil
+	case "tab":
+		d.goTo((d.place + 1) % place(len(placeNames)))
+		return nil
+	case "shift+tab":
+		d.goTo((d.place + place(len(placeNames)) - 1) % place(len(placeNames)))
+		return nil
+	case "esc":
+		switch {
+		case d.searching || d.query() != "":
+			d.searching = false
+			d.search.SetValue("")
+			d.hits, d.hitsFor = map[*runnerLink][]hit{}, ""
+			d.toFirst()
+		case d.runner != nil:
+			d.narrow(nil, project{})
+		}
+		return nil
+	}
+	if d.searching {
+		return d.edit(msg)
+	}
+	switch name {
+	case "/", "ctrl+f":
+		d.searching = true
+	case "k":
+		d.move(-1)
+	case "j":
+		d.move(1)
+	case "g", "home":
+		d.toFirst()
+	case "G", "end":
+		d.move(1 << 30)
+	case "1", "2", "3", "4", "5":
+		d.goTo(place(name[0] - '1'))
+	case "f":
+		d.pickNarrowing()
+	case "n":
+		d.pickFolder()
+	case "c":
+		d.askForCode()
+	default:
+		if e, ok := d.current(); ok {
+			return d.organize(name, e)
+		}
+	}
+	return nil
+}
+
+func (d *dashboard) goTo(p place) {
+	d.place = p
+	d.toFirst()
+}
+
+func (d *dashboard) paste(text string) tea.Cmd {
+	if d.panel != nil {
+		return d.panel.paste(text)
+	}
+	if d.searching {
+		return d.edit(tea.PasteMsg{Content: text})
+	}
+	return nil
+}
+
+func (d *dashboard) edit(msg tea.Msg) tea.Cmd {
+	before := d.query()
+	var cmd tea.Cmd
+	d.search, cmd = d.search.Update(msg)
+	query := d.query()
+	if query == before {
+		return cmd
+	}
+	d.toFirst()
+	if query == "" {
+		d.hits, d.hitsFor = map[*runnerLink][]hit{}, ""
+		return cmd
+	}
+	return tea.Batch(cmd, tea.Tick(searchAfter, func(time.Time) tea.Msg { return searchDue{query} }))
+}
+
+// ask sends a search to every runner, once typing has paused on it.
+func (d *dashboard) ask(msg searchDue) tea.Cmd {
+	if msg.query != d.query() {
+		return nil
+	}
+	var cmds []tea.Cmd
+	for _, l := range d.links {
+		if l.client == nil || d.runner != nil && d.runner != l {
+			continue
+		}
+		type page struct {
+			Hits []hit `json:"hits"`
+		}
+		cmds = append(cmds, call(l.client, "sessions/search", map[string]any{"query": msg.query}, func(p page, err error) tea.Msg {
+			return found{l, msg.query, p.Hits, err}
+		}))
+	}
+	return tea.Batch(cmds...)
+}
+
+func (d *dashboard) took(msg found) {
+	if msg.query != d.query() {
+		return
+	}
+	if d.hitsFor != msg.query {
+		d.hits, d.hitsFor = map[*runnerLink][]hit{}, msg.query
+	}
+	if msg.err != nil {
+		d.notice = msg.link.name + " couldn’t search: " + errorText(msg.err)
+		return
+	}
+	d.hits[msg.link] = msg.hits
+}
+
+func (d *dashboard) narrow(l *runnerLink, p project) {
+	d.runner, d.projectID, d.project = l, p.ProjectID, p.Name.line()
+	d.toFirst()
+}
+
+func (d *dashboard) pickNarrowing() {
+	rows := []pickerRow{{title: "Every runner", marked: d.runner == nil, pick: func() tea.Cmd { d.narrow(nil, project{}); return nil }}}
+	for _, l := range d.links {
+		rows = append(rows, pickerRow{title: l.name, detail: "runner", marked: d.runner == l && d.projectID == "", pick: func() tea.Cmd {
+			d.narrow(l, project{})
+			return nil
+		}})
+	}
+	for _, l := range d.links {
+		for _, p := range recentFirst(l) {
+			rows = append(rows, pickerRow{
+				title: p.Name.line(), detail: d.at(l, clean(p.Path).line()), marked: d.projectID == p.ProjectID && d.runner == l,
+				pick: func() tea.Cmd { d.narrow(l, p); return nil },
+			})
+		}
+	}
+	d.panel = newPicker("Show", "runner or project", rows)
+}
+
+// recentFirst are a runner's projects: its favorites in their order, then the latest used.
+func recentFirst(l *runnerLink) []project {
+	latest := map[string]time.Time{}
+	for _, s := range l.sessions {
+		if s.UpdatedAt.After(latest[s.ProjectID]) {
+			latest[s.ProjectID] = s.UpdatedAt
+		}
+	}
+	all := slices.Clone(l.projects)
+	slices.SortStableFunc(all, func(a, b project) int {
+		switch {
+		case a.Favorite && b.Favorite:
+			return 0
+		case a.Favorite:
+			return -1
+		case b.Favorite:
+			return 1
+		}
+		return latest[b.ProjectID].Compare(latest[a.ProjectID])
+	})
+	return all
+}
+
+// at names a path with its runner, when there's more than one.
+func (d *dashboard) at(l *runnerLink, path string) string {
+	if len(d.links) == 1 {
+		return path
+	}
+	return l.name + " · " + path
+}
+
+type pairWith struct{ code string }
+
+// askForCode pairs the app, and so this, with another runner.
+func (d *dashboard) askForCode() {
+	d.panel = &textPrompt{
+		title: "Pair with another computer’s runner. Paste the code it shows after trestle pair, or from the app there.",
+		input: newInput("trestle-pair-1.…"),
+		enter: func(text string) tea.Cmd { return msgCmd(pairWith{text}) },
+	}
+}
+
+type organized struct{ err error }
+
+func (d *dashboard) organize(key string, e entry) tea.Cmd {
+	send := func(method string, params map[string]any) tea.Cmd {
+		params["sessionId"] = e.session.SessionID
+		return call(e.link.client, method, params, func(_ struct{}, err error) tea.Msg { return organized{err} })
+	}
+	title := "“" + cut(e.session.title(), 60) + "”"
+	switch key {
+	case "p":
+		return send("session/organize", map[string]any{"pinned": !e.session.Pinned})
+	case "u":
+		return send("session/organize", map[string]any{"read": e.session.Unread})
+	case "a":
+		return send("session/organize", map[string]any{"archived": !e.session.Archived})
+	case "r":
+		prompt := &textPrompt{title: "Rename " + title, input: newInput(""), enter: func(text string) tea.Cmd {
+			return send("session/setTitle", map[string]any{"title": text})
+		}}
+		prompt.input.SetValue(e.session.Title.line())
+		d.panel = prompt
+	case "d", "delete":
+		d.panel = &confirmation{
+			question: "Delete " + title + "? This deletes the harness’s own transcript, and can’t be undone.",
+			yes:      func() tea.Cmd { return send("session/delete", map[string]any{}) },
+		}
+	}
+	return nil
+}
+
+func (d *dashboard) hints() string {
+	switch {
+	case d.panel != nil:
+		return d.panel.hints()
+	case d.searching:
+		return "type to search · ↑↓ choose · ⏎ open · Esc done"
+	}
+	return "⏎ open · n new · c pair · / search · f narrow · p pin · u unread · a archive · r rename · d delete · ? help · q quit"
+}
+
+func (d *dashboard) render(width, height int, now time.Time) []string {
+	var head []string
+	var places []string
+	for i, name := range placeNames {
+		if place(i) == d.place {
+			places = append(places, chosenButton.Render(name))
+		} else {
+			places = append(places, button.Render(name))
+		}
+	}
+	runners := d.runnerStates()
+	head = append(head, spread(" "+strings.Join(places, " "), runners+" ", width))
+	switch {
+	case d.searching || d.query() != "":
+		d.search.SetWidth(max(width-6, 10))
+		if d.searching {
+			d.search.Focus()
+		} else {
+			d.search.Blur()
+		}
+		head = append(head, " "+blue.Render("/")+" "+d.search.View())
+	case d.runner != nil:
+		name := d.runner.name
+		if d.projectID != "" {
+			name = d.project + " on " + name
+		}
+		head = append(head, " "+faint.Render("Only ")+bold.Render(name)+faint.Render(", Esc for all"))
+	default:
+		head = append(head, "")
+	}
+	for _, l := range d.links {
+		if l.client == nil && l.err != nil {
+			text := " " + l.name + ": " + strings.TrimSuffix(errorText(l.err), ".")
+			if !l.gaveUp {
+				text += ". Trying again…"
+			}
+			head = append(head, yellow.Render(cut(text, width)))
+		}
+		for _, ln := range l.lines {
+			if ln.Login.State == "unauthenticated" {
+				head = append(head, yellow.Render(cut(" "+ln.Name.line()+" on "+l.name+" isn’t logged in. Log in with: "+l.loginCommand(ln.LineID), width)))
+			}
+		}
+	}
+	if d.isPairing {
+		head = append(head, faint.Render(" Pairing…"))
+	}
+	if d.notice != "" {
+		head = append(head, strings.Split(red.Render(wrapped(" "+d.notice, width)), "\n")...)
+	}
+
+	var foot []string
+	if d.panel != nil {
+		foot = strings.Split(boxed(d.panel.view(width-4, max(height/2, 6)), width, false), "\n")
+	}
+	list := d.list(width, max(height-len(head)-len(foot), 1), len(head), now)
+	return append(append(head, list...), foot...)
+}
+
+func (d *dashboard) runnerStates() string {
+	var out []string
+	for _, l := range d.links {
+		mark := green.Render("●")
+		switch {
+		case l.client == nil && l.err != nil:
+			mark = red.Render("●")
+		case l.client == nil:
+			mark = faint.Render("○")
+		}
+		out = append(out, mark+" "+l.name)
+	}
+	return strings.Join(out, "  ")
+}
+
+// list draws the sessions, scrolled to keep the cursor in view. from is the screen row it starts on.
+func (d *dashboard) list(width, height, from int, now time.Time) []string {
+	sections := d.sections(now)
+	var entries []entry
+	for _, s := range sections {
+		entries = append(entries, s.entries...)
+	}
+	d.settle(entries)
+
+	var rows []string
+	rowOf := map[int]entry{}
+	cursorTop, cursorEnd, i := 0, 0, 0
+	for n, s := range sections {
+		if n > 0 {
+			rows = append(rows, "")
+		}
+		header := len(rows)
+		rows = append(rows, " "+faint.Bold(true).Render(s.name))
+		for j, e := range s.entries {
+			start := len(rows)
+			for _, row := range d.row(e, i == d.index, width, now) {
+				rowOf[len(rows)] = e
+				rows = append(rows, row)
+			}
+			if i == d.index {
+				cursorTop, cursorEnd = start, len(rows)
+				if j == 0 {
+					cursorTop = header
+				}
+			}
+			i++
+		}
+	}
+	if len(entries) == 0 {
+		rows = []string{"", "  " + faint.Render(d.emptyText())}
+	}
+	if cursorTop < d.top {
+		d.top = cursorTop
+	}
+	if cursorEnd > d.top+height {
+		d.top = cursorEnd - height
+	}
+	d.top = min(max(d.top, 0), max(len(rows)-height, 0))
+
+	out := make([]string, 0, height)
+	d.clickable = map[int]entry{}
+	for y := range height {
+		if y+d.top >= len(rows) {
+			out = append(out, "")
+			continue
+		}
+		if e, ok := rowOf[y+d.top]; ok {
+			d.clickable[from+y] = e
+		}
+		out = append(out, rows[y+d.top])
+	}
+	return out
+}
+
+func (d *dashboard) emptyText() string {
+	connecting := slices.ContainsFunc(d.links, func(l *runnerLink) bool { return l.client == nil && l.err == nil })
+	switch {
+	case connecting:
+		return "Connecting…"
+	case d.query() != "":
+		return "Nothing found."
+	case d.place == placeNeedsYou:
+		return "Nothing needs you."
+	}
+	return "No sessions here. Press n to start one."
+}
+
+func (d *dashboard) row(e entry, chosen bool, width int, now time.Time) []string {
+	st := statusOf(e.session)
+	var facts []string
+	if st.name != "" {
+		facts = append(facts, st.name)
+	}
+	if e.session.Pinned && d.place != placePinned {
+		facts = append(facts, "Pinned")
+	}
+	if e.session.Archived && d.place != placeArchived {
+		facts = append(facts, "Archived")
+	}
+	where := path.Base(e.session.Cwd.line())
+	if len(d.links) > 1 {
+		where += " on " + e.link.name
+	}
+	facts = append(facts, where, when(e.session.UpdatedAt.Local(), now))
+	left := " " + st.mark + " " + e.session.title()
+	right := strings.Join(facts, " · ") + " "
+	var rows []string
+	if chosen {
+		rows = append(rows, chosenRow(left, right, width))
+	} else {
+		if st.name != "" {
+			right = st.style.Render(st.name) + faint.Render(strings.TrimPrefix(right, st.name))
+		} else {
+			right = faint.Render(right)
+		}
+		title := e.session.title()
+		if st.needsYou {
+			title = bold.Render(title)
+		}
+		rows = append(rows, spread(" "+st.style.Render(st.mark)+" "+title, right, width))
+	}
+	if len(e.snippet) > 0 {
+		var text strings.Builder
+		for _, p := range e.snippet {
+			style := faint
+			if p.Match {
+				style = yellow.Bold(true)
+			}
+			text.WriteString(style.Render(strings.ReplaceAll(string(p.Text), "\n", " ")))
+		}
+		rows = append(rows, "   "+cut(text.String(), width-4))
+	}
+	return rows
+}
+
+func when(t, now time.Time) string {
+	if dayName(t, now) == "Today" {
+		return t.Format("15:04")
+	}
+	if t.Year() == now.Year() {
+		return t.Format("Jan 2")
+	}
+	return t.Format("Jan 2006")
+}
+
+// changed takes the session list's news.
+func (d *dashboard) changed(l *runnerLink, n client.Notification) {
+	var p struct {
+		Changed  []summary `json:"changed"`
+		Removed  []string  `json:"removed"`
+		Projects []project `json:"projects"`
+		Line     *line     `json:"line"`
+	}
+	if json.Unmarshal(n.Params, &p) != nil {
+		return
+	}
+	switch n.Method {
+	case "sessions/changed":
+		for _, s := range p.Changed {
+			l.sessions[s.SessionID] = s
+		}
+		for _, id := range p.Removed {
+			delete(l.sessions, id)
+		}
+	case "projects/changed":
+		l.projects = p.Projects
+	case "line/changed":
+		if p.Line == nil {
+			return
+		}
+		for i := range l.lines {
+			if l.lines[i].LineID == p.Line.LineID {
+				l.lines[i] = *p.Line
+			}
+		}
+	}
+}

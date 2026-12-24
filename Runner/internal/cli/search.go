@@ -132,7 +132,7 @@ func searchEveryRunner(inv *invocation, params map[string]any) error {
 
 	searchOn("this computer", false, inv.connectLocal)
 	names := map[string]string{}
-	list, err := inv.pairedRunners()
+	list, err := inv.pairings().List()
 	if err != nil {
 		return err
 	}

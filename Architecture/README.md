@@ -34,8 +34,14 @@ In the runner (`Runner/internal/`):
 - `authentication/`
 - `devices/`
 - `devicekeys/`
+- `pairedrunners/`
+- `appkeys/`
 - `notifications/`
 - `remote/`
+- `cli/`
+- `tui/`
+
+In the Mac app's helper, `Apple/TerminalKeys/`: the app's pairings, for the TUI (`Runner/internal/appkeys`).
 
 In the app (`Apple/Trestle/`):
 

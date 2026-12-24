@@ -16,6 +16,7 @@ import (
 
 	"github.com/tjdraper/trestle/Runner/internal/client"
 	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
+	"github.com/tjdraper/trestle/Runner/internal/pairedrunners"
 )
 
 // Env is where a command runs.
@@ -281,7 +282,7 @@ func (inv *invocation) exit(err error) int {
 	code, message := exitFailed, err.Error()
 	var protocolErr *client.Error
 	switch {
-	case errors.Is(err, errNoRunner), errors.As(err, new(unreachable)):
+	case errors.Is(err, errNoRunner), errors.As(err, new(pairedrunners.Unreachable)):
 		code = exitNoRunner
 	case errors.As(err, &protocolErr):
 		switch protocolErr.Code {

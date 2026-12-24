@@ -201,10 +201,11 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 - **Pairing:** a paired client opens a pairing window, which shows a QR code and a long code to paste. Both carry the runner's addresses, its key hash, and a one-time token, and expire in about 5 minutes. A short code to type would mean trusting the network for the key, so there isn't one. The new device makes its own key and the runner records it. Every paired device has full access.
 - **Opening a pairing window needs you there:** Touch ID or your password on Apple devices and in the CLI on a Mac, through LocalAuthentication, and your account password on Linux (C1). An agent running as you can't open one.
 - **A person answers permission requests and forms,** and only a person switches a session to a more permissive mode. Apps answer from their own native interface, never from the transcript's web view (§10). The CLI and TUI answer only in an interactive terminal, after a confirmation at a prompt. Without a terminal, or with `--json`, they refuse. An agent can still start, prompt, follow, and cancel sessions, which is a deliberate choice: it's how runners drive each other (§13).
+- **The TUI has the app’s access, so it opens only for you.** Any program running as you can start a terminal program and type into it, so the TUI asks for Touch ID or your account password when it opens, and again after 15 minutes without a key pressed. Until then it shows no sessions and connects to nothing.
 - **Signing in:** the runner sends a challenge, the device signs it, and the runner returns a short-lived session token.
 - **Keys:**
   - The runner's identity key: the Keychain on the Mac, and a `0600` file in the data directory on Linux, since a lingering service or a headless server has no unlocked keyring at boot.
-  - Device keys: the Secure Enclave in the apps on Apple devices, the Keychain for the CLI on a Mac, the Secret Service in the Linux app, with the key that proves you're there encrypted with your account password (G1), and a `0600` file for the CLI on Linux.
+  - Device keys: the Secure Enclave in the apps on Apple devices, the Keychain for the CLI on a Mac, the Secret Service in the Linux app, with the key that proves you're there encrypted with your account password (G1), and a `0600` file for the CLI on Linux. The TUI uses the app’s own (§13).
   - The runner's APNs key (§12): the Keychain on the Mac, and a `0600` file in the data directory on Linux. A file gets the same trust as Claude's own `~/.claude/.credentials.json`.
 - **Devices:** every client can list the runner's paired devices, with when each was last seen, and revoke any of them at once.
 - **Rate limiting and lockout** for failed sign-ins and pairing attempts, per address and per device, never for everyone at once.
@@ -262,7 +263,8 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 
 - **The CLI** does what the app does, for scripts and for agents: list runners, projects, and sessions; start a session, send a prompt, follow a session's output, search, and pair. Answering permission requests needs a person (§8). Every command takes `--runner <name>` to act on another runner, and `--json` for machine-readable output.
 - **Agents can use it too,** so a Claude session on Clu can start a session on Ivy with `trestle --runner ivy new …`, as Clu reaches to Ivy for ARM builds today, without SSH.
-- **The TUI** is the dashboard and the chat view in a terminal, built with Bubble Tea and Glamour, with the same keyboard-first feel as the apps.
+- **The TUI is the app with a different interface:** the dashboard and the chat view in a terminal, built with Bubble Tea and Glamour, with the same keyboard-first feel. It uses the pairings of the app on the same computer, so both have the same runners, sessions, and permissions, and pairing in either one pairs both. To a runner they’re one device.
+- **The CLI’s commands don’t use the app’s pairings,** since agents run them. An agent still reaches another computer only through its runner, which the other one refuses what needs a person (§8).
 
 ## §14. Imports
 

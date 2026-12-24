@@ -127,11 +127,19 @@ func play(path, countPath string) error {
 			if err := json.Unmarshal(step.Message, &want); err != nil {
 				return fmt.Errorf("step %d: %w", i, err)
 			}
-			if !in.Scan() {
-				return fmt.Errorf("step %d: the client stopped before sending %s", i, want.Method)
-			}
-			if err := json.Unmarshal(in.Bytes(), &got); err != nil {
-				return fmt.Errorf("step %d: %w", i, err)
+			for {
+				if !in.Scan() {
+					return fmt.Errorf("step %d: the client stopped before sending %s", i, want.Method)
+				}
+				if err := json.Unmarshal(in.Bytes(), &got); err != nil {
+					return fmt.Errorf("step %d: %w", i, err)
+				}
+				// The runner lists the harness's sessions whenever a client asks for them and the line
+				// happens to be up, which can come between any two steps.
+				if got.Method != "session/list" || want.Method == "session/list" {
+					break
+				}
+				refuse(got.ID, got.Method)
 			}
 			if got.Method != want.Method {
 				return fmt.Errorf("step %d: the client sent %s, want %s", i, got.Method, want.Method)
@@ -155,13 +163,17 @@ func play(path, countPath string) error {
 			Method string          `json:"method"`
 		}
 		if json.Unmarshal(in.Bytes(), &m) == nil && len(m.ID) > 0 && m.Method != "" {
-			out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{
-				"code": -32601, "message": "not in the recording: " + m.Method,
-			}})
-			_, _ = os.Stdout.Write(append(out, '\n'))
+			refuse(m.ID, m.Method)
 		}
 	}
 	return nil
+}
+
+func refuse(id json.RawMessage, method string) {
+	out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
+		"code": -32601, "message": "not in the recording: " + method,
+	}})
+	_, _ = os.Stdout.Write(append(out, '\n'))
 }
 
 func send(message json.RawMessage, ids map[string]json.RawMessage) error {

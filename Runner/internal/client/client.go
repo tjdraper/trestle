@@ -4,9 +4,8 @@ package client
 
 import (
 	"context"
-	"crypto/ecdsa"
+	"crypto"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -22,6 +21,12 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/tlsidentity"
 )
 
+// AppBuild is the build of the app a device runs, as it reports it when it signs in (spec §4).
+type AppBuild struct {
+	Version string `json:"version"`
+	Build   string `json:"build"`
+}
+
 // Hello is what the client says about itself when it connects (spec §3).
 type Hello struct {
 	Name     string
@@ -29,6 +34,11 @@ type Hello struct {
 	Platform string
 	// Interactive is false when no person can answer at this client.
 	Interactive bool
+	// App is the app's build, for a client that signs in as the app, since the runner keeps the last
+	// one each device names.
+	App *AppBuild
+	// Features are the additions to the protocol's version the client handles, such as pieces.
+	Features []string
 }
 
 // Runner names the runner a client connected to.
@@ -64,6 +74,7 @@ type Client struct {
 	conn net.Conn
 	// pin is the runner's key hash over TLS, which a device signs into.
 	pin [32]byte
+	app *AppBuild
 	// done is closed once the connection has closed.
 	done chan struct{}
 
@@ -172,7 +183,7 @@ func start(ctx context.Context, conn net.Conn, hello Hello) (*Client, error) {
 	}
 	err := c.Call(ctx, "hello", map[string]any{
 		"protocolVersion": 1,
-		"features":        []string{},
+		"features":        append([]string{}, hello.Features...),
 		"client":          map[string]string{"name": hello.Name, "version": hello.Version, "platform": hello.Platform},
 		"interactive":     hello.Interactive,
 	}, &answer)
@@ -183,7 +194,7 @@ func start(ctx context.Context, conn net.Conn, hello Hello) (*Client, error) {
 		_ = conn.Close()
 		return nil, err
 	}
-	c.runner = answer.Runner
+	c.runner, c.app = answer.Runner, hello.App
 	return c, nil
 }
 
@@ -196,7 +207,7 @@ const (
 
 // SignIn signs a TLS connection in as a paired device, then keeps it alive and signed in for as
 // long as it's open.
-func (c *Client) SignIn(ctx context.Context, deviceID string, key *ecdsa.PrivateKey) error {
+func (c *Client) SignIn(ctx context.Context, deviceID string, key crypto.Signer) error {
 	expires, err := c.signIn(ctx, deviceID, key)
 	if err != nil {
 		return err
@@ -205,7 +216,7 @@ func (c *Client) SignIn(ctx context.Context, deviceID string, key *ecdsa.Private
 	return nil
 }
 
-func (c *Client) signIn(ctx context.Context, deviceID string, key *ecdsa.PrivateKey) (time.Time, error) {
+func (c *Client) signIn(ctx context.Context, deviceID string, key crypto.Signer) (time.Time, error) {
 	var challenge struct {
 		ChallengeID string `json:"challengeId"`
 		Nonce       string `json:"nonce"`
@@ -213,8 +224,8 @@ func (c *Client) signIn(ctx context.Context, deviceID string, key *ecdsa.Private
 	if err := c.Call(ctx, "auth/challenge", map[string]string{"deviceId": deviceID, "purpose": "signIn"}, &challenge); err != nil {
 		return time.Time{}, err
 	}
-	digest := sha256.Sum256(authentication.SignedMessage("trestle-sign-in-v1", tlsidentity.EncodeKeyHash(c.pin), deviceID, challenge.Nonce))
-	signature, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	message := authentication.SignedMessage("trestle-sign-in-v1", tlsidentity.EncodeKeyHash(c.pin), deviceID, challenge.Nonce)
+	signature, err := crypto.SignMessage(key, rand.Reader, message, crypto.SHA256)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("client: signing in: %w", err)
 	}
@@ -222,9 +233,13 @@ func (c *Client) signIn(ctx context.Context, deviceID string, key *ecdsa.Private
 		ExpiresAt time.Time `json:"expiresAt"`
 		Runner    Runner    `json:"runner"`
 	}
-	err = c.Call(ctx, "auth/signIn", map[string]string{
+	params := map[string]any{
 		"deviceId": deviceID, "challengeId": challenge.ChallengeID, "signature": base64.StdEncoding.EncodeToString(signature),
-	}, &answer)
+	}
+	if c.app != nil {
+		params["app"] = c.app
+	}
+	err = c.Call(ctx, "auth/signIn", params, &answer)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -235,7 +250,7 @@ func (c *Client) signIn(ctx context.Context, deviceID string, key *ecdsa.Private
 	return answer.ExpiresAt, nil
 }
 
-func (c *Client) keepAlive(deviceID string, key *ecdsa.PrivateKey, expires time.Time) {
+func (c *Client) keepAlive(deviceID string, key crypto.Signer, expires time.Time) {
 	ping := time.NewTicker(pingEvery)
 	defer ping.Stop()
 	renew := time.NewTimer(time.Until(expires) - renewBefore)

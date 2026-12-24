@@ -5,75 +5,19 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/client"
-	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
+	"github.com/tjdraper/trestle/Runner/internal/pairedrunners"
 	"github.com/tjdraper/trestle/Runner/internal/pairing"
-	"github.com/tjdraper/trestle/Runner/internal/tlsidentity"
 )
 
-// pairedRunner is a runner on another computer this CLI paired with. Its device key is kept apart,
-// in DeviceKeys, under keyName.
-type pairedRunner struct {
-	Name      string   `json:"name"`
-	Addresses []string `json:"addresses"`
-	KeyHash   string   `json:"keyHash"`
-	DeviceID  string   `json:"deviceId"`
-	PairedAt  string   `json:"pairedAt"`
-}
-
-// keyName names the runner's device key by its key hash, in base64url so it's safe in a file name.
-func (r pairedRunner) keyName() string {
-	hash, _ := base64.StdEncoding.DecodeString(r.KeyHash)
-	return base64.RawURLEncoding.EncodeToString(hash)
-}
-
-func (inv *invocation) runnersPath() string {
-	return filepath.Join(inv.env.DataDir, "runners.json")
-}
-
-func (inv *invocation) pairedRunners() ([]pairedRunner, error) {
-	data, err := os.ReadFile(inv.runnersPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reading the paired runners: %w", err)
-	}
-	var list []pairedRunner
-	if err := json.Unmarshal(data, &list); err != nil {
-		return nil, fmt.Errorf("reading %s: %w", inv.runnersPath(), err)
-	}
-	return list, nil
-}
-
-func (inv *invocation) savePairedRunners(list []pairedRunner) error {
-	data, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encoding the paired runners: %w", err)
-	}
-	if err := os.MkdirAll(inv.env.DataDir, 0o700); err != nil {
-		return fmt.Errorf("saving the paired runners: %w", err)
-	}
-	return devicekeys.WritePrivateFile(inv.runnersPath(), append(data, '\n'))
-}
-
-// findRunner finds a paired runner by its name, ignoring case.
-func findRunner(list []pairedRunner, name string) (pairedRunner, bool) {
-	i := slices.IndexFunc(list, func(r pairedRunner) bool { return strings.EqualFold(r.Name, name) })
-	if i < 0 {
-		return pairedRunner{}, false
-	}
-	return list[i], true
+// pairings is the runners this CLI paired with.
+func (inv *invocation) pairings() pairedrunners.Store {
+	return pairedrunners.Store{DataDir: inv.env.DataDir, Keys: inv.env.DeviceKeys}
 }
 
 // connectToRunner reaches a runner on another computer, through this CLI's own pairing with it or
@@ -82,11 +26,11 @@ func findRunner(list []pairedRunner, name string) (pairedRunner, bool) {
 // such as a session's agent, goes through the runner's first, so the other runner knows nobody is
 // at it.
 func (inv *invocation) connectToRunner(name string) (*client.Client, error) {
-	list, err := inv.pairedRunners()
+	list, err := inv.pairings().List()
 	if err != nil {
 		return nil, err
 	}
-	own, hasOwn := findRunner(list, name)
+	own, hasOwn := pairedrunners.Find(list, name)
 	if hasOwn && inv.canAsk() {
 		return inv.connectTo(own)
 	}
@@ -118,48 +62,8 @@ func (inv *invocation) connectToRunner(name string) (*client.Client, error) {
 }
 
 // connectTo connects to a paired runner over TLS and signs in as this CLI's device.
-func (inv *invocation) connectTo(r pairedRunner) (*client.Client, error) {
-	hash, err := base64.StdEncoding.DecodeString(r.KeyHash)
-	if err != nil || len(hash) != 32 {
-		return nil, failure("The record of " + r.Name + " is damaged. Pair with it again.")
-	}
-	der, err := inv.env.DeviceKeys.Load(r.keyName())
-	if errors.Is(err, devicekeys.ErrNoKey) {
-		return nil, failure("This computer's key for " + r.Name + " is missing. Pair with it again.")
-	}
-	if err != nil {
-		return nil, err
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(der)
-	key, ok := parsed.(*ecdsa.PrivateKey)
-	if err != nil || !ok {
-		return nil, failure("This computer's key for " + r.Name + " is damaged. Pair with it again.")
-	}
-
-	c, err := client.DialTLS(inv.ctx, r.Addresses, [32]byte(hash), inv.hello())
-	switch {
-	case errors.Is(err, tlsidentity.ErrWrongKey):
-		return nil, failure(r.Name + " answered with a different key from the one it paired with, so trestle refused it. If its key really changed, pair with it again.")
-	case errors.Is(err, client.ErrUnreachable):
-		return nil, unreachable{r}
-	case err != nil:
-		return nil, err
-	}
-	if err := c.SignIn(inv.ctx, r.DeviceID, key); err != nil {
-		_ = c.Close()
-		if isCode(err, codeSignInFailed) {
-			return nil, failure(r.Name + " refused this computer. It may have been revoked there. Pair with it again.")
-		}
-		return nil, err
-	}
-	return c, nil
-}
-
-// unreachable is a paired runner that didn't answer at any of its addresses.
-type unreachable struct{ runner pairedRunner }
-
-func (u unreachable) Error() string {
-	return u.runner.Name + " didn't answer at " + strings.Join(u.runner.Addresses, ", ") + "."
+func (inv *invocation) connectTo(r pairedrunners.Runner) (*client.Client, error) {
+	return inv.pairings().Connect(inv.ctx, r, inv.hello())
 }
 
 // runPair pairs this computer with the runner a pairing code names, or, with no code, opens a
@@ -181,17 +85,6 @@ func runPair(inv *invocation, args []string) error {
 	case *asRunner:
 		return pairRunner(inv, pos[0])
 	}
-	code, err := pairing.ParseCode(pos[0])
-	if err != nil {
-		return usageError("that isn't a Trestle pairing code")
-	}
-	hash, err := base64.StdEncoding.DecodeString(code.KeyHash)
-	if err != nil || len(hash) != 32 {
-		return usageError("that isn't a Trestle pairing code")
-	}
-	if expires, err := time.Parse(time.RFC3339, code.ExpiresAt); err == nil && time.Now().After(expires) {
-		return failure("That pairing code has expired. Open a new pairing window on " + code.Name + ".")
-	}
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -206,50 +99,29 @@ func runPair(inv *invocation, args []string) error {
 		return fmt.Errorf("encoding the device key: %w", err)
 	}
 
-	c, err := client.DialTLS(inv.ctx, code.Addresses, [32]byte(hash), inv.hello())
-	switch {
-	case errors.Is(err, tlsidentity.ErrWrongKey):
-		return failure(code.Name + " answered with a different key from the one in the code, so trestle refused it.")
-	case errors.Is(err, client.ErrUnreachable):
-		return unreachable{pairedRunner{Name: code.Name, Addresses: code.Addresses}}
-	case err != nil:
-		return err
-	}
-	defer func() { _ = c.Close() }()
-	var paired struct {
-		DeviceID string `json:"deviceId"`
-		Runner   struct {
-			Name string `json:"name"`
-		} `json:"runner"`
-	}
-	err = c.Call(inv.ctx, "pairing/pair", map[string]any{
-		"token":     code.Token,
-		"device":    map[string]string{"name": inv.env.DeviceName, "kind": "cli", "platform": inv.env.Platform},
-		"publicKey": base64.StdEncoding.EncodeToString(public),
-	}, &paired)
-	if isCode(err, codePairingRefused) {
-		return failure(code.Name + " refused the code. It may have been used already, or its window closed.")
+	r, c, err := pairedrunners.Pair(inv.ctx, pos[0], pairedrunners.Device{
+		Name: inv.env.DeviceName, Kind: "cli", Platform: inv.env.Platform, PublicKey: public,
+	}, inv.hello())
+	if errors.Is(err, pairedrunners.ErrBadCode) {
+		return usageError(err.Error())
 	}
 	if err != nil {
 		return err
 	}
+	defer func() { _ = c.Close() }()
 
-	r := pairedRunner{
-		Name: paired.Runner.Name, Addresses: code.Addresses, KeyHash: code.KeyHash,
-		DeviceID: paired.DeviceID, PairedAt: time.Now().UTC().Format(time.RFC3339),
-	}
-	if err := inv.env.DeviceKeys.Save(r.keyName(), der); err != nil {
+	if err := inv.env.DeviceKeys.Save(r.KeyName(), der); err != nil {
 		return err
 	}
-	list, err := inv.pairedRunners()
+	list, err := inv.pairings().List()
 	if err != nil {
 		return err
 	}
 	// Pairing again with a runner, or with another runner of the same name, replaces it.
-	list = slices.DeleteFunc(list, func(old pairedRunner) bool {
+	list = slices.DeleteFunc(list, func(old pairedrunners.Runner) bool {
 		return old.KeyHash == r.KeyHash || strings.EqualFold(old.Name, r.Name)
 	})
-	if err := inv.savePairedRunners(append(list, r)); err != nil {
+	if err := inv.pairings().Save(append(list, r)); err != nil {
 		return err
 	}
 	if err := c.SignIn(inv.ctx, r.DeviceID, key); err != nil {
@@ -324,7 +196,7 @@ func runRunners(inv *invocation, args []string) error {
 		return usageError("give no arguments to list the runners, forget and a runner's name, or allow or disallow")
 	}
 
-	list, err := inv.pairedRunners()
+	list, err := inv.pairings().List()
 	if err != nil {
 		return err
 	}
@@ -352,7 +224,7 @@ func runRunners(inv *invocation, args []string) error {
 
 	if inv.json {
 		if list == nil {
-			list = []pairedRunner{}
+			list = []pairedrunners.Runner{}
 		}
 		out := map[string]any{"runners": list}
 		if allowed != nil {
@@ -382,17 +254,17 @@ func runRunners(inv *invocation, args []string) error {
 // forgetRunner forgets a runner wherever this computer paired with it: in this CLI, in its runner,
 // or both.
 func forgetRunner(inv *invocation, name string) error {
-	list, err := inv.pairedRunners()
+	list, err := inv.pairings().List()
 	if err != nil {
 		return err
 	}
 	forgot := false
-	if r, ok := findRunner(list, name); ok {
-		list = slices.DeleteFunc(list, func(old pairedRunner) bool { return old.KeyHash == r.KeyHash })
-		if err := inv.savePairedRunners(list); err != nil {
+	if r, ok := pairedrunners.Find(list, name); ok {
+		list = slices.DeleteFunc(list, func(old pairedrunners.Runner) bool { return old.KeyHash == r.KeyHash })
+		if err := inv.pairings().Save(list); err != nil {
 			return err
 		}
-		if err := inv.env.DeviceKeys.Delete(r.keyName()); err != nil {
+		if err := inv.env.DeviceKeys.Delete(r.KeyName()); err != nil {
 			return err
 		}
 		forgot = true
