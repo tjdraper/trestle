@@ -307,6 +307,9 @@ details[open] > summary::before {
 .item .markdown-block > .copy-button:focus-visible,
 :root:not([data-pointer="touch"]) .markdown-block:hover > .copy-button {
     opacity: 1;
+    /* A layer of its own. In a full-width conversation the button is in the strip beside the scroll bar,
+       where Chromium paints nothing of the page's own layer while `scrollbar-gutter` keeps both edges. */
+    will-change: opacity;
 }
 
 :root[data-mouse-down] .item .markdown-block > .copy-button {
