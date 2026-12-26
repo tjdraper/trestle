@@ -574,13 +574,17 @@ func (s *session) escape() tea.Cmd {
 		return nil
 	}
 	if time.Now().Before(s.stopUntil) {
-		s.stopUntil = time.Time{}
-		s.notice = ""
-		return s.request("session/cancel", "Couldn’t stop the turn", nil)
+		return s.stop()
 	}
 	s.stopUntil = time.Now().Add(stopWithin)
 	s.say("Press Esc again to stop the agent.", false)
 	return nil
+}
+
+func (s *session) stop() tea.Cmd {
+	s.stopUntil = time.Time{}
+	s.notice = ""
+	return s.request("session/cancel", "Couldn’t stop the turn", nil)
 }
 
 // scrollTo scrolls to a row of the whole session, most of which may only be an estimate, and loads
@@ -658,6 +662,9 @@ func (s *session) transcriptKey(name string) tea.Cmd {
 		}
 		s.view.selected = ""
 		s.focus = onComposer
+		if s.busy() {
+			return s.escape()
+		}
 	case "tab", "i":
 		s.view.selected = ""
 		s.focus = onComposer

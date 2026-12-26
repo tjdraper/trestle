@@ -22,7 +22,8 @@ func elapsed(since *time.Time) string {
 
 // status is what's between the transcript and the prompt box: one row, unless there's more to say than
 // fits in it.
-func (s *session) status(width int) []string {
+func (s *session) status(width int) block {
+	var out block
 	state := ""
 	switch {
 	case s.draft != nil && s.draft.starting:
@@ -42,6 +43,14 @@ func (s *session) status(width int) []string {
 	case s.failure != nil:
 		state = red.Render("✗ The turn failed: " + s.failure.Message.line())
 	}
+	if s.busy() && s.link.client != nil {
+		if state != "" {
+			state += "  "
+		}
+		stop := button("Stop (Esc Esc)")
+		out.presses = []press{{x: ansi.StringWidth(state), width: ansi.StringWidth(stop), height: 1, do: s.stop}}
+		state += stop
+	}
 	if s.loading {
 		state = strings.TrimSpace(state + dim.Render("  Loading earlier messages…"))
 	}
@@ -58,20 +67,22 @@ func (s *session) status(width int) []string {
 			style = red
 		}
 		if room := width - ansi.StringWidth(state); ansi.StringWidth(s.notice)+4 > room {
-			var rows []string
 			if state != "" {
-				rows = append(rows, padded(state, width))
+				out.add(padded(state, width))
 			}
-			return append(rows, rowTexts(words(style, s.notice, width))...)
+			out.add(rowTexts(words(style, s.notice, width))...)
+			return out
 		}
 		right = style.Render(s.notice)
 	} else if !s.view.following {
 		right = dim.Render("↓ more below")
 	}
 	if state == "" {
-		return []string{padded(right, width)}
+		out.add(padded(right, width))
+		return out
 	}
-	return []string{spread(state, right, width)}
+	out.add(spread(state, right, width))
+	return out
 }
 
 // footer names the session's options, with where it runs.
@@ -173,16 +184,13 @@ func (s *session) draw(width, height int) block {
 	}
 	bottom.add("  " + s.footer(column-boxWidth))
 
-	status := s.status(column - boxWidth)
-	for i := range status {
-		status[i] = strings.Repeat(" ", gutter) + status[i]
-	}
+	status := s.status(column - boxWidth).movedRight(gutter)
 	downloads := s.drawDownloads(column - boxWidth).movedRight(gutter)
-	above := max(height-len(bottom.rows)-1-len(status)-len(downloads.rows), 1)
+	above := max(height-len(bottom.rows)-1-len(status.rows)-len(downloads.rows), 1)
 	if s.draft != nil {
 		out := s.drawDraft(column-boxWidth, above).movedRight(gutter)
 		out.add("")
-		out.add(status...)
+		out.stack(status)
 		out.stack(bottom)
 		return out.movedRight(margin)
 	}
@@ -214,9 +222,7 @@ func (s *session) draw(width, height int) block {
 	}
 	out.add("")
 	out.stack(downloads.movedRight(margin))
-	for _, text := range status {
-		out.add(strings.Repeat(" ", margin) + text)
-	}
+	out.stack(status.movedRight(margin))
 	out.stack(bottom.movedRight(margin))
 	return out
 }

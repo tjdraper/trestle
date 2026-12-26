@@ -25,7 +25,7 @@ var helpGroups = []helpGroup{
 		{"Tab", "move between the prompt, a request, and the transcript"},
 		{"Shift+Tab", "change the mode"},
 		{"Ctrl+S", "change the model and other options"},
-		{"Esc twice", "stop the agent"},
+		{"Esc twice, or click Stop", "stop the agent"},
 		{"PgUp, PgDn, or the wheel", "scroll"},
 		{"Ctrl+F", "attach a file by its path"},
 		{"Paste, or drop files", "attach files, or an image from the clipboard. Paste as you do text: Cmd+V, Ctrl+Shift+V, or Super+V"},
