@@ -28,6 +28,9 @@ type Env struct {
 	Keys appkeys.Keys
 	// Copy puts text on this computer's clipboard. Without it, copying goes through the terminal.
 	Copy func(ctx context.Context, text string) error
+	// CopyBoth is for a terminal whose screen may be on another computer, where copying has to go
+	// through the terminal too.
+	CopyBoth bool
 	// Build is the app's build, or empty for one that isn't a release.
 	Build string
 	// DeviceName names this computer's runner until it answers.

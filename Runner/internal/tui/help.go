@@ -13,11 +13,13 @@ var helpGroups = []helpGroup{
 		{"Ctrl+PgUp, Ctrl+PgDn", "the previous or next open session"},
 		{"Alt+1 to Alt+9", "an open session by its number, or Alt+0 for the dashboard"},
 		{"Ctrl+L", "lock Trestle here, as it does after 15 minutes without a key pressed"},
-		{"Ctrl+C", "clear the prompt, or quit"},
+		{"Ctrl+C", "copy what’s selected, close a picker, or clear the prompt"},
+		{"Ctrl+Q", "quit, which leaves sessions running"},
 	}},
 	{"In a session", [][2]string{
 		{"Enter", "send"},
 		{"Ctrl+J, Shift+Enter, or Alt+Enter", "a new line"},
+		{"Ctrl+Y", "copy the whole prompt, or bring back the one you cleared"},
 		{"Tab", "move between the prompt, a request, and the transcript"},
 		{"Shift+Tab", "change the mode"},
 		{"Ctrl+S", "change the model and other options"},
@@ -44,14 +46,14 @@ var helpGroups = []helpGroup{
 		{"p, u, a", "pin, mark read or unread, or archive, and back"},
 		{"r, d", "rename, or delete"},
 		{"c", "pair with another computer’s runner"},
-		{"q", "quit"},
+		{"q", "quit, as Ctrl+Q does anywhere"},
 	}},
 	{"Selecting and copying", [][2]string{
 		{"Drag", "select and copy, scrolling past an edge"},
 		{"Double-click, triple-click", "a word, or a whole line"},
 		{"Shift+drag", "the terminal’s own selection, in foot and most others"},
 		{"Option+drag, Fn+drag", "the same in iTerm, and in the Mac’s Terminal"},
-		{"Over SSH", "copying goes through the terminal, which can refuse without saying so. In iTerm, allow it in Settings, General, Selection: “Applications in terminal may access clipboard”"},
+		{"Over SSH, or in Muxy or tmux", "copying goes through the terminal, which can refuse without saying so. In iTerm, allow it in Settings, General, Selection: “Applications in terminal may access clipboard”"},
 	}},
 }
 

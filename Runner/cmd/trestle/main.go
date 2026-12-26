@@ -141,6 +141,7 @@ func runTUI(ctx context.Context) error {
 		Build:      build,
 		Keys:       keys,
 		Copy:       tui.SystemClipboard(),
+		CopyBoth:   tui.ScreenMayBeElsewhere(),
 		DeviceName: deviceName(),
 	})
 }

@@ -34,3 +34,20 @@ func TestSystemClipboardIsNotUsedOverSSH(t *testing.T) {
 		t.Error("it would copy to the clipboard of the computer at the other end")
 	}
 }
+
+func TestCopyingGoesBothWaysWhereTheScreenMayBeElsewhere(t *testing.T) {
+	t.Setenv("TERM_PROGRAM", "muxy")
+
+	// Arrange
+	s := newScreen(t, 80, 24)
+	s.app.env.CopyBoth = ScreenMayBeElsewhere()
+
+	// Act
+	msg := s.app.copy("text")()
+	_, cmd := s.app.Update(msg)
+
+	// Assert
+	if s.lastCopied() != "text" || cmd == nil {
+		t.Errorf("copied %q here, and through the terminal: %v", s.lastCopied(), cmd != nil)
+	}
+}

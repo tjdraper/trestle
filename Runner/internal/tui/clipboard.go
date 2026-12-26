@@ -32,6 +32,12 @@ func SystemClipboard() func(ctx context.Context, text string) error {
 	}
 }
 
+// ScreenMayBeElsewhere is whether the terminal keeps its shells running apart from its screen, so
+// the person can be at another computer with nothing here saying so, as SSH does.
+func ScreenMayBeElsewhere() bool {
+	return os.Getenv("TERM_PROGRAM") == "muxy" || os.Getenv("TMUX") != "" || os.Getenv("ZELLIJ") != "" || os.Getenv("STY") != ""
+}
+
 func clipboardTool() (name string, args []string) {
 	if runtime.GOOS == "darwin" {
 		return "/usr/bin/pbcopy", nil
@@ -76,11 +82,15 @@ func (a *app) copy(text string) tea.Cmd {
 }
 
 func (a *app) wasCopied(msg copied) tea.Cmd {
-	if msg.err == nil {
+	// A terminal can refuse without saying so, so what's sent through it isn't called copied.
+	switch {
+	case msg.err != nil:
+		a.flash("Sent to the terminal’s clipboard.")
+	case a.env.CopyBoth:
+		a.flash("Copied here, and sent to the terminal’s clipboard.")
+	default:
 		a.flash("Copied.")
 		return nil
 	}
-	// A terminal can refuse this without saying so, so it isn't called copied.
-	a.flash("Sent to the terminal’s clipboard.")
 	return tea.SetClipboard(msg.text)
 }

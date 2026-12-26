@@ -32,6 +32,9 @@ type pickerRow struct {
 	detail string
 	marked bool
 	pick   func() tea.Cmd
+	// fill is text the row puts in the box instead of being picked, such as a folder's path to go on
+	// from.
+	fill string
 }
 
 // picker chooses one of a list's rows, narrowed by typing.
@@ -43,8 +46,10 @@ type picker struct {
 	// extra are rows for what's typed, such as a folder's path, shown whether or not they match it.
 	extra []pickerRow
 	// typed runs after each change to what's typed.
-	typed    func(text string) tea.Cmd
-	scrolled scroller
+	typed func(text string) tea.Cmd
+	// hidesRows is whether what's typed leaves only the extra rows.
+	hidesRows func(text string) bool
+	scrolled  scroller
 }
 
 func newPicker(title, placeholder string, rows []pickerRow) *picker {
@@ -61,6 +66,9 @@ func newPicker(title, placeholder string, rows []pickerRow) *picker {
 func (p *picker) reveal() { p.scrolled.reveal(p.cursor, p.cursor+1) }
 
 func (p *picker) matching() []pickerRow {
+	if p.hidesRows != nil && p.hidesRows(p.input.Value()) {
+		return p.extra
+	}
 	words := strings.Fields(strings.ToLower(p.input.Value()))
 	var out []pickerRow
 	for _, r := range p.rows {
@@ -80,8 +88,12 @@ func (p *picker) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		return true, nil
-	case "enter":
-		if p.cursor < len(rows) {
+	case "enter", "tab":
+		switch {
+		case p.cursor >= len(rows):
+		case rows[p.cursor].fill != "":
+			return false, p.fill(rows[p.cursor].fill)
+		case msg.String() == "enter":
 			return true, rows[p.cursor].pick()
 		}
 		return false, nil
@@ -106,15 +118,31 @@ func (p *picker) edit(msg tea.Msg) tea.Cmd {
 	if p.input.Value() == before {
 		return cmd
 	}
-	p.cursor = 0
-	p.reveal()
-	if p.typed != nil {
-		return tea.Batch(cmd, p.typed(p.input.Value()))
-	}
-	return cmd
+	return tea.Batch(cmd, p.changed())
 }
 
-func (p *picker) hints() string { return "type to narrow · ↑↓ choose · ⏎ pick · Esc back" }
+func (p *picker) changed() tea.Cmd {
+	p.cursor = 0
+	p.reveal()
+	if p.typed == nil {
+		return nil
+	}
+	return p.typed(p.input.Value())
+}
+
+// fill puts text in the box, as if it had been typed.
+func (p *picker) fill(text string) tea.Cmd {
+	p.input.SetValue(text)
+	p.input.CursorEnd()
+	return p.changed()
+}
+
+func (p *picker) hints() string {
+	if rows := p.matching(); p.cursor < len(rows) && rows[p.cursor].fill != "" {
+		return "type a path · ↑↓ choose · ⏎ fill in · Esc back"
+	}
+	return "type to narrow · ↑↓ choose · ⏎ pick · Esc back"
+}
 
 func (p *picker) view(width, height int) block {
 	p.input.SetWidth(max(width-lipgloss.Width(p.title)-4, 10))

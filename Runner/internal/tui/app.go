@@ -146,8 +146,13 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BlurMsg:
 		a.focused = false
 	case tea.KeyPressMsg:
+		selected := a.selectedText()
 		a.deselect()
-		cmd = a.key(msg)
+		if selected != "" && msg.String() == "ctrl+c" {
+			cmd = a.copy(selected)
+		} else {
+			cmd = a.key(msg)
+		}
 	case tea.PasteMsg:
 		switch {
 		case a.help:
@@ -411,17 +416,25 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		a.help, a.helped = false, scroller{}
-		if name != "ctrl+c" {
+		if name != "ctrl+q" {
 			return nil
 		}
 	}
 	switch name {
+	case "ctrl+q":
+		return tea.Quit
 	case "ctrl+c":
+		// It never quits, since it's easily pressed once more than there's something to clear.
 		if s := a.showing; s != nil && s.panel == nil && s.focus == onComposer && !s.prompt.isEmpty() {
-			s.prompt.clear()
+			s.prompt.putAside()
+			a.flash("Cleared. Ctrl+Y brings it back.")
 			return nil
 		}
-		return tea.Quit
+		if a.showing != nil && a.showing.panel != nil || a.showing == nil && a.dashboard.panel != nil {
+			return a.key(tea.KeyPressMsg{Code: tea.KeyEscape})
+		}
+		a.flash("Ctrl+Q quits. Sessions go on running.")
+		return nil
 	case "ctrl+g":
 		a.help = true
 		return nil

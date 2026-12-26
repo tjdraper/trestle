@@ -280,6 +280,19 @@ func (a *app) released(msg tea.MouseReleaseMsg) tea.Cmd {
 	return nil
 }
 
+// selectedText is what's selected now, wherever it is.
+func (a *app) selectedText() string {
+	if a.selection != nil {
+		if p := a.pane(a.selection.pane); p != nil {
+			return p.textOf(a.selection.extent)
+		}
+	}
+	if a.showing != nil {
+		return a.showing.prompt.area.SelectedText()
+	}
+	return ""
+}
+
 func (a *app) selected(was dragging) string {
 	p := a.pane(a.pointer.pane)
 	switch {

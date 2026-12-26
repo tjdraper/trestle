@@ -46,8 +46,11 @@ func newLockScreen(keys appkeys.Keys) *lockScreen {
 func (l *lockScreen) input(msg tea.Msg) tea.Cmd {
 	if key, ok := msg.(tea.KeyPressMsg); ok {
 		switch key.String() {
-		case "ctrl+c":
+		case "ctrl+q":
 			return tea.Quit
+		case "ctrl+c":
+			l.password.SetValue("")
+			return nil
 		case "ctrl+z":
 			return tea.Suspend
 		case "enter":
@@ -101,7 +104,7 @@ func (l *lockScreen) view(width, height int) string {
 		rows = append(rows, "")
 		rows = append(rows, rowTexts(words(red, l.problem, inside))...)
 	}
-	rows = append(rows, "", drawHints("⏎ open · ^C quit"))
+	rows = append(rows, "", drawHints("⏎ open · ^Q quit"))
 	column := min(width, 66)
 	text := blockOf(rows...).boxed(column, roleAccent).movedRight((width - column) / 2).rows
 	return strings.Repeat("\n", max((height-len(text))/3, 0)) + strings.Join(text, "\n")

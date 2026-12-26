@@ -459,6 +459,14 @@ func (s *session) key(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	switch name {
+	case "ctrl+y":
+		if text := s.prompt.area.Value(); text != "" {
+			return msgCmd(copyRequested{text})
+		}
+		if !s.prompt.bringBack() {
+			s.say("There’s no prompt to copy or bring back.", false)
+		}
+		return nil
 	case "tab":
 		if len(s.prompt.matching()) == 0 {
 			if len(s.requests) > 0 {

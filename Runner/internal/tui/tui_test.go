@@ -165,6 +165,8 @@ func (term *terminal) startSession() {
 	term.send(tea.PasteMsg{Content: folder})
 	term.waitFor("folder     │")
 	term.press("enter")
+	term.waitFor("Start in ")
+	term.press("enter")
 	term.waitFor("Write a prompt")
 }
 
@@ -262,5 +264,58 @@ func TestOpenSessionsAreSwitchedFromTheKeyboard(t *testing.T) {
 	term.press("ctrl+x")
 	if len(term.app.open) != 0 || term.app.showing != nil {
 		t.Error("Ctrl+X didn't close the session")
+	}
+}
+
+func TestChoosingAFolderFillsInItsPath(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	term := openTerminal(t, "idle.json")
+	parent := t.TempDir()
+	inner := filepath.Join(parent, "outer", "inner")
+	if err := os.MkdirAll(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	term.waitFor("No sessions here")
+	term.press("n")
+	box := func() string { return term.app.dashboard.panel.(*picker).input.Value() }
+
+	// Act
+	term.send(tea.PasteMsg{Content: parent + "/"})
+	term.waitFor("folder     │")
+	term.press("down", "enter")
+
+	// Assert
+	if got := filepath.Base(box()); term.app.showing != nil || got != "outer" || !strings.HasSuffix(box(), "/") {
+		t.Fatalf("choosing a folder left %q in the box, with a session showing: %v", box(), term.app.showing != nil)
+	}
+
+	// Act
+	term.typeText("in")
+	term.waitFor("folder     │")
+	term.press("tab")
+
+	// Assert
+	if !strings.HasSuffix(box(), "/outer/inner/") {
+		t.Errorf("Tab left %q in the box", box())
+	}
+}
+
+func TestASecondRunnersFoldersLeaveTheCursorOnItsRow(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	p := newPicker("", "", nil)
+	p.hidesRows = func(string) bool { return true }
+	foldersListed{p, "", []pickerRow{{title: "Start in /a", detail: "Ivy"}, {title: "/a/b/", detail: "Ivy", fill: "/a/b/"}}}.take()
+	p.cursor = 1
+
+	// Act
+	foldersListed{p, "", []pickerRow{{title: "Start in /a", detail: "Clu"}, {title: "/a/b/", detail: "Clu", fill: "/a/b/"}}}.take()
+
+	// Assert
+	if row := p.matching()[p.cursor]; row.title != "/a/b/" || row.detail != "Ivy" {
+		t.Errorf("the cursor moved to %q on %s", row.title, row.detail)
 	}
 }

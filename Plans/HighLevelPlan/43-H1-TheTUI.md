@@ -31,6 +31,8 @@ References like §13 point to [00-Info.md](00-Info.md).
 
 **From TJ’s pass (2026-12-25):** more room at the sides of tabs, filters, and list rows; attachments on a row each, with their count and a scroll bar; “31% of context used”; and the runners at the top right as a button for showing only one runner or project. The mouse pointer is a hand over what can be clicked and a text cursor over text, where the terminal can change it. Background tasks no longer show as unknown content.
 
+**Also from that pass:** choosing a folder in the New session picker fills in its path, and only “Start in …” starts there. Ctrl+C with text selected copies it, and otherwise clears the prompt, which Ctrl+Y brings back. It never quits, which Ctrl+Q does; with a prompt in the box, Ctrl+Y copies it. In Muxy, tmux, Zellij, and screen, whose screen can be on another computer with nothing saying so, copying goes to this computer’s clipboard and through the terminal both.
+
 **Spacing, the same everywhere and at any size:** tabs, filters, and list rows are one row tall with the same space at their sides; one blank row separates groups; no box has blank rows inside its top and bottom, since the border’s own row already leaves half of one; and one blank row is above the tabs, with none under the hints. Taller tabs, gaps between sessions, and blank rows inside boxes were tried, and were too much.
 
 **Decisions in session 1:**

@@ -34,6 +34,9 @@ type composer struct {
 	filed     scroller
 	// filesSeen is how many attachments were last drawn, to scroll to one just added.
 	filesSeen int
+	// asideText and asideFiles are the prompt last cleared.
+	asideText  string
+	asideFiles []string
 	// whole is the prompt in a box as tall as it is, which is how tall that is.
 	whole textarea.Model
 }
@@ -136,6 +139,23 @@ func (c *composer) paste(text string) tea.Cmd {
 		}
 	}
 	return c.update(tea.PasteMsg{Content: strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")})
+}
+
+// putAside clears the prompt for the person, keeping it to bring back.
+func (c *composer) putAside() {
+	c.asideText, c.asideFiles = c.area.Value(), c.files
+	c.clear()
+}
+
+func (c *composer) bringBack() bool {
+	if !c.isEmpty() || c.asideText == "" && len(c.asideFiles) == 0 {
+		return false
+	}
+	c.area.SetValue(c.asideText)
+	c.area.MoveToEnd()
+	c.files = c.asideFiles
+	c.asideText, c.asideFiles = "", nil
+	return true
 }
 
 func (c *composer) clear() {

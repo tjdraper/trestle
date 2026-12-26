@@ -107,7 +107,10 @@ func (s *session) hints() string {
 	case len(s.requests) > 0:
 		return "Tab answer · ⏎ send · ^N next tab · ^G help"
 	}
-	return "⏎ send · ⇧Tab mode · Tab transcript · ^N next tab · ^G help"
+	if !s.prompt.isEmpty() {
+		return "⏎ send · ^J new line · ^C clear · ^Y copy · ^S model · ^G help"
+	}
+	return "⏎ send · ⇧Tab mode · ^S model · Tab transcript · ^N next tab · ^G help"
 }
 
 // widestText keeps lines short enough to read in a wide terminal. The rest is left as margin on

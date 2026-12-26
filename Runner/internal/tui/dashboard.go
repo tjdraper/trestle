@@ -521,6 +521,9 @@ func (d *dashboard) at(l *runnerLink, path string) string {
 	if len(d.links) == 1 {
 		return path
 	}
+	if path == "" {
+		return l.name
+	}
 	return l.name + " · " + path
 }
 

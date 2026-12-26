@@ -345,3 +345,95 @@ func TestPointerShowsWhatItIsOver(t *testing.T) {
 		}
 	}
 }
+
+func TestClearedPromptComesBack(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	s := newScreen(t, 100, 30)
+	c := &s.app.showing.prompt
+	c.paste("A long thought")
+	c.files = []string{"/tmp/a.png"}
+	ctrl := func(r rune) { s.send(tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl}) }
+
+	// Act
+	ctrl('y')
+	ctrl('c')
+
+	// Assert
+	if s.lastCopied() != "A long thought" || !c.isEmpty() {
+		t.Fatalf("copied %q, and the box holds %q", s.lastCopied(), c.area.Value())
+	}
+
+	// Act
+	ctrl('y')
+
+	// Assert
+	if c.area.Value() != "A long thought" || len(c.files) != 1 {
+		t.Errorf("brought back %q with %d files", c.area.Value(), len(c.files))
+	}
+}
+
+func TestControlCWithASelectionCopiesAndClearsNothing(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	s := newScreen(t, 100, 30)
+	s.app.showing.prompt.paste("Keep all of this")
+	s.drag("all", "all")
+	s.copied = nil
+
+	// Act
+	s.send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+
+	// Assert
+	if got := s.app.showing.prompt.area.Value(); s.lastCopied() != "all" || got != "Keep all of this" {
+		t.Errorf("copied %q, and the box holds %q", s.lastCopied(), got)
+	}
+}
+
+func TestControlCNeverQuits(t *testing.T) {
+	t.Parallel()
+
+	quits := func(a *app, r rune) bool {
+		_, cmd := a.Update(tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl})
+		if cmd == nil {
+			return false
+		}
+		switch msg := cmd().(type) {
+		case tea.QuitMsg:
+			return true
+		case tea.BatchMsg:
+			for _, each := range msg {
+				if each != nil {
+					if _, ok := each().(tea.QuitMsg); ok {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	for name, prepare := range map[string]func(*app){
+		"in a session": func(*app) {},
+		"in the list":  func(a *app) { a.showing = nil },
+		"in a picker":  func(a *app) { a.showing = nil; a.dashboard.pickNarrowing() },
+		"in the help":  func(a *app) { a.help = true },
+		"locked":       func(a *app) { a.lockNow() },
+	} {
+		// Arrange
+		s := newScreen(t, 100, 30)
+		s.app.showing.prompt.paste("text")
+		prepare(s.app)
+
+		// Act and assert
+		for range 4 {
+			if quits(s.app, 'c') {
+				t.Errorf("%s, Ctrl+C quit", name)
+			}
+		}
+		if !quits(s.app, 'q') {
+			t.Errorf("%s, Ctrl+Q didn't quit", name)
+		}
+	}
+}
