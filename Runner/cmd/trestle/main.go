@@ -152,6 +152,8 @@ func runTUI(ctx context.Context) error {
 		Reveal:        tui.SystemRevealer(),
 		Files:         filepath.Join(cache, "trestle-terminal"),
 		TrustedImages: filepath.Join(dataDir, "terminal-images.json"),
+		Tabs:          filepath.Join(dataDir, "terminal-tabs.json"),
+		InMultiplexer: os.Getenv("TMUX") != "" || os.Getenv("STY") != "",
 	})
 }
 

@@ -381,6 +381,13 @@ extension RunnerLink {
         Task { await sendAtComputer() }
     }
 
+    /// Whether this app shows an alert, rather than a terminal on the same runner that the person used
+    /// later. It does when the runner can't say, such as an older one.
+    func shouldShowAlert(needsYou: Bool, sessionId: String?) async -> Bool {
+        guard let connection else { return true }
+        return (try? await connection.shouldShowAlert(needsYou: needsYou, sessionId: sessionId)) ?? true
+    }
+
     private func sendAtComputer() async {
         guard let connection, let isAtComputer else { return }
         // An older runner refuses it, and pushes as if nobody were here.

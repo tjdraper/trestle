@@ -99,6 +99,7 @@ var Messages = []Message{
 	{Method: "notifications/removeKey", Sender: SentByClient, NotForRunners: true},
 	{Method: "notifications/test", Sender: SentByClient},
 	{Method: "notifications/setAtComputer", Sender: SentByClient, NotForRunners: true},
+	{Method: "notifications/shouldShow", Sender: SentByClient},
 	{Method: "pairing/open", Sender: SentByClient, Person: NeedsPerson},
 	{Method: "pairing/close", Sender: SentByClient},
 	{Method: "pairing/pair", Sender: SentByClient, BeforeSignIn: true},

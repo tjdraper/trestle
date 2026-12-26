@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,11 +87,15 @@ type hit struct {
 type found struct {
 	link  *runnerLink
 	query string
+	days  dayRange
 	hits  []hit
 	err   error
 }
 
-type searchDue struct{ query string }
+type searchDue struct {
+	query string
+	days  dayRange
+}
 
 // searchAfter is how long typing pauses before a search goes to the runners.
 const searchAfter = 200 * time.Millisecond
@@ -102,6 +107,7 @@ type dashboard struct {
 	runner    *runnerLink
 	projectID string
 	project   string
+	days      dayRange
 
 	search    textinput.Model
 	searching bool
@@ -114,6 +120,8 @@ type dashboard struct {
 	scrolled scroller
 	panel    panel
 	notice   string
+	// noticedAt is when each notice first showed.
+	noticedAt map[string]time.Time
 	// isPairing is while a pairing code is on its way to another runner.
 	isPairing bool
 	// reveals is set when the cursor moved, to scroll to it once the list is drawn.
@@ -134,8 +142,11 @@ type section struct {
 
 func (d *dashboard) query() string { return strings.TrimSpace(d.search.Value()) }
 
-func (d *dashboard) includes(l *runnerLink, s summary) bool {
+func (d *dashboard) includes(l *runnerLink, s summary, now time.Time) bool {
 	if d.runner != nil && (d.runner != l || d.projectID != "" && s.ProjectID != d.projectID) {
+		return false
+	}
+	if !d.days.includes(s.UpdatedAt, now) {
 		return false
 	}
 	switch st := statusOf(s); d.place {
@@ -155,12 +166,12 @@ func (d *dashboard) includes(l *runnerLink, s summary) bool {
 // sections are the list, in the order it shows.
 func (d *dashboard) sections(now time.Time) []section {
 	if q := d.query(); q != "" {
-		return d.results(strings.ToLower(q))
+		return d.results(strings.ToLower(q), now)
 	}
 	var all []entry
 	for _, l := range d.links {
 		for _, s := range l.sessions {
-			if d.includes(l, s) {
+			if d.includes(l, s, now) {
 				all = append(all, entry{link: l, session: s})
 			}
 		}
@@ -227,7 +238,7 @@ func dayName(t, now time.Time) string {
 
 // results are the sessions whose titles match, then those whose messages do. Runners' ranks don't
 // compare, so each runner's best comes first, then each one's second best.
-func (d *dashboard) results(query string) []section {
+func (d *dashboard) results(query string, now time.Time) []section {
 	words := strings.Fields(query)
 	var titled []entry
 	seen := map[string]bool{}
@@ -237,7 +248,7 @@ func (d *dashboard) results(query string) []section {
 			for _, w := range words {
 				all = all && strings.Contains(text, w)
 			}
-			if all && d.includes(l, s) {
+			if all && d.includes(l, s, now) {
 				titled = append(titled, entry{link: l, session: s})
 			}
 		}
@@ -260,7 +271,7 @@ func (d *dashboard) results(query string) []section {
 				s = known
 			}
 			e := entry{l, s, h.Snippet, h.MessageID}
-			if d.includes(l, s) && !seen[entryID(e)] {
+			if d.includes(l, s, now) && !seen[entryID(e)] {
 				said = append(said, e)
 			}
 		}
@@ -369,6 +380,9 @@ func (d *dashboard) key(msg tea.KeyPressMsg) tea.Cmd {
 			d.search.SetValue("")
 			d.hits, d.hitsFor = map[*runnerLink][]hit{}, ""
 			d.toFirst()
+		case d.days.kind != anyDay:
+			d.days = dayRange{}
+			d.toFirst()
 		case d.runner != nil:
 			d.narrow(nil, project{})
 		}
@@ -392,6 +406,10 @@ func (d *dashboard) key(msg tea.KeyPressMsg) tea.Cmd {
 		d.goTo(place(name[0] - '1'))
 	case "f":
 		d.pickNarrowing()
+	case "t":
+		d.pickDays()
+	case "w":
+		d.panel = &noticeList{of: d}
 	case "n":
 		return msgCmd(newSessionWanted{})
 	case "c":
@@ -432,13 +450,25 @@ func (d *dashboard) edit(msg tea.Msg) tea.Cmd {
 		d.hits, d.hitsFor = map[*runnerLink][]hit{}, ""
 		return cmd
 	}
-	return tea.Batch(cmd, tea.Tick(searchAfter, func(time.Time) tea.Msg { return searchDue{query} }))
+	return tea.Batch(cmd, tea.Tick(searchAfter, func(time.Time) tea.Msg { return searchDue{query, d.days} }))
+}
+
+// askAgain searches again once the days to search in changed.
+func (d *dashboard) askAgain() tea.Cmd {
+	if d.query() == "" {
+		return nil
+	}
+	return msgCmd(searchDue{d.query(), d.days})
 }
 
 // ask sends a search to every runner, once typing has paused on it.
 func (d *dashboard) ask(msg searchDue) tea.Cmd {
-	if msg.query != d.query() {
+	if msg.query != d.query() || msg.days != d.days {
 		return nil
+	}
+	params := map[string]any{"query": msg.query}
+	if msg.days.kind != anyDay {
+		params["since"], params["until"] = msg.days.interval(time.Now())
 	}
 	var cmds []tea.Cmd
 	for _, l := range d.links {
@@ -448,15 +478,15 @@ func (d *dashboard) ask(msg searchDue) tea.Cmd {
 		type page struct {
 			Hits []hit `json:"hits"`
 		}
-		cmds = append(cmds, call(l.client, "sessions/search", map[string]any{"query": msg.query}, func(p page, err error) tea.Msg {
-			return found{l, msg.query, p.Hits, err}
+		cmds = append(cmds, call(l.client, "sessions/search", params, func(p page, err error) tea.Msg {
+			return found{l, msg.query, msg.days, p.Hits, err}
 		}))
 	}
 	return tea.Batch(cmds...)
 }
 
 func (d *dashboard) took(msg found) {
-	if msg.query != d.query() {
+	if msg.query != d.query() || msg.days != d.days {
 		return
 	}
 	if d.hitsFor != msg.query {
@@ -592,7 +622,11 @@ func (d *dashboard) hints() string {
 	case d.searching:
 		return "⏎ open · ↑↓ choose · Esc done"
 	}
-	return "⏎ open · n new · / search · Tab filter · f runner or project · ? help"
+	hints := "⏎ open · n new · / search · Tab filter · f runner or project · t days · "
+	if len(d.notices(time.Now())) > 0 {
+		hints += "w notices · "
+	}
+	return hints + "? help"
 }
 
 // widestList keeps a session's details near its title in a wide terminal.
@@ -608,16 +642,13 @@ func (d *dashboard) draw(width, height int, now time.Time) block {
 		filters.add(tabFor(name, place(i) == d.place), func() tea.Cmd { d.goTo(place(i)); return nil })
 	}
 	head := filters.done()
-	runners := d.runnerButton(inside - ansi.StringWidth(head.rows[0]) - 2)
-	head.presses = append(head.presses, press{x: inside - ansi.StringWidth(runners), width: ansi.StringWidth(runners), height: 1, do: func() tea.Cmd {
-		d.pickNarrowing()
-		return nil
-	}})
-	head.rows[0] = spread(head.rows[0], runners, inside)
+	right := d.corner(inside-ansi.StringWidth(head.rows[0])-2, now)
+	room := inside - ansi.StringWidth(right.rows[0])
+	head.take(right, room, 0)
+	head.rows[0] = spread(head.rows[0], right.rows[0], inside)
 	head.add("")
 	fixed := len(head.rows)
-	switch {
-	case d.searching || d.query() != "":
+	if d.searching || d.query() != "" {
 		d.search.SetWidth(max(inside-4, 10))
 		if d.searching {
 			d.search.Focus()
@@ -625,26 +656,9 @@ func (d *dashboard) draw(width, height int, now time.Time) block {
 			d.search.Blur()
 		}
 		head.add(accent.Render("/") + " " + d.search.View())
-	case d.runner != nil:
-		name := d.runner.name
-		if d.projectID != "" {
-			name = d.project + " on " + name
-		}
-		head.add(dim.Render("Only ") + bold.Render(name) + dim.Render(", Esc for all"))
 	}
-	for _, l := range d.links {
-		if l.client == nil && l.err != nil {
-			text := l.name + ": " + strings.TrimSuffix(errorText(l.err), ".")
-			if !l.gaveUp {
-				text += ". Trying again…"
-			}
-			head.add(yellow.Render(cut(text, inside)))
-		}
-		for _, ln := range l.lines {
-			if ln.Login.State == "unauthenticated" {
-				head.add(yellow.Render(cut(ln.Name.line()+" on "+l.name+" isn’t logged in. Log in with: "+l.loginCommand(ln.LineID), inside)))
-			}
-		}
+	if used := d.filtersInUse(now); used != nil {
+		head.stack(*used)
 	}
 	if d.isPairing {
 		head.add(dim.Render("Pairing…"))
@@ -664,6 +678,48 @@ func (d *dashboard) draw(width, height int, now time.Time) block {
 	out.stack(d.list(width, margin, inside, max(height-len(head.rows)-len(foot.rows), 1), now))
 	out.stack(foot.movedRight(margin))
 	return out
+}
+
+// corner has the notices, when there are any, and the runners.
+func (d *dashboard) corner(width int, now time.Time) block {
+	var out buttons
+	if n := len(d.notices(now)); n > 0 {
+		text := counted(n, "notice", "notices")
+		if width < 40 {
+			text = strconv.Itoa(n)
+		}
+		drawn := markedButton(yellow.Bold(true).Render("!"), text)
+		out.add(drawn, func() tea.Cmd { d.panel = &noticeList{of: d}; return nil })
+		width -= ansi.StringWidth(drawn) + 1
+	}
+	out.add(d.runnerButton(width), func() tea.Cmd { d.pickNarrowing(); return nil })
+	return out.done()
+}
+
+// filtersInUse are the filters that leave sessions out of the list, each with a way to clear it.
+func (d *dashboard) filtersInUse(now time.Time) *block {
+	var out buttons
+	out.text = dim.Render("Only")
+	if d.runner != nil {
+		name := d.runner.name
+		if d.projectID != "" {
+			name = d.project + " on " + name
+		}
+		out.add(button(name+" ✕"), func() tea.Cmd { d.narrow(nil, project{}); return nil })
+	}
+	if d.days.kind != anyDay {
+		out.add(button(d.days.title(now)+" ✕"), func() tea.Cmd { return d.showDays(dayRange{}) })
+	}
+	switch len(out.presses) {
+	case 0:
+		return nil
+	case 1:
+		out.text += dim.Render("  Esc clears it")
+	default:
+		out.text += dim.Render("  Esc clears the last")
+	}
+	b := out.done()
+	return &b
 }
 
 func (d *dashboard) runnerStates() string {
@@ -747,10 +803,14 @@ func (d *dashboard) emptyText() string {
 	switch {
 	case connecting:
 		return "Connecting…"
+	case !slices.ContainsFunc(d.links, func(l *runnerLink) bool { return l.client != nil }):
+		return "No runner is connected. Press w to see why."
 	case d.query() != "":
 		return "Nothing found."
 	case d.place == placeNeedsYou:
 		return "Nothing needs you."
+	case d.days.kind != anyDay:
+		return "No sessions from then. Esc shows every day."
 	}
 	return "No sessions here. Press n to start one."
 }
@@ -801,11 +861,15 @@ func when(t, now time.Time) string {
 	return t.Format("Jan 2006")
 }
 
+type sessionsChanged struct {
+	Changed []summary `json:"changed"`
+	Removed []string  `json:"removed"`
+}
+
 // changed takes the session list's news.
 func (d *dashboard) changed(l *runnerLink, n client.Notification) {
 	var p struct {
-		Changed  []summary `json:"changed"`
-		Removed  []string  `json:"removed"`
+		sessionsChanged
 		Projects []project `json:"projects"`
 		Line     *line     `json:"line"`
 	}

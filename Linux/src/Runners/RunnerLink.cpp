@@ -198,6 +198,19 @@ void RunnerLink::sendAtComputer() {
     }
 }
 
+QCoro::Task<bool> RunnerLink::shouldShowAlert(bool needsYou, QString sessionId) {
+    const Ptr self = shared_from_this();
+    if (!m_connection) {
+        co_return true;
+    }
+    QJsonObject params{{QStringLiteral("kind"), needsYou ? QStringLiteral("needsYou") : QStringLiteral("finished")}};
+    if (!sessionId.isEmpty()) {
+        params.insert(QStringLiteral("sessionId"), sessionId);
+    }
+    const RunnerConnection::Answer answer = co_await m_connection->call(QStringLiteral("notifications/shouldShow"), params);
+    co_return !answer.succeeded() || answer.value().value(u"show").toBool(true);
+}
+
 QFuture<RunnerConnection::Answer> RunnerLink::loadLines(const RunnerConnection::Ptr& connection) {
     return connection->call(QStringLiteral("lines/list"), {}, [this](const RunnerConnection::Answer& answer) {
         if (!answer.succeeded()) {

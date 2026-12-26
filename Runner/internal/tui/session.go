@@ -31,13 +31,15 @@ const (
 
 // session is one open session: its transcript, its prompt box, and what it waits on.
 type session struct {
-	link    *runnerLink
-	id      string
-	summary summary
-	view    *transcriptView
-	prompt  composer
-	focus   focus
-	panel   panel
+	link *runnerLink
+	id   string
+	// keptPlace is where its tab was among those kept from last time, or -1.
+	keptPlace int
+	summary   summary
+	view      *transcriptView
+	prompt    composer
+	focus     focus
+	panel     panel
 	// settings is the list of options while it's open, which each option's own picker goes back to.
 	settings *picker
 
@@ -113,7 +115,7 @@ type sessionFailed struct {
 }
 
 func newSession(link *runnerLink, s summary) *session {
-	screen := &session{link: link, id: s.SessionID, summary: s, view: newTranscriptView(), prompt: newComposer()}
+	screen := &session{link: link, id: s.SessionID, keptPlace: -1, summary: s, view: newTranscriptView(), prompt: newComposer()}
 	screen.state, screen.turnStartedAt, screen.failure = s.State, s.TurnStartedAt, s.Error
 	if l := screen.line(); l != nil {
 		screen.prompt.commands = l.Offered.Commands

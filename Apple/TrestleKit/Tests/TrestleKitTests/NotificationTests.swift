@@ -76,6 +76,26 @@ struct NotificationTests {
         ])
     }
 
+    @Test func macAsksWhetherToShowAnAlertATerminalMayShow() async throws {
+        // Arrange
+        let transport = FixtureTransport(try Fixture.load("22-notifications.json"), connection: "mac")
+        let connection = try await RunnerConnection.open(transport, hello: hello)
+        _ = try? await connection.setPushKey("key", keyId: "ABC123DEFG", teamId: "nope")
+        _ = try await connection.setPushKey("key", keyId: "ABC123DEFG", teamId: "TEAM123456")
+        _ = try await connection.notifications()
+        _ = try await connection.removePushKey()
+        try await connection.setAtComputer(true)
+        try await connection.setAtComputer(false)
+
+        // Act
+        let shows = try await connection.shouldShowAlert(needsYou: false, sessionId: "claude:4f9d2c1e")
+
+        // Assert
+        #expect(transport.mismatch == nil)
+        #expect(!shows)
+        #expect(transport.sent.last?["params"] == .object(["kind": .string("finished"), "sessionId": .string("claude:4f9d2c1e")]))
+    }
+
     @Test func signingInReportsTheBuildAndWhenItExpires() async throws {
         // Arrange
         let transport = FixtureTransport(try Fixture.load("12-versions-tokens-and-presence.json"), connection: "phone")

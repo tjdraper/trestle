@@ -146,6 +146,7 @@ func (a *app) unlock(msg unlocked) {
 		a.dashboard.notice = "Only this computer’s runner is here: " + errorText(msg.keysErr)
 	} else {
 		a.takeRunners(msg.runners)
+		a.bringTabsBack()
 	}
 	for _, l := range a.links {
 		l.start(a.ctx)

@@ -8,7 +8,7 @@ import UserNotifications
 /// The Dock badge, counting the sessions in the dashboard's Needs You and the forms outside any
 /// session, and a notification when a session needs a person or finishes a turn while its window
 /// isn't the one a person is looking at, or a line asks a form outside any session (§12 of the
-/// plan), unless this device turned that kind off. Choosing a notification opens the session, or
+/// plan), unless this device turned that kind off or the terminal app shows it instead. Choosing a notification opens the session, or
 /// the runner's page in Settings for a form.
 @MainActor
 final class SessionAlerts: NSObject {
@@ -85,7 +85,22 @@ final class SessionAlerts: NSObject {
         }
     }
 
+    private func shouldShow(needsYou: Bool, sessionId: String?, on runner: RunnerSnapshot) async -> Bool {
+        guard let link = runners?.links.first(where: { $0.id == runner.id }) else { return false }
+        return await link.shouldShowAlert(needsYou: needsYou, sessionId: sessionId)
+    }
+
     private func notify(_ news: String, about session: SessionSnapshot, on runner: RunnerSnapshot) {
+        Task {
+            guard await shouldShow(needsYou: session.status == .needsYou, sessionId: session.sessionId, on: runner),
+                  // Someone can have dealt with it while the runner answered.
+                  known[runner.id]?[session.sessionId]?.status == session.status
+            else { return }
+            show(news, about: session, on: runner)
+        }
+    }
+
+    private func show(_ news: String, about session: SessionSnapshot, on runner: RunnerSnapshot) {
         let content = UNMutableNotificationContent()
         content.title = session.title
         content.subtitle = runner.name
@@ -98,6 +113,14 @@ final class SessionAlerts: NSObject {
     }
 
     private func notify(_ form: FormSnapshot, on runner: RunnerSnapshot) {
+        Task {
+            guard await shouldShow(needsYou: true, sessionId: nil, on: runner), knownForms[runner.id]?.contains(form.formId) == true
+            else { return }
+            show(form, on: runner)
+        }
+    }
+
+    private func show(_ form: FormSnapshot, on runner: RunnerSnapshot) {
         let content = UNMutableNotificationContent()
         content.title = form.lineName
         content.subtitle = runner.name

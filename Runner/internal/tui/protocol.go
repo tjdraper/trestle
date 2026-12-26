@@ -56,6 +56,8 @@ type project struct {
 	Name      cleanText `json:"name"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	Favorite  bool      `json:"favorite"`
+	// Access is waiting or denied when the runner can't list the folder.
+	Access string `json:"access"`
 }
 
 // line is a harness on a runner (spec §6).
@@ -66,6 +68,16 @@ type line struct {
 	Login  struct {
 		State string `json:"state"`
 	} `json:"login"`
+	Harness struct {
+		Version          cleanText `json:"version"`
+		Minimum          cleanText `json:"minimum"`
+		Latest           cleanText `json:"latest"`
+		LoginShell       cleanText `json:"loginShell"`
+		LoginShellFailed bool      `json:"loginShellFailed"`
+	} `json:"harness"`
+	Quota struct {
+		Pools []quotaPool `json:"pools"`
+	} `json:"quota"`
 	Offered struct {
 		ACP      sessionACP     `json:"acp"`
 		Commands []slashCommand `json:"commands"`
@@ -76,6 +88,18 @@ type line struct {
 		Modes         []string            `json:"modes"`
 		ConfigOptions map[string][]string `json:"configOptions"`
 	} `json:"oversight"`
+}
+
+// quotaPool is one of a harness's usage limits, as ACP has it.
+type quotaPool struct {
+	PoolID string    `json:"poolId"`
+	Label  cleanText `json:"label"`
+	State  string    `json:"state"`
+	Meters []struct {
+		Label    cleanText  `json:"label"`
+		ResetsAt *time.Time `json:"resetsAt"`
+		Status   string     `json:"status"`
+	} `json:"meters"`
 }
 
 type slashCommand struct {

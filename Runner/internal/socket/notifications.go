@@ -15,7 +15,7 @@ const codePushFailed = 1060
 func (s *Server) answerNotifications(c *conn, m request) bool {
 	switch m.Method {
 	case "notifications/get", "notifications/update", "notifications/register",
-		"notifications/setKey", "notifications/removeKey", "notifications/test", "notifications/setAtComputer":
+		"notifications/setKey", "notifications/removeKey", "notifications/test", "notifications/setAtComputer", "notifications/shouldShow":
 	default:
 		return false
 	}
@@ -53,6 +53,7 @@ func (s *Server) answerNotifications(c *conn, m request) bool {
 func (s *Server) setAtComputer(c *conn, m request) {
 	var p struct {
 		AtComputer *bool `json:"atComputer"`
+		Terminal   bool  `json:"terminal"`
 	}
 	switch {
 	case json.Unmarshal(m.Params, &p) != nil || p.AtComputer == nil:
@@ -60,9 +61,18 @@ func (s *Server) setAtComputer(c *conn, m request) {
 	case !c.Interactive():
 		c.fail(m.ID, codeNeedsPerson, "No person is at this connection.", nil)
 	default:
-		s.Notifications.SetAtComputer(c, *p.AtComputer)
+		s.Notifications.SetAtComputer(c, notifications.Place{DeviceID: c.deviceID(), IsTerminal: p.Terminal}, *p.AtComputer)
 		c.reply(m.ID, struct{}{})
 	}
+}
+
+// deviceID is whose notification choices the connection has. Everything on the Unix socket shares the
+// ones of the apps on the runner's own computer.
+func (c *conn) deviceID() string {
+	if c.address == "" {
+		return store.LocalDevice
+	}
+	return c.signedInDevice().ID
 }
 
 var errNotPaired = errors.New("the connection isn't a paired device's")
@@ -78,14 +88,14 @@ func (s *Server) notifications(c *conn, m request) (any, error) {
 		KeyID       string `json:"keyId"`
 		TeamID      string `json:"teamId"`
 		Key         string `json:"key"`
+		Kind        string `json:"kind"`
+		SessionID   string `json:"sessionId"`
+		Terminal    bool   `json:"terminal"`
 	}
 	if len(m.Params) > 0 && json.Unmarshal(m.Params, &p) != nil {
 		return nil, &notifications.InvalidError{Message: m.Method + "'s parameters are malformed."}
 	}
-	device := store.LocalDevice
-	if c.address != "" {
-		device = c.signedInDevice().ID
-	}
+	device := c.deviceID()
 	var err error
 	switch m.Method {
 	case "notifications/update":
@@ -98,6 +108,16 @@ func (s *Server) notifications(c *conn, m request) (any, error) {
 			return nil, errNotPaired
 		}
 		return struct{}{}, s.Notifications.Register(c.ctx, device, store.PushToken{Token: p.Token, Environment: p.Environment, Topic: p.Topic})
+	case "notifications/shouldShow":
+		if p.Kind != "needsYou" && p.Kind != "finished" {
+			return nil, &notifications.InvalidError{Message: "notifications/shouldShow needs kind, needsYou or finished."}
+		}
+		shows, err := s.Notifications.ShouldShow(c.ctx, c, notifications.Place{DeviceID: device, IsTerminal: p.Terminal}, p.Kind == "needsYou",
+			func(other any) bool {
+				f, ok := other.(*conn)
+				return ok && s.Sessions != nil && s.Sessions.IsReading(f, p.SessionID)
+			})
+		return map[string]bool{"show": shows}, err
 	case "notifications/test":
 		return struct{}{}, s.Notifications.Test(c.ctx, device)
 	case "notifications/setKey":

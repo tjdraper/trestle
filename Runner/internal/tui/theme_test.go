@@ -93,8 +93,8 @@ func TestOnlyATerminalThatAnswersIsAskedForTrueColor(t *testing.T) {
 	_, again := a.Update(tea.TerminalVersionMsg{Name: "foot(1.25)"})
 
 	// Assert
-	// Both also ask how it draws images.
-	if first, second := asks(cmd), asks(again); first != 3 || second != 1 {
+	// Both also ask how it draws images, and whether it shows notifications.
+	if first, second := asks(cmd), asks(again); first != 4 || second != 2 {
 		t.Errorf("asked %d questions, and %d with every color already", first, second)
 	}
 }

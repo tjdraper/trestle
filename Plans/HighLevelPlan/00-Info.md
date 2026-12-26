@@ -79,7 +79,7 @@ Check off a slice here when its "done when" is true.
 - [ ] [H1. The TUI](43-H1-TheTUI.md): UI, 3 sessions, needs you
 - [x] [H2. Writing prompts in the TUI](44-H2-WritingPromptsInTheTUI.md): UI, 1–2 sessions
 - [x] [H3. Images, files, and links in the TUI](45-H3-ImagesFilesAndLinksInTheTUI.md): UI, 1–2 sessions
-- [ ] [H4. Alerts, notices, and the list in the TUI](46-H4-AlertsNoticesAndTheListInTheTUI.md): UI, 1 session
+- [x] [H4. Alerts, notices, and the list in the TUI](46-H4-AlertsNoticesAndTheListInTheTUI.md): UI, 1 session
 - [ ] [H5. Setup and settings in the TUI](47-H5-SetupAndSettingsInTheTUI.md): Mixed, 1–2 sessions, needs you
 
 ### Phase I: Imports and open source
@@ -260,6 +260,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 - **On iPhone and iPad,** through Apple's push service, sent by the runner itself with an APNs key from your Apple Developer account, which you give each runner in its settings in the app. Someone who builds Trestle with their own account uses their own key. No server sits in between. Each device token carries its environment, since TestFlight builds use production APNs and Debug builds use the sandbox.
 - **On the Mac and Linux,** the app's local notifications, while it runs (F4, G5).
 - **While someone is at a computer** with the app open, they see its notification there, so the runner holds the pushes back. A session that finished is pushed only once they've left, and only if it's still unread. One that needs them is pushed after 30 seconds without an answer. With nobody at a computer, one that needs them is pushed at once, and one that finished after 30 seconds. A setting on each computer turns this off there, for one that agents drive and nobody works at. Pushes held back for sessions that finished outlast a restart of the runner.
+- **In the TUI,** through the terminal, so they arrive over SSH too. Of an app and a terminal, only the one you used last shows an alert, which the runner decides (H4).
 - **Per-device settings** for which notifications to get, so the Mac and the iPhone aren't both buzzing about the same session.
 - **Build expiry warnings** before an iPhone or iPad build expires, as Hive's H4 does (F5).
 

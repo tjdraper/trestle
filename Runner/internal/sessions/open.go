@@ -460,6 +460,20 @@ func (m *Coordinator) SetReading(ctx context.Context, f Follower, id string, rea
 	answer(struct{}{}, nil)
 }
 
+// IsReading is whether a person looks at the session at f.
+func (m *Coordinator) IsReading(f Follower, id string) bool {
+	m.mu.Lock()
+	s := m.sessions[id]
+	m.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fo := s.followers[f]
+	return fo != nil && fo.reads
+}
+
 // Disconnected stops f following anything, once its connection has closed.
 func (m *Coordinator) Disconnected(f Follower) {
 	m.mu.Lock()

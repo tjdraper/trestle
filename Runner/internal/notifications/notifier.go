@@ -71,12 +71,55 @@ func New(ctx context.Context, db *store.Store, keys devicekeys.Keys, runner stri
 // Wait waits for pushes under way to stop, once the notifier's context is cancelled.
 func (n *Notifier) Wait() { n.wg.Wait() }
 
-// SetAtComputer says whether a person is at the computer at the other end of connection, where the
-// app shows notifications of its own. A connection that ends has nobody there.
-func (n *Notifier) SetAtComputer(connection any, isThere bool) {
-	if n.people.set(connection, isThere) {
+// SetAtComputer says whether a person is at the computer at the other end of connection, where place
+// shows alerts of its own.
+func (n *Notifier) SetAtComputer(connection any, place Place, isThere bool) {
+	if n.people.set(connection, place, isThere) {
 		n.log.Info("whether anyone is at a computer changed", "anyone", isThere)
 	}
+}
+
+// Disconnected forgets a connection that ended, which has nobody there.
+func (n *Notifier) Disconnected(connection any) {
+	if n.people.forget(connection) {
+		n.log.Info("whether anyone is at a computer changed", "anyone", false)
+	}
+}
+
+// ShouldShow is whether place, at the other end of connection, shows an alert of its own, so a person
+// using an app and a terminal hears of something once. isReading is whether a connection is reading
+// the session the alert is about.
+func (n *Notifier) ShouldShow(ctx context.Context, connection any, place Place, needsYou bool, isReading func(connection any) bool) (bool, error) {
+	wants, err := n.wants(ctx, place, needsYou)
+	if err != nil || !wants {
+		return false, err
+	}
+	own, others := n.people.others(connection)
+	own.Place = place
+	for other, there := range others {
+		// Apps have always shown the same alert on every computer.
+		if !place.IsTerminal && !there.IsTerminal {
+			continue
+		}
+		if there.IsTerminal && there.isThere && isReading(other) {
+			return false, nil
+		}
+		if !own.isBefore(there) {
+			continue
+		}
+		if wants, err := n.wants(ctx, there.Place, needsYou); err != nil || wants {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (n *Notifier) wants(ctx context.Context, place Place, needsYou bool) (bool, error) {
+	choices, _, err := n.store.NotificationChoices(ctx, place.DeviceID)
+	if needsYou {
+		return choices.NeedsYou, err
+	}
+	return choices.Finished, err
 }
 
 // SessionNews pushes news of a session, or of a form outside any session, to every device that

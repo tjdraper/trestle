@@ -89,6 +89,10 @@ public:
     // Tells the runner, now and each time it connects, whether someone is using this computer, so it
     // holds back pushes to their iPhone and iPad (spec §12).
     void setAtComputer(bool isAtComputer);
+    // Whether this app shows an alert, rather than a terminal on the same runner that the person used
+    // later. It does when the runner can't say, such as an older one. `sessionId` is empty for a form
+    // outside any session.
+    [[nodiscard]] QCoro::Task<bool> shouldShowAlert(bool needsYou, QString sessionId);
 
     // Lists the lines again, which has the runner check again for a harness that was missing or too
     // old.

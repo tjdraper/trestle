@@ -171,6 +171,18 @@ func dialFirst(ctx context.Context, addresses []string, pin [32]byte) (net.Conn,
 	}
 }
 
+const codeUnsupportedVersion = 1000
+
+// VersionError is a runner whose versions of the protocol don't include this client's.
+type VersionError struct{ RunnerIsNewer bool }
+
+func (e VersionError) Error() string {
+	if e.RunnerIsNewer {
+		return "the runner is newer than this copy of Trestle; update Trestle on this computer"
+	}
+	return "the runner is too old for this copy of Trestle; update Trestle on its computer"
+}
+
 func start(ctx context.Context, conn net.Conn, hello Hello) (*Client, error) {
 	c := &Client{conn: conn, done: make(chan struct{}), calls: map[string]chan response{}, queued: make(chan struct{}, 1)}
 	go c.read()
@@ -187,8 +199,13 @@ func start(ctx context.Context, conn net.Conn, hello Hello) (*Client, error) {
 		"client":          map[string]string{"name": hello.Name, "version": hello.Version, "platform": hello.Platform},
 		"interactive":     hello.Interactive,
 	}, &answer)
-	if err == nil && answer.ProtocolVersion != 1 {
-		err = fmt.Errorf("client: the runner answered protocol version %d, and this client speaks only 1", answer.ProtocolVersion)
+	var refused *Error
+	switch {
+	case err == nil && answer.ProtocolVersion != 1:
+		err = VersionError{RunnerIsNewer: answer.ProtocolVersion > 1}
+	case errors.As(err, &refused) && refused.Code == codeUnsupportedVersion:
+		// Only a runner too new for this client refuses its version.
+		err = VersionError{RunnerIsNewer: true}
 	}
 	if err != nil {
 		_ = conn.Close()

@@ -104,6 +104,24 @@ private slots:
         QVERIFY(watched.shown.isEmpty());
     }
 
+    void whatATerminalShowsInsteadDoesNotNotify() {
+        // Arrange
+        FakeRunner runner;
+        runner.answers.insert(QStringLiteral("notifications/shouldShow"), FakeRunner::result({{QStringLiteral("show"), false}}));
+        Watched watched(runner);
+        QVERIFY(watched.connect());
+
+        // Act
+        watched.change({{QStringLiteral("state"), waiting}});
+        QTRY_COMPARE(runner.paramsOf(QStringLiteral("notifications/shouldShow")).size(), 1);
+        QTest::qWait(50);
+
+        // Assert
+        QVERIFY(watched.shown.isEmpty());
+        const QJsonObject asked{{QStringLiteral("kind"), QStringLiteral("needsYou")}, {QStringLiteral("sessionId"), QStringLiteral("claude:one")}};
+        QCOMPARE(runner.paramsOf(QStringLiteral("notifications/shouldShow")).constFirst(), asked);
+    }
+
     void aKindTurnedOffDoesNotNotify() {
         // Arrange
         FakeRunner runner;

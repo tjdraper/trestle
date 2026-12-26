@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,6 +28,8 @@ type terminal struct {
 	t    *testing.T
 	app  *app
 	msgs chan tea.Msg
+	// seen are the messages so far, as text.
+	seen []string
 }
 
 func openTerminal(t *testing.T, recording string) *terminal {
@@ -44,7 +47,12 @@ func newTerminal(t *testing.T, socketPath string) *terminal {
 func newLockedTerminal(t *testing.T, socketPath string, keys appkeys.Keys) *terminal {
 	t.Helper()
 	a := newApp(t.Context(), Env{SocketPath: socketPath, Version: "test", Platform: "macOS", DeviceName: "Ivy", Keys: keys})
-	term := &terminal{t, a, make(chan tea.Msg)}
+	return startTerminal(t, a)
+}
+
+func startTerminal(t *testing.T, a *app) *terminal {
+	t.Helper()
+	term := &terminal{t: t, app: a, msgs: make(chan tea.Msg)}
 	term.run(a.Init())
 	term.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	return term
@@ -78,6 +86,7 @@ func (term *terminal) run(cmd tea.Cmd) {
 }
 
 func (term *terminal) send(msg tea.Msg) {
+	term.seen = append(term.seen, fmt.Sprintf("%T %+v", msg, msg))
 	_, cmd := term.app.Update(msg)
 	term.run(cmd)
 }

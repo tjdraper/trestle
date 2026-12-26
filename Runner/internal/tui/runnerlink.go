@@ -41,6 +41,13 @@ type runnerLink struct {
 	sessions map[string]summary
 	run      int
 	cancel   context.CancelFunc
+	// toldTo is the connection that was last told whether a person is using this, and toldInUse
+	// what it was told.
+	toldTo    *client.Client
+	toldInUse bool
+	// pairingFailures are nil without any, and dismissedFailure is the latest a person dismissed.
+	pairingFailures  *pairingFailures
+	dismissedFailure time.Time
 }
 
 // loginCommand is what logs one of the runner's lines in. The command doesn't have the app's
@@ -76,6 +83,7 @@ type linkUp struct {
 	projects []project
 	sessions []summary
 	forms    []sessionNews
+	failures *pairingFailures
 }
 
 type linkDown struct {
@@ -177,7 +185,11 @@ func (up *linkUp) fill(ctx context.Context) error {
 	if err := up.client.Call(ctx, "lineForms/list", nil, &forms); err != nil {
 		return err
 	}
-	up.projects, up.lines, up.forms = projects.Projects, lines.Lines, forms.Forms
+	var status runnerStatus
+	if err := up.client.Call(ctx, "runner/status", nil, &status); err != nil {
+		return err
+	}
+	up.projects, up.lines, up.forms, up.failures = projects.Projects, lines.Lines, forms.Forms, status.Runner.PairingFailures
 	return nil
 }
 

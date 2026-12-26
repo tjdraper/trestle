@@ -251,17 +251,17 @@ func TestWhileSomeoneIsAtAComputerAFinishedSessionWaitsUntilTheyLeave(t *testing
 	for _, stillUnread := range []bool{true, false} {
 		// Arrange
 		s := start(t)
-		s.SetAtComputer("mac", true)
-		s.SetAtComputer("linux", true)
+		s.SetAtComputer("mac", Place{}, true)
+		s.SetAtComputer("linux", Place{}, true)
 
 		// Act
 		s.SessionNews(sessions.News{SessionID: session, What: "Finished"})
 		time.Sleep(10 * s.settleDelay)
-		s.SetAtComputer("linux", false)
+		s.SetAtComputer("linux", Place{}, false)
 		time.Sleep(10 * s.settleDelay)
 		whileThere := len(s.apple.received())
 		s.still.Store(stillUnread)
-		s.SetAtComputer("mac", false)
+		s.SetAtComputer("mac", Place{}, false)
 		s.Wait()
 
 		// Assert
@@ -281,7 +281,7 @@ func stopWhileHolding(t *testing.T, s *setup, news ...sessions.News) {
 	ctx, stop := context.WithCancel(t.Context())
 	before := New(ctx, s.store, s.keys, "Ivy", s.stillNews, s.Notifier.log)
 	before.settleDelay = time.Millisecond
-	before.SetAtComputer("mac", true)
+	before.SetAtComputer("mac", Place{}, true)
 	for _, n := range news {
 		before.SessionNews(n)
 	}
@@ -294,13 +294,13 @@ func TestAPushHeldWhenTheRunnerStopsGoesOutAfterItStartsAgain(t *testing.T) {
 	s := start(t)
 	failed := sessions.News{SessionID: session, Title: "As it was", What: "Failed", At: time.Now()}
 	stopWhileHolding(t, s, failed, sessions.News{SessionID: "claude:other", NeedsYou: true, What: "Needs you", At: time.Now()})
-	s.SetAtComputer("mac", true)
+	s.SetAtComputer("mac", Place{}, true)
 
 	// Act
 	s.ResumeHeld(func(string) string { return "As it's called now" })
 	time.Sleep(10 * s.resumeDelay)
 	whileThere := len(s.apple.received())
-	s.SetAtComputer("mac", false)
+	s.SetAtComputer("mac", Place{}, false)
 	s.Wait()
 
 	// Assert
@@ -340,22 +340,22 @@ func TestAPushIsntKeptOnceItsOldNews(t *testing.T) {
 func TestAnAppThatReconnectsDoesntLookLikeSomeoneLeaving(t *testing.T) {
 	// Arrange
 	p := newPeople()
-	p.set("before", true)
+	p.set("before", Place{}, true)
 	away := make(chan bool, 1)
 
 	// Act
 	go func() { away <- p.waitUntilAway(t.Context(), 200*time.Millisecond) }()
-	p.set("before", false)
+	p.set("before", Place{}, false)
 	time.Sleep(20 * time.Millisecond)
 	here := p.anyone(200 * time.Millisecond)
-	p.set("after", true)
+	p.set("after", Place{}, true)
 	var early bool
 	select {
 	case <-away:
 		early = true
 	case <-time.After(400 * time.Millisecond):
 	}
-	p.set("after", false)
+	p.set("after", Place{}, false)
 
 	// Assert
 	if !here || early {
@@ -381,7 +381,7 @@ func TestARequestWaitsAMomentWhileSomeoneIsAtAComputer(t *testing.T) {
 			s := start(t)
 			s.settleDelay = 500 * time.Millisecond
 			s.still.Store(c.waiting)
-			s.SetAtComputer("mac", c.there)
+			s.SetAtComputer("mac", Place{}, c.there)
 
 			// Act
 			s.SessionNews(sessions.News{SessionID: session, NeedsYou: true, What: "Needs you"})
@@ -631,5 +631,101 @@ func TestAFormOutsideAnySessionPushesItsLineAndFormOnlyWhileUnanswered(t *testin
 		if string(got) != want {
 			t.Errorf("payload %s, want %s", got, want)
 		}
+	}
+}
+
+func TestAnAppAndATerminalShowAnAlertOnce(t *testing.T) {
+	app, terminal := Place{DeviceID: "app"}, Place{DeviceID: "terminal", IsTerminal: true}
+	for _, c := range []struct {
+		name string
+		// does is what happens at each, in order.
+		does                              func(s *setup)
+		reading                           string
+		wantApp, wantTerminal, isFinished bool
+	}{
+		{name: "nobody was at either", wantTerminal: true},
+		{name: "someone is at the app", does: func(s *setup) { s.SetAtComputer("app", app, true) }, wantApp: true},
+		{name: "someone is at both", does: func(s *setup) {
+			s.SetAtComputer("app", app, true)
+			s.SetAtComputer("terminal", terminal, true)
+		}, wantApp: true},
+		{name: "someone is at the terminal, reading it", does: func(s *setup) {
+			s.SetAtComputer("app", app, true)
+			s.SetAtComputer("terminal", terminal, true)
+		}, reading: "terminal"},
+		{name: "the terminal was used last", does: func(s *setup) {
+			s.SetAtComputer("app", app, true)
+			s.SetAtComputer("app", app, false)
+			s.SetAtComputer("terminal", terminal, true)
+			s.SetAtComputer("terminal", terminal, false)
+		}, wantTerminal: true},
+		{name: "the app was used last", does: func(s *setup) {
+			s.SetAtComputer("terminal", terminal, true)
+			s.SetAtComputer("app", app, true)
+			s.SetAtComputer("terminal", terminal, false)
+			s.SetAtComputer("app", app, false)
+		}, wantApp: true},
+		{name: "the app someone is at doesn't want it", does: func(s *setup) {
+			s.SetAtComputer("app", app, true)
+			off := false
+			if err := s.Choose(t.Context(), "app", store.ChoiceChanges{Finished: &off}); err != nil {
+				t.Fatal(err)
+			}
+		}, isFinished: true, wantTerminal: true},
+		{name: "the terminal closed", does: func(s *setup) {
+			s.SetAtComputer("terminal", terminal, true)
+			s.Disconnected("terminal")
+		}, wantApp: true, wantTerminal: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Arrange
+			s := start(t)
+			s.SetAtComputer("app", app, false)
+			s.SetAtComputer("terminal", terminal, false)
+			if c.does != nil {
+				c.does(s)
+			}
+			isReading := func(connection any) bool { return connection == c.reading }
+
+			// Act
+			byApp, appErr := s.ShouldShow(t.Context(), "app", app, !c.isFinished, isReading)
+			byTerminal, terminalErr := s.ShouldShow(t.Context(), "terminal", terminal, !c.isFinished, isReading)
+
+			// Assert
+			if appErr != nil || terminalErr != nil || byApp != c.wantApp || byTerminal != c.wantTerminal {
+				t.Errorf("the app shows it %v and the terminal %v, want %v and %v (%v, %v)", byApp, byTerminal, c.wantApp, c.wantTerminal, appErr, terminalErr)
+			}
+		})
+	}
+}
+
+func TestOnlyTheTerminalUsedLastShowsAnAlertAndEveryAppDoes(t *testing.T) {
+	// Arrange
+	s := start(t)
+	for _, name := range []string{"first", "second"} {
+		s.SetAtComputer(name, Place{DeviceID: "terminals", IsTerminal: true}, true)
+	}
+	apps := start(t)
+	apps.SetAtComputer("mac", Place{DeviceID: "mac"}, true)
+	apps.SetAtComputer("linux", Place{DeviceID: "linux"}, false)
+	shows := func(s *setup, connection string, place Place) bool {
+		show, err := s.ShouldShow(t.Context(), connection, place, true, func(any) bool { return false })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return show
+	}
+
+	// Act
+	first := shows(s, "first", Place{DeviceID: "terminals", IsTerminal: true})
+	second := shows(s, "second", Place{DeviceID: "terminals", IsTerminal: true})
+	mac, linux := shows(apps, "mac", Place{DeviceID: "mac"}), shows(apps, "linux", Place{DeviceID: "linux"})
+
+	// Assert
+	if first || !second {
+		t.Errorf("the first terminal shows it %v and the second %v, want only the second", first, second)
+	}
+	if !mac || !linux {
+		t.Errorf("the Mac shows it %v and Linux %v, want both", mac, linux)
 	}
 }

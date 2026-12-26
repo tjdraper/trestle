@@ -41,6 +41,10 @@ type Env struct {
 	// Files is a folder for files read to be opened, and TrustedImages a file for where images load
 	// from without asking.
 	Files, TrustedImages string
+	// Tabs is a file for the open tabs, to open them again next time.
+	Tabs string
+	// InMultiplexer is inside tmux or screen, which can drop a notification without saying so.
+	InMultiplexer bool
 	// Web is how images on the web are fetched.
 	Web http.RoundTripper
 	// Build is the app's build, or empty for one that isn't a release.
@@ -57,7 +61,10 @@ func Run(ctx context.Context, env Env) error {
 		env.Web = webTransport()
 	}
 	clearOldFiles(env.Files)
-	_, err := tea.NewProgram(newApp(ctx, env), tea.WithContext(ctx), tea.WithInput(env.Stdin), tea.WithOutput(env.Stdout)).Run()
+	a := newApp(ctx, env)
+	defer a.tabs.close()
+	_, err := tea.NewProgram(a, tea.WithContext(ctx), tea.WithInput(env.Stdin), tea.WithOutput(env.Stdout)).Run()
+	a.keepTabs()
 	_, _ = io.WriteString(env.Stdout, ansi.SetPointerShape("default"))
 	if err != nil && ctx.Err() == nil {
 		return fmt.Errorf("the terminal interface stopped: %w", err)

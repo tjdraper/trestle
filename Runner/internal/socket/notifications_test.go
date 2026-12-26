@@ -82,6 +82,9 @@ func TestOnlyAConnectionWithAPersonSaysSomeoneIsAtAComputerAndItEndsWithIt(t *te
 	beforeSignIn := call(t, unsigned, 2, "notifications/setAtComputer", map[string]bool{"atComputer": true})
 	fromAnAgent := ask(t, agent, 2, "notifications/setAtComputer", map[string]bool{"atComputer": true})
 	malformed := ask(t, person, 2, "notifications/setAtComputer", map[string]any{})
+	unknownKind := ask(t, person, 4, "notifications/shouldShow", map[string]any{"kind": "all"})
+	shown := result(t, ask(t, person, 5, "notifications/shouldShow", map[string]any{"kind": "needsYou"}))
+	askedBeforeSignIn := call(t, unsigned, 3, "notifications/shouldShow", map[string]any{"kind": "needsYou"})
 	refused := log.String()
 	said := ask(t, person, 3, "notifications/setAtComputer", map[string]bool{"atComputer": true})
 	_ = person.Close()
@@ -89,6 +92,9 @@ func TestOnlyAConnectionWithAPersonSaysSomeoneIsAtAComputerAndItEndsWithIt(t *te
 	// Assert
 	if errorCode(beforeSignIn) != 1001 || errorCode(fromAnAgent) != 1004 || errorCode(malformed) != -32602 || refused != "" {
 		t.Errorf("before signing in got %v, an agent %v, and a malformed one %v, which logged %q", beforeSignIn, fromAnAgent, malformed, refused)
+	}
+	if errorCode(unknownKind) != -32602 || shown["show"] != true || errorCode(askedBeforeSignIn) != 1001 {
+		t.Errorf("asking about an unknown kind got %v, about a request %v, and before signing in %v", unknownKind, shown, askedBeforeSignIn)
 	}
 	if said["error"] != nil {
 		t.Errorf("a person's app got %v", said)

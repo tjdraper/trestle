@@ -59,6 +59,11 @@ type app struct {
 	said      string
 	saidUntil time.Time
 	ticks     int
+
+	// notifies is whether the terminal shows notifications, and alerted what each one sent is about.
+	notifies bool
+	alerted  map[string]alert
+	tabs     *tabKeeper
 }
 
 type lineForm struct {
@@ -70,7 +75,7 @@ type tick time.Time
 
 func newApp(ctx context.Context, env Env) *app {
 	links := env.links(nil, nil)
-	a := &app{ctx: ctx, env: env, news: make(chan tea.Msg), focused: true, width: 80, height: 24, lock: newLockScreen(env.Keys)}
+	a := &app{ctx: ctx, env: env, news: make(chan tea.Msg), focused: true, width: 80, height: 24, lock: newLockScreen(env.Keys), alerted: map[string]alert{}, tabs: newTabKeeper(env.Tabs)}
 	links[0].send = a.news
 	a.links, a.dashboard = links, newDashboard(links)
 	a.around = &around{env: &a.env, trusted: readTrustedImages(env.TrustedImages), describeLink: a.describeLink}
@@ -110,7 +115,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if _, ok := msg.(tea.TerminalVersionMsg); ok {
 		// Apple's Terminal, which gives no version, could print the questions this asks.
-		return a, tea.Batch(a.theme.askForTrueColor(), tea.RequestImageSupport)
+		return a, tea.Batch(a.theme.askForTrueColor(), tea.RequestImageSupport, tea.RequestNotificationSupport)
 	}
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
@@ -118,6 +123,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.lock != nil {
 			return a, a.lock.input(msg)
 		}
+		a.went(msg)
 	case tea.MouseMotionMsg, tea.MouseReleaseMsg, edgeTick:
 		if a.lock != nil {
 			a.pointer = pointer{}
@@ -145,6 +151,8 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.lock == nil && time.Since(a.usedAt) > lockAfter {
 			a.lockNow()
 		}
+		a.keepTabs()
+		cmd = tea.Batch(cmd, a.tellInUse())
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
 		a.deselect()
@@ -183,6 +191,10 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = a.pastEdge()
 	case tea.ImageSupportMsg:
 		a.around.images = msg
+	case tea.NotificationSupportMsg:
+		a.notifies = msg.Supported
+	case tea.NotificationClickedMsg:
+		cmd = a.choseAlert(msg.ID)
 	default:
 		cmd = a.result(msg)
 	}
@@ -220,7 +232,7 @@ func (a *app) fromRunner(msg tea.Msg) tea.Cmd {
 		if msg.run != l.run {
 			return nil
 		}
-		l.client, l.err, l.lines, l.projects = msg.client, nil, msg.lines, msg.projects
+		l.client, l.err, l.lines, l.projects, l.pairingFailures = msg.client, nil, msg.lines, msg.projects, msg.failures
 		r := msg.client.Runner()
 		if name := clean(r.Name).line(); name != "" {
 			l.name = name
@@ -236,7 +248,8 @@ func (a *app) fromRunner(msg tea.Msg) tea.Cmd {
 		for _, f := range msg.forms {
 			a.addForm(l, f)
 		}
-		var cmds []tea.Cmd
+		a.openWaiting(l, true)
+		cmds := []tea.Cmd{a.tellInUse()}
 		for _, s := range a.open {
 			if s.link == l {
 				cmds = append(cmds, s.open())
@@ -264,10 +277,15 @@ func (a *app) fromRunner(msg tea.Msg) tea.Cmd {
 
 func (a *app) linkNews(msg linkNews) tea.Cmd {
 	bySession := map[string][]client.Notification{}
+	before := msg.link.statusesBefore(msg.list)
+	var cmds []tea.Cmd
 	for _, n := range msg.list {
 		switch n.Method {
 		case "sessions/changed", "projects/changed", "line/changed":
 			a.dashboard.changed(msg.link, n)
+			continue
+		case "runner/changed":
+			msg.link.pairingFailures = readRunnerStatus(n).Runner.PairingFailures
 			continue
 		}
 		p := readNews(n)
@@ -276,6 +294,7 @@ func (a *app) linkNews(msg linkNews) tea.Cmd {
 			bySession[p.SessionID] = append(bySession[p.SessionID], n)
 		case n.Method == "form/requested":
 			a.addForm(msg.link, p)
+			cmds = append(cmds, a.alertForForm(msg.link, p))
 		case n.Method == "form/resolved":
 			a.dropForms(func(f lineForm) bool { return f.form.formID == p.FormID })
 		}
@@ -291,7 +310,8 @@ func (a *app) linkNews(msg linkNews) tea.Cmd {
 			s.summary = known
 		}
 	}
-	return nil
+	cmds = append(cmds, a.openLate(msg.link))
+	return tea.Batch(append(cmds, a.alertsAfter(msg.link, before))...)
 }
 
 func (a *app) addForm(l *runnerLink, p sessionNews) {
@@ -317,6 +337,21 @@ func (a *app) result(msg tea.Msg) tea.Cmd {
 		return a.tookPairing(msg)
 	case openSession:
 		return a.show(msg.entry)
+	case alertDecided:
+		return a.alert(msg)
+	case reconnect:
+		if msg.link.client == nil && a.lock == nil {
+			msg.link.stop()
+			msg.link.start(a.ctx)
+		}
+	case linesListed:
+		switch {
+		case msg.client != msg.link.client:
+		case msg.err != nil:
+			a.dashboard.notice = "Couldn’t check again: " + errorText(msg.err)
+		default:
+			msg.link.lines = msg.lines
+		}
 	case openLink:
 		if e := a.follow(msg); e != nil {
 			return a.show(*e)

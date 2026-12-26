@@ -4,6 +4,7 @@
 #include "Session/SessionReference.h"
 #include "Session/SessionStatus.h"
 
+#include <QCoro/QCoroTask>
 #include <QHash>
 #include <QObject>
 #include <QSet>
@@ -14,7 +15,7 @@
 
 // A notification when a session needs a person or finishes a turn while its tab isn't the one a person
 // is looking at, and when a line asks a form outside any session (§12 of the plan), unless this device
-// turned that kind off. Notifications are taken away once nothing needs anyone. Choosing one opens the
+// turned that kind off or a terminal shows it instead. Notifications are taken away once nothing needs anyone. Choosing one opens the
 // session, or the runner's page in Settings for a form.
 class SessionAlerts : public QObject {
     Q_OBJECT
@@ -53,7 +54,9 @@ private:
 
     void watch();
     void apply();
-    void notifyAboutForm(RunnerLink* link, const QString& formId, const QString& lineName);
+    // Each asks the runner first, and shows nothing once someone has dealt with it meanwhile.
+    QCoro::Task<> notifyAboutSession(RunnerLink::Ptr link, QString sessionId, Snapshot session, QString news);
+    QCoro::Task<> notifyAboutForm(RunnerLink::Ptr link, QString formId, QString lineName);
     void show(const QString& key, const Target& target, const QString& title, const QString& body);
     void withdraw(const QString& key);
     [[nodiscard]] static QString news(const SessionStatus& old, const SessionStatus& now, const NotificationChoices& choices);
@@ -65,6 +68,8 @@ private:
     // Each connected runner's sessions as last seen, to notify on a change. A runner that reconnects
     // starts over, so whatever changed while it was away doesn't arrive all at once.
     QHash<QString, QHash<QString, Snapshot>> m_known;
+    // The forms still waiting for an answer, by their notifications' keys.
+    QSet<QString> m_waitingForms;
     // What each notification showing opens.
     QHash<QString, Target> m_targets;
 };

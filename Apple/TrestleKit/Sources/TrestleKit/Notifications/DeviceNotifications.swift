@@ -118,6 +118,18 @@ extension RunnerConnection {
         try await call("notifications/setAtComputer", ["atComputer": isAtComputer])
     }
 
+    /// Whether to show an alert of this app's own, or leave it to a terminal a person used later.
+    /// `sessionId` is nil for a form outside any session.
+    public func shouldShowAlert(needsYou: Bool, sessionId: String?) async throws -> Bool {
+        struct Params: Encodable {
+            let kind: String
+            let sessionId: String?
+        }
+        struct Answer: Decodable { let show: Bool }
+        let params = Params(kind: needsYou ? "needsYou" : "finished", sessionId: sessionId)
+        return try await call("notifications/shouldShow", params, as: Answer.self).show
+    }
+
     /// Gives the runner its key for Apple's push service. `key` is the text of Apple's `.p8` file.
     public func setPushKey(_ key: String, keyId: String, teamId: String) async throws -> DeviceNotifications {
         try await call("notifications/setKey", ["keyId": keyId, "teamId": teamId, "key": key], as: DeviceNotifications.self)

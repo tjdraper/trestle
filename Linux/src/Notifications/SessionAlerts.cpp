@@ -3,6 +3,7 @@
 #include "Session/SessionItem.h"
 
 #include <QLoggingCategory>
+#include <QPointer>
 
 #include <utility>
 
@@ -30,9 +31,15 @@ void SessionAlerts::watch() {
         connect(&link->sessions(), &RunnerSessions::changed, this, &SessionAlerts::apply);
         connect(link, &RunnerLink::statusChanged, this, &SessionAlerts::apply);
         connect(link->lineForms(), &LineForms::asked, this,
-                [this, link](const QString& formId, const QString& lineName) { notifyAboutForm(link, formId, lineName); });
+                [this, link](const QString& formId, const QString& lineName) {
+                    m_waitingForms.insert(formKey(link->linkId(), formId));
+                    notifyAboutForm(link->shared_from_this(), formId, lineName);
+                });
         connect(link->lineForms(), &LineForms::settled, this,
-                [this, link](const QString& formId) { withdraw(formKey(link->linkId(), formId)); });
+                [this, link](const QString& formId) {
+                    m_waitingForms.remove(formKey(link->linkId(), formId));
+                    withdraw(formKey(link->linkId(), formId));
+                });
     }
     apply();
 }
@@ -67,9 +74,7 @@ void SessionAlerts::apply() {
             if (news.isEmpty() || m_isRead(reference)) {
                 continue;
             }
-            show(reference.key(), reference, session->title, tr("%1 · %2").arg(news, link->name()));
-            qCInfo(lcAlerts) << "Notified about a session:"
-                             << (session->status.kind() == SessionStatus::Kind::NeedsYou ? "needs you" : "turn ended");
+            notifyAboutSession(link->shared_from_this(), session.key(), *session, news);
         }
     }
     m_known = std::move(known);
@@ -92,9 +97,31 @@ QString SessionAlerts::news(const SessionStatus& old, const SessionStatus& now, 
     return now.kind() == Kind::Problem ? now.title() : QString();
 }
 
-void SessionAlerts::notifyAboutForm(RunnerLink* link, const QString& formId, const QString& lineName) {
+QCoro::Task<> SessionAlerts::notifyAboutSession(RunnerLink::Ptr link, QString sessionId, Snapshot session, QString news) {
+    const QPointer<SessionAlerts> self = this;
+    const bool needsYou = session.status.kind() == SessionStatus::Kind::NeedsYou;
+    const bool shows = co_await link->shouldShowAlert(needsYou, sessionId);
+    if (self.isNull() || !shows) {
+        co_return;
+    }
+    const QHash<QString, Snapshot> sessions = m_known.value(link->linkId());
+    const auto now = sessions.constFind(sessionId);
+    if (now == sessions.cend() || now->status != session.status) {
+        co_return;
+    }
+    const SessionReference reference{.runnerId = link->linkId(), .sessionId = sessionId};
+    show(reference.key(), reference, session.title, tr("%1 · %2").arg(news, link->name()));
+    qCInfo(lcAlerts) << "Notified about a session:" << (needsYou ? "needs you" : "turn ended");
+}
+
+QCoro::Task<> SessionAlerts::notifyAboutForm(RunnerLink::Ptr link, QString formId, QString lineName) {
     if (!link->notifications()->choices().needsYou) {
-        return;
+        co_return;
+    }
+    const QPointer<SessionAlerts> self = this;
+    const bool shows = co_await link->shouldShowAlert(true, {});
+    if (self.isNull() || !shows || !m_waitingForms.contains(formKey(link->linkId(), formId))) {
+        co_return;
     }
     show(formKey(link->linkId(), formId), FormTarget{link->linkId()}, lineName, tr("Needs you · %1").arg(link->name()));
     qCInfo(lcAlerts) << "Notified about a form outside any session";

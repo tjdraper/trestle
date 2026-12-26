@@ -263,7 +263,7 @@ func (s *Server) serve(raw net.Conn, address, unauthenticatedHost string) {
 		s.Sessions.Disconnected(c)
 	}
 	if s.Notifications != nil {
-		s.Notifications.SetAtComputer(c, false)
+		s.Notifications.Disconnected(c)
 	}
 	s.log.Info("connection closed", "reason", ended, "requests", c.requests, "duration", time.Since(started).Round(time.Millisecond))
 }
