@@ -20,6 +20,23 @@ type row struct {
 	gap    string
 	// skipped is a row with no text at all, such as a rule, which copying leaves out.
 	skipped bool
+	// targets are what can be chosen in it.
+	targets []placedTarget
+	// picture is set for a row of an image, which starts at from.
+	picture *pictureRow
+}
+
+// shifted is the row after something is put in front of its text.
+func (r row) shifted(by int) row {
+	r.from, r.to = r.from+by, r.to+by
+	if len(r.targets) > 0 {
+		moved := make([]placedTarget, len(r.targets))
+		for i, t := range r.targets {
+			moved[i] = placedTarget{t.from + by, t.to + by, t.target}
+		}
+		r.targets = moved
+	}
+	return r
 }
 
 func textRow(s string) row { return row{text: s, to: ansi.StringWidth(s)} }
@@ -34,9 +51,8 @@ func prefixed(rows []row, first, rest string) []row {
 		if i == 0 {
 			prefix = first
 		}
-		w := ansi.StringWidth(prefix)
-		r.text, r.from, r.to = prefix+r.text, r.from+w, r.to+w
-		out[i] = r
+		r.text = prefix + r.text
+		out[i] = r.shifted(ansi.StringWidth(prefix))
 	}
 	return out
 }
@@ -90,14 +106,15 @@ func (r row) between(from, to int) string {
 	if from >= to {
 		return ""
 	}
-	return plainText(ansi.Cut(r.text, from, to))
+	return strings.ReplaceAll(plainText(ansi.Cut(r.text, from, to)), "\u00a0", " ")
 }
 
 // span is a run of text in one style.
 type span struct {
 	text  string
 	style lipgloss.Style
-	link  string
+	// to is what choosing it goes to, or nil.
+	to *target
 }
 
 type cell struct {
@@ -148,15 +165,22 @@ func flow(spans []span, width int, wrap wrapping) []row {
 		r := row{joined: joined, gap: gap}
 		var text strings.Builder
 		for i := 0; i < len(cells); {
-			j, run := i, ""
+			j, run, start := i, "", r.to
 			for ; j < len(cells) && cells[j].span == cells[i].span; j++ {
 				run += cells[j].text
 				r.to += cells[j].width
 			}
 			s := spans[cells[i].span]
 			style := s.style
-			if s.link != "" {
-				style = style.Hyperlink(s.link)
+			if s.to != nil {
+				if s.to.kind == toWeb {
+					style = style.Hyperlink(s.to.where)
+				}
+				if n := len(r.targets); n > 0 && r.targets[n-1].target == s.to && r.targets[n-1].to == start {
+					r.targets[n-1].to = r.to
+				} else {
+					r.targets = append(r.targets, placedTarget{start, r.to, s.to})
+				}
 			}
 			text.WriteString(style.Render(run))
 			i = j

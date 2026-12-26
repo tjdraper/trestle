@@ -40,7 +40,7 @@ QJsonObject TranscriptImages::failed(const QString& requestId, const QString& me
 }
 
 QString TranscriptImages::tooLarge() {
-    return text("The image is larger than 5 MB.");
+    return text("The image is larger than 50 MB.");
 }
 
 QString TranscriptImages::notAnImage() {

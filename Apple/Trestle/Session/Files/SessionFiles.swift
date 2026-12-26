@@ -137,13 +137,13 @@ final class SessionFiles {
                 let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? ""
                 guard TranscriptImages.types.contains(mimeType) else { return failed("That isn't a PNG, JPEG, GIF, or WebP image.") }
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= TranscriptImages.limit else { return failed("The image is larger than 5 MB.") }
+                guard size <= TranscriptImages.limit else { return failed("The image is larger than 50 MB.") }
                 return loaded(try Data(contentsOf: url), mimeType)
             }
             guard let connection = link.connection else { return failed("\(link.name) isn't connected.") }
             let file = try await connection.startReading(sessionId: follower.sessionId, path: path)
             guard TranscriptImages.types.contains(file.mimeType) else { return failed("That isn't a PNG, JPEG, GIF, or WebP image.") }
-            guard file.size <= TranscriptImages.limit else { return failed("The image is larger than 5 MB.") }
+            guard file.size <= TranscriptImages.limit else { return failed("The image is larger than 50 MB.") }
             return loaded(try await connection.readData(file), file.mimeType)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return failed(FailureText.missingFile(at: path))

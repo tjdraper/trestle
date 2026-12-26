@@ -84,6 +84,8 @@ func (a *app) shapePointer(x, y int) tea.Cmd {
 	case p != nil && x < p.x+p.width:
 		if p.box != nil {
 			shape = "text"
+		} else if a.targetAt(x, y) != nil {
+			shape = "pointer"
 		} else if s, ok := p.spotAt(x, y); ok {
 			if r, _ := p.content.row(s); !r.skipped && s.col >= r.from && s.col < r.to {
 				shape = "text"
@@ -116,6 +118,20 @@ func (a *app) pressAt(x, y int) *press {
 		}
 	}
 	return nil
+}
+
+// targetAt is what in the transcript a click there chooses, or nil.
+func (a *app) targetAt(x, y int) *target {
+	p := a.paneAt(x, y)
+	if p == nil || a.showing == nil || p.content == nil || x >= p.x+p.width {
+		return nil
+	}
+	s, ok := p.spotAt(x, y)
+	if !ok {
+		return nil
+	}
+	r, _ := p.content.row(s)
+	return r.targetAt(s.col)
 }
 
 func (a *app) deselect() {
@@ -276,6 +292,9 @@ func (a *app) released(msg tea.MouseReleaseMsg) tea.Cmd {
 	}
 	if p := a.pressAt(msg.X, msg.Y); p != nil {
 		return p.do()
+	}
+	if t := a.targetAt(msg.X, msg.Y); t != nil && a.showing.panel == nil {
+		return a.showing.choose(t)
 	}
 	return nil
 }

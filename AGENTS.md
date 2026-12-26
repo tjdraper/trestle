@@ -126,6 +126,7 @@ Clients:
 - Only a person answers permission requests and forms, or switches a session to a more permissive mode. The apps answer in their native interface. The CLI and TUI answer only in an interactive terminal, after a confirmation at a prompt, and refuse without one or with `--json`.
 - The TUI uses the app's pairings, so it shows nothing and connects to nothing until a person gives Touch ID or the account password, and again after 15 minutes without a key pressed. The CLI's commands never use the app's pairings, since agents run them.
 - On the Mac, only `Trestle Terminal.app`, the helper in `Trestle.app`, can read the app's pairings for the TUI. It starts only a `trestle` signed by its own team, signs only what signs in to a runner, and never gives out a key.
+- The TUI opens a file a session names only when the system would show it rather than run it, checked again on the file itself just before (`Runner/internal/tui/opening.go`). An app, a script, or anything it doesn't know is only saved, never as something that can run, or shown in its folder. Its web images follow the rules below.
 
 The transcript's web view, since agent output can carry text from anywhere:
 

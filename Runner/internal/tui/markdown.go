@@ -26,10 +26,14 @@ type markdown struct {
 	// keepsLines keeps each line break, as a person typing a prompt means it. An agent's Markdown
 	// breaks lines anywhere in a paragraph.
 	keepsLines bool
+	// from draws what isn't text, and is nil where nothing can be chosen.
+	from *elements
+	// pictures are the images in the paragraph being drawn.
+	pictures []*picture
 }
 
-func drawMarkdown(s string, width int, keepsLines bool) []row {
-	m := markdown{source: []byte(withoutControlEntities(s)), keepsLines: keepsLines}
+func (e *elements) markdown(s string, width int, keepsLines bool) []row {
+	m := markdown{source: []byte(withoutControlEntities(s)), keepsLines: keepsLines, from: e}
 	return m.blocks(parseMarkdown()(m.source), max(width, 10), plain, false)
 }
 
@@ -59,9 +63,9 @@ func (m *markdown) block(n ast.Node, width int, style lipgloss.Style) []row {
 		case n.Level > 2:
 			style = style.Foreground(roleDim.color())
 		}
-		return flow(m.inline(n, style, ""), width, atWords)
+		return m.paragraph(n, width, style)
 	case *ast.Paragraph, *ast.TextBlock:
-		return flow(m.inline(n, style, ""), width, atWords)
+		return m.paragraph(n, width, style)
 	case *ast.Blockquote:
 		bar := hairline.Render("┃") + " "
 		return prefixed(m.blocks(n, width-2, style.Foreground(roleDim.color()), false), bar, bar)
@@ -84,6 +88,40 @@ func (m *markdown) block(n ast.Node, width int, style lipgloss.Style) []row {
 		return m.table(n, width, style)
 	}
 	return m.blocks(n, width, style, false)
+}
+
+// paragraph is its text, with the images in it underneath.
+func (m *markdown) paragraph(n ast.Node, width int, style lipgloss.Style) []row {
+	before := m.pictures
+	m.pictures = nil
+	spans := m.spans(n, style)
+	pictures := m.pictures
+	m.pictures = before
+	var out []row
+	if strings.TrimSpace(textOf(spans)) != "" {
+		out = flow(spans, width, atWords)
+	}
+	for _, p := range pictures {
+		out = append(out, m.from.picture(p, width)...)
+	}
+	return out
+}
+
+func textOf(spans []span) string {
+	var out strings.Builder
+	for _, s := range spans {
+		out.WriteString(s.text)
+	}
+	return out.String()
+}
+
+// spans are what's in a paragraph, a heading, or a table's cell.
+func (m *markdown) spans(parent ast.Node, style lipgloss.Style) []span {
+	spans := m.inline(parent, style, nil)
+	if m.from == nil {
+		return spans
+	}
+	return m.withTargets(spans)
 }
 
 func (m *markdown) lines(n ast.Node) string {
@@ -119,58 +157,94 @@ func (m *markdown) list(n *ast.List, width int, style lipgloss.Style) []row {
 	return out
 }
 
-// inline draws what's in a paragraph as spans. link is the address it's all a link to.
-func (m *markdown) inline(parent ast.Node, style lipgloss.Style, link string) []span {
+// inline draws what's in a paragraph as spans. to is what it's all a link to, or nil.
+func (m *markdown) inline(parent ast.Node, style lipgloss.Style, to *target) []span {
 	var out []span
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
 		switch n := n.(type) {
 		case *ast.Text:
-			out = append(out, span{unescaped(n.Segment.Value(m.source)), style, link})
+			out = append(out, span{unescaped(n.Segment.Value(m.source)), style, to})
 			switch {
 			case n.HardLineBreak(), n.SoftLineBreak() && m.keepsLines:
-				out = append(out, span{"\n", style, ""})
+				out = append(out, span{"\n", style, nil})
 			case n.SoftLineBreak():
-				out = append(out, span{" ", style, link})
+				out = append(out, span{" ", style, to})
 			}
 		case *ast.String:
-			out = append(out, span{string(clean(string(n.Value))), style, link})
+			out = append(out, span{string(clean(string(n.Value))), style, to})
 		case *ast.CodeSpan:
-			out = append(out, m.code(n, style, link)...)
+			out = append(out, m.code(n, style, to)...)
 		case *ast.Emphasis:
 			inner := style.Italic(true)
 			if n.Level > 1 {
 				inner = style.Bold(true)
 			}
-			out = append(out, m.inline(n, inner, link)...)
+			out = append(out, m.inline(n, inner, to)...)
 		case *east.Strikethrough:
-			out = append(out, m.inline(n, style.Strikethrough(true), link)...)
+			out = append(out, m.inline(n, style.Strikethrough(true), to)...)
 		case *east.TaskCheckBox:
 			mark := "☐ "
 			if n.IsChecked {
 				mark = "☑ "
 			}
-			out = append(out, span{mark, style, ""})
+			out = append(out, span{mark, style, nil})
 		case *ast.Link:
-			out = append(out, linked(m.inline(n, style.Underline(true), webLink(n.Destination)), n.Destination)...)
+			out = append(out, m.link(n, n.Destination, style)...)
 		case *ast.AutoLink:
-			shown := string(clean(string(n.Label(m.source))))
-			out = append(out, span{shown, style.Underline(true), webLink(n.URL(m.source))})
+			shown, address := string(clean(string(n.Label(m.source)))), n.URL(m.source)
+			leads := targetOf(address)
+			if leads != nil && leads.kind == toSession {
+				out = append(out, m.card(leads, "")...)
+				continue
+			}
+			if leads != nil {
+				leads.isWhole = leads.where == shown
+			}
+			out = append(out, span{shown, style.Underline(true), leads})
 		case *ast.Image:
-			out = append(out, span{"Image: ", dim, ""})
-			out = append(out, linked(m.inline(n, style.Underline(true), webLink(n.Destination)), n.Destination)...)
+			if m.from != nil && !m.isInTable(n) {
+				if p := m.image(n); p != nil {
+					m.pictures = append(m.pictures, p)
+					continue
+				}
+			}
+			out = append(out, span{"Image: ", dim, nil})
+			out = append(out, m.link(n, n.Destination, style)...)
 		case *ast.RawHTML:
 			for i := range n.Segments.Len() {
 				segment := n.Segments.At(i)
-				out = append(out, span{string(clean(string(segment.Value(m.source)))), style, link})
+				out = append(out, span{string(clean(string(segment.Value(m.source)))), style, to})
 			}
 		default:
-			out = append(out, m.inline(n, style, link)...)
+			out = append(out, m.inline(n, style, to)...)
 		}
 	}
 	return out
 }
 
-func (m *markdown) code(n *ast.CodeSpan, style lipgloss.Style, link string) []span {
+// isInTable is whether a node is in a table's cell, where a picture has no room.
+func (m *markdown) isInTable(n ast.Node) bool {
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		if p.Kind() == east.KindTableCell {
+			return true
+		}
+	}
+	return false
+}
+
+// image is the picture a Markdown image names, on the web or on the runner's computer.
+func (m *markdown) image(n *ast.Image) *picture {
+	where, alt := string(clean(string(n.Destination))), cleanText(textOf(m.inline(n, plain, nil))).line()
+	if path := pathInAddress(where); path != "" {
+		return m.from.pictureNamed(onRunner, path, alt)
+	}
+	if webLink(n.Destination) == "" {
+		return nil
+	}
+	return m.from.pictureNamed(onWeb, where, alt)
+}
+
+func (m *markdown) code(n *ast.CodeSpan, style lipgloss.Style, to *target) []span {
 	var code strings.Builder
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 		if t, ok := c.(*ast.Text); ok {
@@ -178,16 +252,28 @@ func (m *markdown) code(n *ast.CodeSpan, style lipgloss.Style, link string) []sp
 		}
 	}
 	shown := strings.ReplaceAll(string(clean(code.String())), "\n", " ")
+	if to == nil && m.from != nil {
+		if to = targetInCode(shown); to != nil {
+			if to.kind == toSession {
+				return m.card(to, "")
+			}
+			style = style.Underline(true)
+		}
+	}
 	edge := textIn(fillCode)
-	return []span{{edgeStart, edge, ""}, {shown, style.Background(fillCode.color()), link}, {edgeEnd, edge, ""}}
+	return []span{{edgeStart, edge, nil}, {shown, style.Background(fillCode.color()), to}, {edgeEnd, edge, nil}}
 }
 
-// linked shows where a link goes, unless its text already does.
-func linked(text []span, destination []byte) []span {
-	where := string(clean(string(destination)))
-	var shown strings.Builder
-	for _, s := range text {
-		shown.WriteString(s.text)
+// link shows where a link goes, unless its text already does.
+func (m *markdown) link(n ast.Node, destination []byte, style lipgloss.Style) []span {
+	to := targetOf(destination)
+	if to != nil && to.kind == toSession {
+		return m.card(to, cleanText(textOf(m.inline(n, plain, nil))).line())
+	}
+	text := m.inline(n, style.Underline(true), to)
+	where, shown := string(clean(string(destination))), textOf(text)
+	if to != nil {
+		to.isWhole = shown == where
 	}
 	bare := func(address string) string {
 		_, rest, ok := strings.Cut(address, "://")
@@ -196,10 +282,10 @@ func linked(text []span, destination []byte) []span {
 		}
 		return strings.TrimSuffix(strings.TrimSpace(rest), "/")
 	}
-	if where == "" || bare(where) == bare(shown.String()) {
+	if where == "" || bare(where) == bare(shown) {
 		return text
 	}
-	return append(text, span{" (" + where + ")", dim, ""})
+	return append(text, span{" (" + where + ")", dim, to})
 }
 
 // webLink is an address the terminal can open when the person asks it to, or empty for any other

@@ -78,7 +78,7 @@ Check off a slice here when its "done when" is true.
 
 - [ ] [H1. The TUI](43-H1-TheTUI.md): UI, 3 sessions, needs you
 - [x] [H2. Writing prompts in the TUI](44-H2-WritingPromptsInTheTUI.md): UI, 1–2 sessions
-- [ ] [H3. Images, files, and links in the TUI](45-H3-ImagesFilesAndLinksInTheTUI.md): UI, 1–2 sessions
+- [x] [H3. Images, files, and links in the TUI](45-H3-ImagesFilesAndLinksInTheTUI.md): UI, 1–2 sessions
 - [ ] [H4. Alerts, notices, and the list in the TUI](46-H4-AlertsNoticesAndTheListInTheTUI.md): UI, 1 session
 - [ ] [H5. Setup and settings in the TUI](47-H5-SetupAndSettingsInTheTUI.md): Mixed, 1–2 sessions, needs you
 

@@ -14,6 +14,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/yuin/goldmark v1.8.5
 	golang.org/x/crypto v0.53.0
+	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0
 )

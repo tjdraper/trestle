@@ -40,9 +40,11 @@ func drawn(tr *transcript, width int) string {
 	return strings.Join(rows, "\n")
 }
 
+func drawMarkdown(text string, width int) []row { return (*elements)(nil).markdown(text, width, false) }
+
 func drawnMarkdown(text string, width int) string {
 	var rows []string
-	for _, r := range drawMarkdown(text, width, false) {
+	for _, r := range drawMarkdown(text, width) {
 		rows = append(rows, strings.TrimRight(plainText(r.text), " "))
 	}
 	return strings.Join(rows, "\n")

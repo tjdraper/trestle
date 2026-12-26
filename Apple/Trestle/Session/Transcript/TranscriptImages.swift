@@ -6,8 +6,8 @@ import TrestleKit
 @MainActor
 final class TranscriptImages {
     static let types: Set = ["image/png", "image/jpeg", "image/gif", "image/webp"]
-    /// The same limit as an image attached to a prompt (§9 of the plan).
-    static let limit = 5 * 1024 * 1024
+    /// The largest image that's drawn, well past a screenshot of a large screen.
+    static let limit = 50 * 1024 * 1024
     private let session = URLSession(configuration: .ephemeral, delegate: SameHostRedirects(), delegateQueue: nil)
 
     /// The bridge's `imageLoaded` or `imageFailed` message for the request.
@@ -25,7 +25,7 @@ final class TranscriptImages {
             }
             let mimeType = (http.mimeType ?? "").lowercased()
             guard Self.types.contains(mimeType) else { return failed("That isn't a PNG, JPEG, GIF, or WebP image.") }
-            guard data.count <= Self.limit else { return failed("The image is larger than 5 MB.") }
+            guard data.count <= Self.limit else { return failed("The image is larger than 50 MB.") }
             return .object([
                 "type": .string("imageLoaded"), "requestId": .string(requestId),
                 "data": .string(data.base64EncodedString()), "mimeType": .string(mimeType),

@@ -37,7 +37,9 @@ var helpGroups = []helpGroup{
 	}},
 	{"In the transcript", [][2]string{
 		{"↑ ↓", "move between messages and tool calls"},
-		{"Enter", "show a tool call’s output and diff, or hide it"},
+		{"Enter", "show a tool call’s output and diff, or hide it, and open what a message names"},
+		{"o", "list the files, links, images, and sessions something names, to open, save, or copy"},
+		{"Click", "open an image, a file, a link, or another session"},
 		{"y", "copy"},
 		{"g, G", "the start or the end"},
 	}},
@@ -50,6 +52,7 @@ var helpGroups = []helpGroup{
 		{"f", "show only one runner, or one project’s folder"},
 		{"p, u, a", "pin, mark read or unread, or archive, and back"},
 		{"r, d", "rename, or delete"},
+		{"i", "see where images load from without asking, and take any out"},
 		{"c", "pair with another computer’s runner"},
 		{"q", "quit, as Ctrl+Q does anywhere"},
 	}},

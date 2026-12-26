@@ -81,6 +81,8 @@ type session struct {
 	// seeking is how far down the whole session the scroll bar was dragged to, from 0 to 1, while
 	// what's there loads.
 	seeking *float64
+	// downloads are files being read from another computer, for something a person chose.
+	downloads []*download
 }
 
 type sessionOpened struct {
@@ -563,6 +565,10 @@ func isConfirming(r request) bool {
 
 // escape stops the turn when pressed twice.
 func (s *session) escape() tea.Cmd {
+	if n := len(s.downloads); n > 0 {
+		s.stopDownload(s.downloads[n-1])
+		return nil
+	}
 	if !s.busy() {
 		s.notice = ""
 		return nil
@@ -646,7 +652,13 @@ func (s *session) transcriptKey(name string) tea.Cmd {
 		return nil
 	}
 	switch name {
-	case "tab", "esc", "i":
+	case "esc":
+		if len(s.downloads) > 0 {
+			return s.escape()
+		}
+		s.view.selected = ""
+		s.focus = onComposer
+	case "tab", "i":
 		s.view.selected = ""
 		s.focus = onComposer
 	case "up", "k":
@@ -663,8 +675,15 @@ func (s *session) transcriptKey(name string) tea.Cmd {
 		s.view.selectNext(0)
 	case "enter", "space":
 		if it := s.view.selectedItem(); it != nil {
+			if !it.expands() {
+				return s.chooseFrom(it, s.choose)
+			}
 			s.view.expanded[it.id] = !s.view.expanded[it.id]
 			s.view.selectNext(0)
+		}
+	case "o":
+		if it := s.view.selectedItem(); it != nil {
+			return s.chooseFrom(it, s.menuFor)
 		}
 	case "y", "c":
 		if it := s.view.selectedItem(); it != nil {

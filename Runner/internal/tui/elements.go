@@ -13,6 +13,12 @@ import (
 type elements struct {
 	// folder is where the session runs, left out of the paths in its tool calls' titles.
 	folder string
+	// around is the app's part of drawing, or nil before it's open there.
+	around *around
+	// pictures are those met so far, by what they are.
+	pictures map[string]*picture
+	// watching is what the item being drawn depends on besides itself.
+	watching []func() string
 }
 
 // failedOutput is how many lines of a failed tool's output show without expanding it.
@@ -73,7 +79,7 @@ func (e *elements) message(it *item, width int) []row {
 	var out []row
 	for i := range it.parts {
 		if p := &it.parts[i]; p.block == nil {
-			out = append(out, drawMarkdown(string(p.text), width, it.fromUser)...)
+			out = append(out, e.markdown(string(p.text), width, it.fromUser)...)
 		} else {
 			out = append(out, e.block(p.block, width)...)
 		}
@@ -87,6 +93,9 @@ func (e *elements) block(b *contentBlock, width int) []row {
 	case "text":
 		return words(plain, string(b.Text), width)
 	case "image":
+		if p := e.pictureOf(b); p != nil {
+			return e.picture(p, width)
+		}
 		facts := []string{"Image"}
 		if t := b.Meta.Trestle; t.Size > 0 {
 			if t.Width > 0 {
@@ -100,6 +109,11 @@ func (e *elements) block(b *contentBlock, width int) []row {
 		if name == "" {
 			name = b.URI.line()
 		}
+		if to := targetOf([]byte(b.URI)); to != nil {
+			r := textRow(button(cut("⎘ "+name, width-2)))
+			r.targets = []placedTarget{{0, r.to, to}}
+			return []row{r}
+		}
 		return quiet("⎘ " + name)
 	case "resource":
 		if b.Resource != nil {
@@ -112,7 +126,7 @@ func (e *elements) block(b *contentBlock, width int) []row {
 // unknown is the plain element for content this version doesn't know: its kind and its JSON.
 func (e *elements) unknown(kind cleanText, raw json.RawMessage, width int) []row {
 	name := strings.ReplaceAll(kind.line(), "`", "'")
-	return drawMarkdown("Unknown content: `"+name+"`\n\n"+fenced("json", string(clean(prettyJSON(raw)))), width, false)
+	return (*elements)(nil).markdown("Unknown content: `"+name+"`\n\n"+fenced("json", string(clean(prettyJSON(raw)))), width, false)
 }
 
 // fenced is a code block whose fence is longer than any in the code, so the code can't end it.
@@ -206,11 +220,13 @@ func (e *elements) toolCall(it *item, width int, expanded bool) []row {
 		}
 		if diffs == 0 {
 			for _, l := range it.tool.locations {
-				where := l.Path.line()
+				path := l.Path.line()
+				where := path
 				if l.Line != nil {
 					where += fmt.Sprintf(":%d", *l.Line)
 				}
-				facts = append(facts, words(dim, where, inside)...)
+				to := &target{kind: toFile, where: path}
+				facts = append(facts, flow([]span{{where, dim.Underline(true), to}}, inside, atWords)...)
 			}
 		}
 		body = append(facts, body...)
@@ -282,7 +298,7 @@ func drawDiff(c toolContent, width int, folder string) (rows []row, added, remov
 func (e *elements) planEntries(it *item, width int) []row {
 	out := []row{textRow(bold.Render("Plan"))}
 	if it.planText != "" {
-		return append(out, drawMarkdown(string(it.planText), width, false)...)
+		return append(out, e.markdown(string(it.planText), width, false)...)
 	}
 	for _, entry := range it.plan {
 		mark, style := dim.Render("○"), plain

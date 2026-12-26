@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -67,6 +68,8 @@ type block struct {
 	rows    []string
 	panes   []*pane
 	presses []press
+	// pictures are drawn over the rows.
+	pictures []placedPicture
 }
 
 func blockOf(rows ...string) block { return block{rows: rows} }
@@ -88,6 +91,10 @@ func (b *block) take(other block, x, y int) {
 	for _, p := range other.presses {
 		p.x, p.y = p.x+x, p.y+y
 		b.presses = append(b.presses, p)
+	}
+	for _, p := range other.pictures {
+		p.x, p.y, p.clip = p.x+x, p.y+y, p.clip.Add(image.Pt(x, y))
+		b.pictures = append(b.pictures, p)
 	}
 }
 

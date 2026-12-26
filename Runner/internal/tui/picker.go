@@ -39,7 +39,9 @@ type pickerRow struct {
 
 // picker chooses one of a list's rows, narrowed by typing.
 type picker struct {
-	title  string
+	title string
+	// about is said under the title, such as the whole of a link's address.
+	about  string
 	input  textinput.Model
 	rows   []pickerRow
 	cursor int
@@ -156,7 +158,11 @@ func (p *picker) hints() string {
 
 func (p *picker) view(width, height int) block {
 	p.input.SetWidth(max(width-lipgloss.Width(p.title)-4, 10))
-	out := blockOf(bold.Render(p.title)+"  "+p.input.View(), "")
+	out := blockOf(bold.Render(p.title) + "  " + p.input.View())
+	if p.about != "" {
+		out.add(rowTexts(words(dim, p.about, width))...)
+	}
+	out.add("")
 	inside := width - barWidth
 	var rows []row
 	for i, r := range p.matching() {
@@ -169,7 +175,7 @@ func (p *picker) view(width, height int) block {
 	if len(rows) == 0 {
 		rows = []row{textRow(dim.Render("  Nothing matches."))}
 	}
-	out.stack(p.scrolled.fitting("picker", rows, width, height-2))
+	out.stack(p.scrolled.fitting("picker", rows, width, height-len(out.rows)))
 	return out
 }
 

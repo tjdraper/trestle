@@ -11,8 +11,8 @@
 // following no redirect to another host, and never by the web view (§10 of the plan).
 class TranscriptImages {
 public:
-    // The same limit as an image attached to a prompt (§9 of the plan).
-    static constexpr qint64 limit = 5LL * 1024 * 1024;
+    // The largest image that's drawn, well past a screenshot of a large screen.
+    static constexpr qint64 limit = 50LL * 1024 * 1024;
 
     [[nodiscard]] static bool draws(const QString& mimeType);
     // Whether an image at `address` may be fetched, for one first asked for at `origin`.

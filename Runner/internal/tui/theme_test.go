@@ -93,7 +93,24 @@ func TestOnlyATerminalThatAnswersIsAskedForTrueColor(t *testing.T) {
 	_, again := a.Update(tea.TerminalVersionMsg{Name: "foot(1.25)"})
 
 	// Assert
-	if cmd == nil || again != nil {
-		t.Errorf("asked: %v, and with every color already: %v", cmd != nil, again != nil)
+	// Both also ask how it draws images.
+	if first, second := asks(cmd), asks(again); first != 3 || second != 1 {
+		t.Errorf("asked %d questions, and %d with every color already", first, second)
 	}
+}
+
+// asks is how many messages a command comes to.
+func asks(cmd tea.Cmd) int {
+	if cmd == nil {
+		return 0
+	}
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok {
+		return 1
+	}
+	n := 0
+	for _, each := range batch {
+		n += asks(each)
+	}
+	return n
 }

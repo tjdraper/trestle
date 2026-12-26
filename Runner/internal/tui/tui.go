@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -33,6 +34,15 @@ type Env struct {
 	CopyBoth bool
 	// ReadClipboard looks in this computer's clipboard for files or an image. It's nil over SSH.
 	ReadClipboard func(ctx context.Context) (Clipping, error)
+	// Open opens a file or an address in the app this computer has for it, and Reveal shows a file in
+	// its folder. They're nil where that would show on another screen, or none.
+	Open   func(ctx context.Context, what string) error
+	Reveal func(ctx context.Context, path string) error
+	// Files is a folder for files read to be opened, and TrustedImages a file for where images load
+	// from without asking.
+	Files, TrustedImages string
+	// Web is how images on the web are fetched.
+	Web http.RoundTripper
 	// Build is the app's build, or empty for one that isn't a release.
 	Build string
 	// DeviceName names this computer's runner until it answers.
@@ -43,6 +53,10 @@ type Env struct {
 func Run(ctx context.Context, env Env) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if env.Web == nil {
+		env.Web = webTransport()
+	}
+	clearOldFiles(env.Files)
 	_, err := tea.NewProgram(newApp(ctx, env), tea.WithContext(ctx), tea.WithInput(env.Stdin), tea.WithOutput(env.Stdout)).Run()
 	_, _ = io.WriteString(env.Stdout, ansi.SetPointerShape("default"))
 	if err != nil && ctx.Err() == nil {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image"
 	"strings"
 	"time"
 
@@ -116,7 +117,7 @@ func (s *session) hints() string {
 	case s.focus == onTranscript && s.draft != nil:
 		return "↑↓ move · ⏎ change · Tab prompt · ^G help"
 	case s.focus == onTranscript:
-		return "↑↓ move · ⏎ expand · y copy · Tab prompt · ^G help"
+		return s.transcriptHints()
 	case len(s.prompt.completions()) > 0:
 		return "↑↓ choose · Tab complete · Esc hide"
 	case s.prompt.chosen >= 0:
@@ -137,6 +138,14 @@ func (s *session) hints() string {
 		return "⏎ send · ^J new line · ^C clear · ^Y copy · ^S model · ^G help"
 	}
 	return "⏎ send · ⇧Tab mode · ^S model · Tab transcript · ^N next tab · ^G help"
+}
+
+func (s *session) transcriptHints() string {
+	does := "⏎ expand · o open"
+	if it := s.view.selectedItem(); it != nil && !it.expands() {
+		does = "⏎ open"
+	}
+	return "↑↓ move · " + does + " · y copy · Tab prompt · ^G help"
 }
 
 // widestText keeps lines short enough to read in a wide terminal. The rest is left as margin on
@@ -168,7 +177,8 @@ func (s *session) draw(width, height int) block {
 	for i := range status {
 		status[i] = strings.Repeat(" ", gutter) + status[i]
 	}
-	above := max(height-len(bottom.rows)-1-len(status), 1)
+	downloads := s.drawDownloads(column - boxWidth).movedRight(gutter)
+	above := max(height-len(bottom.rows)-1-len(status)-len(downloads.rows), 1)
 	if s.draft != nil {
 		out := s.drawDraft(column-boxWidth, above).movedRight(gutter)
 		out.add("")
@@ -197,7 +207,13 @@ func (s *session) draw(width, height int) block {
 	for y, text := range rows {
 		out.add(withBar(strings.Repeat(" ", margin)+text, bar, y, width))
 	}
+	for _, placed := range v.placed {
+		placed.x += margin
+		placed.clip = image.Rect(0, 0, width, v.height)
+		out.pictures = append(out.pictures, placed)
+	}
 	out.add("")
+	out.stack(downloads.movedRight(margin))
 	for _, text := range status {
 		out.add(strings.Repeat(" ", margin) + text)
 	}

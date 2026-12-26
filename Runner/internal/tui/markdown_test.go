@@ -14,7 +14,7 @@ func TestMarkdownFitsItsWidth(t *testing.T) {
 		"| Name | What it does when it is described at length |\n| --- | --- |\n| `a` | " + strings.Repeat("words ", 20) + "|\n\n```\n" + strings.Repeat("x", 90) + "\n```\n\nhttps://example.com/" + strings.Repeat("a", 90)
 	for width := 10; width < 120; width++ {
 		// Act
-		rows := drawMarkdown(source, width, false)
+		rows := drawMarkdown(source, width)
 
 		// Assert
 		for _, r := range rows {
@@ -59,7 +59,7 @@ func TestLinksShowWhereTheyGoAndOnlyWebOnesOpen(t *testing.T) {
 		{"[x](javascript:alert)", "x (javascript:alert)", false},
 	} {
 		// Act
-		rows := drawMarkdown(c.source, 80, false)
+		rows := drawMarkdown(c.source, 80)
 
 		// Assert
 		if got := plainText(rows[0].text); got != c.shows {

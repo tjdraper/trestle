@@ -132,6 +132,10 @@ func runTUI(ctx context.Context) error {
 		case <-ctx.Done():
 		}
 	}()
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
 	return tui.Run(ctx, tui.Env{
 		Stdin:         os.Stdin,
 		Stdout:        os.Stdout,
@@ -144,6 +148,10 @@ func runTUI(ctx context.Context) error {
 		CopyBoth:      tui.ScreenMayBeElsewhere(),
 		ReadClipboard: tui.ClipboardReader(),
 		DeviceName:    deviceName(),
+		Open:          tui.SystemOpener(),
+		Reveal:        tui.SystemRevealer(),
+		Files:         filepath.Join(cache, "trestle-terminal"),
+		TrustedImages: filepath.Join(dataDir, "terminal-images.json"),
 	})
 }
 

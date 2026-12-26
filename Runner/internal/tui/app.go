@@ -42,6 +42,12 @@ type app struct {
 	helped scroller
 
 	theme theme
+	// around is what every session's transcript draws with.
+	around *around
+	// pictures are where they were last drawn, and drawsMore whether a frame for the rest of one is on
+	// its way.
+	pictures  []placedPicture
+	drawsMore bool
 	// panes and presses are what the mouse can act on, where they were last drawn.
 	panes     []*pane
 	presses   []press
@@ -67,6 +73,7 @@ func newApp(ctx context.Context, env Env) *app {
 	a := &app{ctx: ctx, env: env, news: make(chan tea.Msg), focused: true, width: 80, height: 24, lock: newLockScreen(env.Keys)}
 	links[0].send = a.news
 	a.links, a.dashboard = links, newDashboard(links)
+	a.around = &around{env: &a.env, trusted: readTrustedImages(env.TrustedImages), describeLink: a.describeLink}
 	return a
 }
 
@@ -102,7 +109,8 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	if _, ok := msg.(tea.TerminalVersionMsg); ok {
-		return a, a.theme.askForTrueColor()
+		// Apple's Terminal, which gives no version, could print the questions this asks.
+		return a, tea.Batch(a.theme.askForTrueColor(), tea.RequestImageSupport)
 	}
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
@@ -173,15 +181,25 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = a.released(msg)
 	case edgeTick:
 		cmd = a.pastEdge()
+	case tea.ImageSupportMsg:
+		a.around.images = msg
 	default:
 		cmd = a.result(msg)
 	}
 	for _, s := range a.open {
+		s.view.elements.around = a.around
 		if s.draft != nil {
 			s.settleDraft()
 		}
 	}
-	return a, tea.Batch(cmd, a.updateReading())
+	return a, tea.Batch(cmd, a.updateReading(), a.tendPictures())
+}
+
+func (a *app) tendPictures() tea.Cmd {
+	if a.showing == nil || a.lock != nil {
+		return nil
+	}
+	return a.showing.tendPictures()
 }
 
 // updateReading marks only the session on screen, in the window in use, as being read.
@@ -195,6 +213,8 @@ func (a *app) updateReading() tea.Cmd {
 
 func (a *app) fromRunner(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case moreStrips:
+		a.drawsMore = false
 	case linkUp:
 		l := msg.link
 		if msg.run != l.run {
@@ -297,6 +317,18 @@ func (a *app) result(msg tea.Msg) tea.Cmd {
 		return a.tookPairing(msg)
 	case openSession:
 		return a.show(msg.entry)
+	case openLink:
+		if e := a.follow(msg); e != nil {
+			return a.show(*e)
+		}
+	case pictureArrived:
+		return msg.session.pictureArrived(msg)
+	case pictureFitted:
+		msg.take()
+	case downloaded:
+		return msg.session.tookDownload(msg)
+	case used:
+		msg.session.say(msg.said, msg.err != nil)
 	case foldersListed:
 		msg.take()
 	case searchDue:
@@ -401,6 +433,10 @@ func (a *app) close(s *session) tea.Cmd {
 		s.say("The session is starting.", false)
 		return nil
 	}
+	for _, d := range s.downloads {
+		d.stop()
+	}
+	s.downloads = nil
 	i := slices.Index(a.open, s)
 	a.open = slices.Delete(a.open, i, i+1)
 	a.showing = nil
@@ -518,6 +554,9 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 		case name == "?" && !a.dashboard.searching:
 			a.help = true
 			return nil
+		case name == "i" && !a.dashboard.searching:
+			a.pickTrusted()
+			return nil
 		}
 	}
 	return a.dashboard.key(msg)
@@ -619,7 +658,7 @@ func (a *app) draw() []string {
 	screen.add("")
 	screen.stack(body)
 	screen.add("", spread("  "+drawHints(hints), dim.Render(a.said)+"  ", a.width))
-	a.panes, a.presses = screen.panes, screen.presses
+	a.panes, a.presses, a.pictures = screen.panes, screen.presses, screen.pictures
 	return screen.rows[:min(len(screen.rows), max(a.height, 1))]
 }
 
@@ -634,7 +673,22 @@ func (a *app) View() tea.View {
 	for i := range rows {
 		rows[i] = cut(rows[i], a.width)
 	}
-	v := tea.NewView(a.theme.paint(strings.Join(rows, "\n")))
+	screen := a.theme.paint(strings.Join(rows, "\n"))
+	if a.around.images.Protocol == tea.ImageProtocolSixel {
+		screen = unlikeEachOther(screen)
+	}
+	v := tea.NewView(screen)
+	var more bool
+	if v.Images, more = images(a.pictures); more && !a.drawsMore {
+		a.drawsMore = true
+		// Only drawing finds out what's left to draw, and it can't return a command.
+		time.AfterFunc(nextStripsIn, func() {
+			select {
+			case a.news <- moreStrips{}:
+			case <-a.ctx.Done():
+			}
+		})
+	}
 	v.AltScreen, v.ReportFocus, v.MouseMode = true, true, tea.MouseModeAllMotion
 	v.WindowTitle = "Trestle"
 	if a.showing != nil {

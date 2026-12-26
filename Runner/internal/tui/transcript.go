@@ -80,9 +80,10 @@ type contentBlock struct {
 	} `json:"resource"`
 	Meta struct {
 		Trestle struct {
-			Size   int `json:"size"`
-			Width  int `json:"width"`
-			Height int `json:"height"`
+			ImageID string `json:"imageId"`
+			Size    int    `json:"size"`
+			Width   int    `json:"width"`
+			Height  int    `json:"height"`
 		} `json:"trestle"`
 	} `json:"_meta"`
 	raw json.RawMessage

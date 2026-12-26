@@ -28,6 +28,8 @@ type transcriptView struct {
 	selected string
 	// onScreen is what view last drew on each row.
 	onScreen []spot
+	// placed are the pictures view last drew room for, by their first row on the screen.
+	placed []placedPicture
 }
 
 type drawnItem struct {
@@ -35,6 +37,9 @@ type drawnItem struct {
 	width    int
 	expanded bool
 	rows     []row
+	// watching is what else it was drawn from, and stamp what that was.
+	watching []func() string
+	stamp    string
 }
 
 func newTranscriptView() *transcriptView {
@@ -80,8 +85,10 @@ func (v *transcriptView) runsOn(before, it *item) bool {
 func (v *transcriptView) rows(items []*item, i int) []row {
 	it := items[i]
 	d, ok := v.drawn[it]
-	if !ok || d.version != it.version || d.width != v.width || d.expanded != v.expanded[it.id] {
-		d = drawnItem{it.version, v.width, v.expanded[it.id], v.elements.draw(it, v.width, v.expanded[it.id])}
+	if !ok || d.version != it.version || d.width != v.width || d.expanded != v.expanded[it.id] || d.stamp != stampOf(d.watching) {
+		v.elements.watching = nil
+		rows := v.elements.draw(it, v.width, v.expanded[it.id])
+		d = drawnItem{it.version, v.width, v.expanded[it.id], rows, v.elements.watching, stampOf(v.elements.watching)}
 		v.drawn[it] = d
 	}
 	rows := make([]row, 0, len(d.rows)+1)
@@ -97,8 +104,7 @@ func (v *transcriptView) rows(items []*item, i int) []row {
 			r = r.filled(fillPrompt, v.width+1)
 			// The fill's first cell is half as wide, and a bar where there are no fills.
 			r.text = edge + textIn(fillPrompt).Render(edgeStart) + strings.Replace(r.text, " ", "", 1)
-			r.from, r.to = r.from+1, r.to+1
-			rows = append(rows, r)
+			rows = append(rows, r.shifted(1))
 		}
 		return rows
 	}
@@ -199,12 +205,15 @@ func (v *transcriptView) lastTop(items []*item) (index, row int) {
 func (v *transcriptView) view() []string {
 	items := v.shown()
 	out := make([]string, 0, v.height)
-	v.onScreen = v.onScreen[:0]
+	v.onScreen, v.placed = v.onScreen[:0], nil
 	if len(items) > 0 {
 		i, from := v.top(items)
 		for ; i < len(items) && len(out) < v.height; i++ {
 			rows := v.rows(items, i)
 			for ; from < len(rows) && len(out) < v.height; from++ {
+				if p := rows[from].picture; p != nil && (p.at == 0 || from == 0 || len(out) == 0) {
+					v.placed = append(v.placed, placedPicture{pictureRow: *p, x: rows[from].from, y: len(out) - p.at})
+				}
 				out = append(out, rows[from].text)
 				v.onScreen = append(v.onScreen, spot{item: items[i].id, row: from})
 			}
@@ -365,3 +374,12 @@ func (v *transcriptView) selectNext(by int) (atStart bool) {
 }
 
 func (v *transcriptView) selectedItem() *item { return v.byID[v.selected] }
+
+// expands is whether an item has more to show than it does at first.
+func (it *item) expands() bool {
+	switch it.kind {
+	case itemThought, itemTool, itemCompaction:
+		return true
+	}
+	return false
+}

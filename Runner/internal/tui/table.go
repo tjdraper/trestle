@@ -32,7 +32,7 @@ func (m *markdown) table(n *east.Table, width int, style lipgloss.Style) []row {
 		cells := make([][]span, len(t.align))
 		i := 0
 		for c := r.FirstChild(); c != nil && i < len(cells); c = c.NextSibling() {
-			cells[i] = m.inline(c, cellStyle, "")
+			cells[i] = m.spans(c, cellStyle)
 			i++
 		}
 		if isHead {
@@ -119,6 +119,7 @@ func (t table) drawRow(cells [][]span, widths []int) (rows []row, isTall bool) {
 	}
 	for y := range height {
 		var line strings.Builder
+		var targets []placedTarget
 		for i, w := range widths {
 			if i > 0 {
 				line.WriteString(strings.Repeat(" ", columnGap))
@@ -137,9 +138,12 @@ func (t table) drawRow(cells [][]span, widths []int) (rows []row, isTall bool) {
 			if i == len(widths)-1 {
 				after = 0
 			}
+			targets = append(targets, c.shifted(ansi.StringWidth(line.String())+before).targets...)
 			line.WriteString(strings.Repeat(" ", before) + c.text + strings.Repeat(" ", after))
 		}
-		rows = append(rows, textRow(line.String()))
+		r := textRow(line.String())
+		r.targets = targets
+		rows = append(rows, r)
 	}
 	return rows, height > 1
 }
