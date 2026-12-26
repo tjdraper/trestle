@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -54,6 +56,13 @@ func answerProblem(err error) (text string, isProblem bool) {
 }
 
 func errorText(err error) string { return clean(err.Error()).line() }
+
+// sentence is an error said on its own.
+func sentence(err error) string {
+	text := errorText(err)
+	r, size := utf8.DecodeRuneInString(text)
+	return string(unicode.ToUpper(r)) + text[size:] + "."
+}
 
 type permissionDetails struct {
 	ToolCall struct {

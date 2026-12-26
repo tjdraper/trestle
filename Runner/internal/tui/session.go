@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -37,6 +38,8 @@ type session struct {
 	prompt  composer
 	focus   focus
 	panel   panel
+	// settings is the list of options while it's open, which each option's own picker goes back to.
+	settings *picker
 
 	state         string
 	turnStartedAt *time.Time
@@ -44,6 +47,13 @@ type session struct {
 	queued        int
 	background    int
 	failure       *problem
+
+	// draft is set until the session has started.
+	draft *draft
+	// changes are the choices the next prompt makes before it's sent.
+	changes []change
+	// suggestion is the prompt the harness predicts comes next.
+	suggestion string
 
 	acp       sessionACP
 	used      int
@@ -103,17 +113,11 @@ type sessionFailed struct {
 func newSession(link *runnerLink, s summary) *session {
 	screen := &session{link: link, id: s.SessionID, summary: s, view: newTranscriptView(), prompt: newComposer()}
 	screen.state, screen.turnStartedAt, screen.failure = s.State, s.TurnStartedAt, s.Error
-	screen.prompt.commands = screen.offeredCommands()
-	return screen
-}
-
-func (s *session) offeredCommands() []slashCommand {
-	for _, l := range s.link.lines {
-		if l.LineID == s.summary.LineID {
-			return l.Offered.Commands
-		}
+	if l := screen.line(); l != nil {
+		screen.prompt.commands = l.Offered.Commands
 	}
-	return nil
+	screen.prompt.find = screen.findFiles
+	return screen
 }
 
 func (s *session) disconnected() {
@@ -124,7 +128,7 @@ func (s *session) busy() bool { return s.state == "running" || s.state == "waiti
 
 // open follows the session, from where it left off when it already has some of it.
 func (s *session) open() tea.Cmd {
-	if s.link.client == nil {
+	if s.link.client == nil || s.draft != nil {
 		return nil
 	}
 	params := map[string]any{"sessionId": s.id, "tail": tailSize, "reading": s.reading}
@@ -174,7 +178,7 @@ func (s *session) take(answer opened) {
 		s.view.restart(answer.Earlier, answer.EarlierSize)
 		s.view.opened(answer.Session.Title.line())
 		s.seeking = nil
-		s.requests = nil
+		s.requests, s.suggestion = nil, ""
 	}
 	s.summary, s.acp = answer.Session, answer.ACP
 	s.state, s.turnStartedAt, s.failure = answer.Session.State, answer.Session.TurnStartedAt, answer.Session.Error
@@ -276,6 +280,11 @@ func (s *session) controlUpdate(p sessionNews) {
 		Size          int            `json:"size"`
 		ModeID        string         `json:"currentModeId"`
 		ConfigOptions []configOption `json:"configOptions"`
+		Suggestions   []struct {
+			Prompt []struct {
+				Text cleanText `json:"text"`
+			} `json:"prompt"`
+		} `json:"suggestions"`
 	}
 	if json.Unmarshal(p.Update, &u) != nil {
 		return
@@ -291,7 +300,22 @@ func (s *session) controlUpdate(p sessionNews) {
 		}
 	case "config_option_update":
 		s.acp.ConfigOptions = u.ConfigOptions
+	case "prompt_suggestions_update":
+		s.suggestion = ""
+		if len(u.Suggestions) > 0 {
+			for _, part := range u.Suggestions[0].Prompt {
+				s.suggestion += string(part.Text)
+			}
+		}
 	}
+}
+
+// suggested is the suggestion to show, which needs an empty box and nothing else to answer.
+func (s *session) suggested() string {
+	if s.prompt.area.Value() != "" || len(s.prompt.files) > 0 || len(s.requests) > 0 || s.state == "heldByTerminal" {
+		return ""
+	}
+	return strings.TrimSpace(s.suggestion)
 }
 
 // settleFocus puts the keyboard on a new request only while the prompt box is empty, so typing is
@@ -413,7 +437,13 @@ func (s *session) key(msg tea.KeyPressMsg) tea.Cmd {
 		done, cmd := open.key(msg)
 		// Picking a row can open the next panel in this one's place.
 		if done && s.panel == open {
+			if open == panel(s.settings) {
+				s.settings = nil
+			}
 			s.panel = nil
+			if s.settings != nil {
+				s.panel = s.settings
+			}
 			s.settleFocus()
 		}
 		return cmd
@@ -423,10 +453,12 @@ func (s *session) key(msg tea.KeyPressMsg) tea.Cmd {
 		s.pickSettings()
 		return nil
 	case "ctrl+f":
-		s.panel = newFilePrompt(func(path string) { s.prompt.files = append(s.prompt.files, path) })
+		s.panel = newFilePrompt(func(path string) { s.attach(path) })
 		return nil
 	case "ctrl+t":
 		return s.takeOver()
+	case "ctrl+r":
+		return msgCmd(newSessionWanted{like: s})
 	}
 
 	if s.focus == onRequest && len(s.requests) > 0 {
@@ -454,7 +486,15 @@ func (s *session) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "shift+down":
 		return s.scroll(1)
 	}
+	if name == "ctrl+v" {
+		// What Muxy sends for a paste when the clipboard holds only an image.
+		s.focus = onComposer
+		return msgCmd(lookInClipboard{session: s})
+	}
 	if s.focus == onTranscript {
+		if s.draft != nil {
+			return s.draftKey(name)
+		}
 		return s.transcriptKey(name)
 	}
 
@@ -467,8 +507,13 @@ func (s *session) key(msg tea.KeyPressMsg) tea.Cmd {
 			s.say("There’s no prompt to copy or bring back.", false)
 		}
 		return nil
-	case "tab":
-		if len(s.prompt.matching()) == 0 {
+	case "tab", "right":
+		if text := s.suggested(); text != "" {
+			s.prompt.area.SetValue(text)
+			s.prompt.area.MoveToEnd()
+			return nil
+		}
+		if name == "tab" && !s.prompt.takes() {
 			if len(s.requests) > 0 {
 				s.focus = onRequest
 			} else {
@@ -480,11 +525,20 @@ func (s *session) key(msg tea.KeyPressMsg) tea.Cmd {
 		s.pickMode()
 		return nil
 	case "esc":
-		if len(s.prompt.matching()) == 0 {
+		switch {
+		case s.prompt.takes():
+		case s.suggested() != "" && !s.busy():
+			s.suggestion = ""
+			return nil
+		default:
 			return s.escape()
 		}
 	case "enter":
-		if len(s.prompt.matching()) == 0 {
+		switch {
+		case s.prompt.takes():
+		case s.prompt.isInFence():
+			return s.prompt.insert("\n")
+		default:
 			return s.send()
 		}
 	}
@@ -632,7 +686,27 @@ func (s *session) paste(text string) tea.Cmd {
 		return nil
 	}
 	s.focus = onComposer
-	return s.prompt.paste(text)
+	if files := droppedFiles(text); len(files) > 0 {
+		s.attach(files...)
+		return nil
+	}
+	switch {
+	case text == "":
+		// A terminal pastes nothing when the clipboard holds only what isn't text.
+		return msgCmd(lookInClipboard{session: s})
+	case mayBeFileNames(text):
+		return msgCmd(lookInClipboard{s, text})
+	case namesFilesElsewhere(text):
+		return tea.Batch(s.prompt.insert(text), msgCmd(pathNotHere{s}))
+	}
+	return s.prompt.insert(text)
+}
+
+func (s *session) attach(paths ...string) {
+	s.notice = ""
+	if err := s.prompt.attach(paths...); err != nil {
+		s.say(sentence(err), true)
+	}
 }
 
 func (s *session) answered(msg answered) {

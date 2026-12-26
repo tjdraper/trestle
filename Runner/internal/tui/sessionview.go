@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func elapsed(since *time.Time) string {
@@ -17,10 +19,13 @@ func elapsed(since *time.Time) string {
 	return fmt.Sprintf(" %d:%02d", int(d.Minutes()), int(d.Seconds())%60)
 }
 
-// status is the row between the transcript and the prompt box.
-func (s *session) status(width int) string {
+// status is what's between the transcript and the prompt box: one row, unless there's more to say than
+// fits in it.
+func (s *session) status(width int) []string {
 	state := ""
 	switch {
+	case s.draft != nil && s.draft.starting:
+		state = "◐ Starting…"
 	case s.link.client == nil:
 		state = red.Render("○ Reconnecting to " + s.link.name + "…")
 	case s.opening && !s.loaded:
@@ -47,17 +52,25 @@ func (s *session) status(width int) string {
 	}
 	right := ""
 	if s.notice != "" {
-		right = dim.Render(cut(s.notice, width))
+		style := dim
 		if s.isProblem {
-			right = red.Render(cut(s.notice, width))
+			style = red
 		}
+		if room := width - ansi.StringWidth(state); ansi.StringWidth(s.notice)+4 > room {
+			var rows []string
+			if state != "" {
+				rows = append(rows, padded(state, width))
+			}
+			return append(rows, rowTexts(words(style, s.notice, width))...)
+		}
+		right = style.Render(s.notice)
 	} else if !s.view.following {
 		right = dim.Render("↓ more below")
 	}
 	if state == "" {
-		return padded(right, width)
+		return []string{padded(right, width)}
 	}
-	return spread(state, right, width)
+	return []string{spread(state, right, width)}
 }
 
 // footer names the session's options, with where it runs.
@@ -100,12 +113,25 @@ func (s *session) hints() string {
 		return s.panel.hints()
 	case s.focus == onRequest && len(s.requests) > 0:
 		return s.requests[0].hints() + " · Tab transcript"
+	case s.focus == onTranscript && s.draft != nil:
+		return "↑↓ move · ⏎ change · Tab prompt · ^G help"
 	case s.focus == onTranscript:
 		return "↑↓ move · ⏎ expand · y copy · Tab prompt · ^G help"
-	case len(s.prompt.matching()) > 0:
+	case len(s.prompt.completions()) > 0:
 		return "↑↓ choose · Tab complete · Esc hide"
+	case s.prompt.chosen >= 0:
+		return "↑↓ choose · ⌫ remove · Esc prompt"
 	case len(s.requests) > 0:
 		return "Tab answer · ⏎ send · ^N next tab · ^G help"
+	}
+	if s.prompt.isInFence() {
+		return "⏎ new line · ``` end the code, then ⏎ sends · ^C clear · ^G help"
+	}
+	if s.suggested() != "" {
+		return "Tab use the suggestion · ⇧Tab mode · ^S model · ^N next tab · ^G help"
+	}
+	if s.draft != nil {
+		return "⏎ start · Tab choices · ⇧Tab mode · ^S model · ^N next tab · ^G help"
 	}
 	if !s.prompt.isEmpty() {
 		return "⏎ send · ^J new line · ^C clear · ^Y copy · ^S model · ^G help"
@@ -121,6 +147,10 @@ func (s *session) draw(width, height int) block {
 	column := min(width, widestText+boxWidth)
 	margin := (width - column) / 2
 
+	s.prompt.area.Placeholder = promptHint
+	if text := s.suggested(); text != "" {
+		s.prompt.area.Placeholder = cut(clean(text).line(), column-boxWidth-barWidth)
+	}
 	var bottom block
 	if s.panel != nil {
 		bottom = s.panel.view(column-boxWidth, max(height/2, 6)).boxed(column, roleAccent)
@@ -134,27 +164,43 @@ func (s *session) draw(width, height int) block {
 	}
 	bottom.add("  " + s.footer(column-boxWidth))
 
+	status := s.status(column - boxWidth)
+	for i := range status {
+		status[i] = strings.Repeat(" ", gutter) + status[i]
+	}
+	above := max(height-len(bottom.rows)-1-len(status), 1)
+	if s.draft != nil {
+		out := s.drawDraft(column-boxWidth, above).movedRight(gutter)
+		out.add("")
+		out.add(status...)
+		out.stack(bottom)
+		return out.movedRight(margin)
+	}
+
 	v := s.view
 	// The bar has the terminal's last column, which the text only comes near in a narrow one.
-	v.width, v.height = column-boxWidth, max(height-len(bottom.rows)-2, 1)
+	v.width, v.height = column-boxWidth, above
 	rows := v.view()
-	above, _, total := v.extent(v.shown())
+	hidden, _, total := v.extent(v.shown())
 	if s.seeking != nil {
-		above = int(*s.seeking * float64(total))
+		hidden = int(*s.seeking * float64(total))
 	}
 	if !v.isWhole() {
-		above = max(above, 1)
+		hidden = max(hidden, 1)
 	}
 	p := &pane{
 		name: "transcript", x: margin, width: column - barWidth, height: v.height, content: v,
-		barX: width - 1, top: above, total: total, scrollTo: s.scrollTo, scroll: s.scroll,
+		barX: width - 1, top: hidden, total: total, scrollTo: s.scrollTo, scroll: s.scroll,
 	}
 	bar := p.bar()
 	out := block{panes: []*pane{p}}
 	for y, text := range rows {
 		out.add(withBar(strings.Repeat(" ", margin)+text, bar, y, width))
 	}
-	out.add("", strings.Repeat(" ", margin+gutter)+s.status(column-boxWidth))
+	out.add("")
+	for _, text := range status {
+		out.add(strings.Repeat(" ", margin) + text)
+	}
 	out.stack(bottom.movedRight(margin))
 	return out
 }

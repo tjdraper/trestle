@@ -67,8 +67,15 @@ type line struct {
 		State string `json:"state"`
 	} `json:"login"`
 	Offered struct {
+		ACP      sessionACP     `json:"acp"`
 		Commands []slashCommand `json:"commands"`
 	} `json:"offered"`
+	// Oversight has the line's modes, and the values of each option that changes it, from the most to
+	// the least.
+	Oversight struct {
+		Modes         []string            `json:"modes"`
+		ConfigOptions map[string][]string `json:"configOptions"`
+	} `json:"oversight"`
 }
 
 type slashCommand struct {
@@ -86,6 +93,7 @@ type mode struct {
 type configOption struct {
 	ID           string          `json:"id"`
 	Name         cleanText       `json:"name"`
+	Category     string          `json:"category"`
 	Type         string          `json:"type"`
 	CurrentValue json.RawMessage `json:"currentValue"`
 	Options      []optionValue   `json:"options"`
@@ -97,6 +105,10 @@ type optionValue struct {
 	Description cleanText     `json:"description"`
 	Options     []optionValue `json:"options"`
 }
+
+func (o configOption) isModel() bool  { return o.Category == "model" || o.ID == "model" }
+func (o configOption) isEffort() bool { return o.Category == "thought_level" || o.ID == "effort" }
+func (o configOption) isMode() bool   { return o.Category == "mode" || o.ID == "mode" }
 
 // values are the option's choices, without their groups.
 func (o configOption) values() []optionValue {

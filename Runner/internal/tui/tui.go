@@ -31,6 +31,8 @@ type Env struct {
 	// CopyBoth is for a terminal whose screen may be on another computer, where copying has to go
 	// through the terminal too.
 	CopyBoth bool
+	// ReadClipboard looks in this computer's clipboard for files or an image. It's nil over SSH.
+	ReadClipboard func(ctx context.Context) (Clipping, error)
 	// Build is the app's build, or empty for one that isn't a release.
 	Build string
 	// DeviceName names this computer's runner until it answers.

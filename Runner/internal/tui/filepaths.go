@@ -85,21 +85,15 @@ func expandHome(path string) string {
 // attachable is the file a typed or dropped path names. Terminals quote a dropped path or escape
 // the spaces in it.
 func attachable(typed string) (string, bool) {
-	path := strings.TrimSpace(typed)
-	if n := len(path); n > 1 && (path[0] == '\'' || path[0] == '"') && path[n-1] == path[0] {
-		path = path[1 : n-1]
+	if files := droppedFiles(typed); len(files) == 1 {
+		return files[0], true
 	}
-	for _, candidate := range []string{path, strings.ReplaceAll(path, `\ `, " ")} {
-		candidate = expandHome(candidate)
-		info, err := os.Stat(candidate)
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		if absolute, err := filepath.Abs(candidate); err == nil {
-			return absolute, true
-		}
+	path, err := filepath.Abs(expandHome(strings.TrimSpace(typed)))
+	if err != nil {
+		return "", false
 	}
-	return "", false
+	info, err := os.Stat(path)
+	return path, err == nil && info.Mode().IsRegular()
 }
 
 // completePath adds what every match of a typed path has in common, and names the matches when

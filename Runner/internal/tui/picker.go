@@ -45,6 +45,10 @@ type picker struct {
 	cursor int
 	// extra are rows for what's typed, such as a folder's path, shown whether or not they match it.
 	extra []pickerRow
+	// live gives the rows afresh each time, for a picker that stays open while they change.
+	live func() []pickerRow
+	// says replaces the usual hints.
+	says string
 	// typed runs after each change to what's typed.
 	typed func(text string) tea.Cmd
 	// hidesRows is whether what's typed leaves only the extra rows.
@@ -68,6 +72,9 @@ func (p *picker) reveal() { p.scrolled.reveal(p.cursor, p.cursor+1) }
 func (p *picker) matching() []pickerRow {
 	if p.hidesRows != nil && p.hidesRows(p.input.Value()) {
 		return p.extra
+	}
+	if p.live != nil {
+		p.rows = p.live()
 	}
 	words := strings.Fields(strings.ToLower(p.input.Value()))
 	var out []pickerRow
@@ -138,6 +145,9 @@ func (p *picker) fill(text string) tea.Cmd {
 }
 
 func (p *picker) hints() string {
+	if p.says != "" {
+		return p.says
+	}
 	if rows := p.matching(); p.cursor < len(rows) && rows[p.cursor].fill != "" {
 		return "type a path · ↑↓ choose · ⏎ fill in · Esc back"
 	}

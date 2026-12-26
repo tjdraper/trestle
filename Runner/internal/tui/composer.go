@@ -2,7 +2,6 @@ package tui
 
 import (
 	"crypto/rand"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -10,33 +9,33 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // composerRows is how tall the prompt box grows before it scrolls.
 const composerRows = 10
 
-// commandRows is how many slash commands show at once.
-const commandRows = 6
+// choiceRows is how many slash commands or files show at once.
+const choiceRows = 6
 
 // fileRows is how many attachments show at once.
 const fileRows = 4
 
-// composer is a session's prompt box, with its attachments and the slash commands a prompt can
-// start with.
+const promptHint = "Write a prompt, / for commands, or @ for files"
+
+// composer is a session's prompt box, with its attachments and what completes a prompt.
 type composer struct {
-	area     textarea.Model
-	files    []string
-	commands []slashCommand
-	// cursor is the slash command Tab completes, and dismissed hides them until the text changes.
-	cursor    int
-	dismissed bool
-	listed    scroller
-	filed     scroller
+	completer
+	area  textarea.Model
+	files []*attachment
+	// chosen is the attachment the keyboard is on, or -1 when it's in the prompt.
+	chosen int
+	filed  scroller
 	// filesSeen is how many attachments were last drawn, to scroll to one just added.
 	filesSeen int
 	// asideText and asideFiles are the prompt last cleared.
 	asideText  string
-	asideFiles []string
+	asideFiles []*attachment
 	// whole is the prompt in a box as tall as it is, which is how tall that is.
 	whole textarea.Model
 }
@@ -44,7 +43,7 @@ type composer struct {
 func newComposer() composer {
 	area := textarea.New()
 	area.Prompt, area.ShowLineNumbers, area.EndOfBufferCharacter = "", false, ' '
-	area.Placeholder = "Write a prompt, or / for commands"
+	area.Placeholder = promptHint
 	area.DynamicHeight, area.MinHeight, area.MaxHeight = true, 1, composerRows
 	area.MaxContentHeight = 100_000
 	area.CharLimit = 0
@@ -55,89 +54,42 @@ func newComposer() composer {
 	whole := textarea.New()
 	whole.Prompt, whole.ShowLineNumbers = "", false
 	whole.DynamicHeight, whole.MinHeight, whole.MaxHeight, whole.MaxContentHeight, whole.CharLimit = true, 1, 100_000, 100_000, 0
-	return composer{area: area, whole: whole}
+	return composer{area: area, whole: whole, chosen: -1}
 }
 
 func (c *composer) isEmpty() bool {
 	return strings.TrimSpace(c.area.Value()) == "" && len(c.files) == 0
 }
 
-// matching are the commands that complete what's typed, while it's only the start of one.
-func (c *composer) matching() []slashCommand {
-	typed, ok := strings.CutPrefix(c.area.Value(), "/")
-	if !ok || c.dismissed || strings.ContainsAny(typed, " \n") {
-		return nil
-	}
-	typed = strings.ToLower(typed)
-	var starts, holds []slashCommand
-	for _, cmd := range c.commands {
-		switch name := strings.ToLower(string(cmd.Name)); {
-		case strings.HasPrefix(name, typed):
-			starts = append(starts, cmd)
-		case strings.Contains(name, typed):
-			holds = append(holds, cmd)
-		}
-	}
-	all := slices.Concat(starts, holds)
-	if len(all) == 1 && strings.EqualFold(string(all[0].Name), typed) {
-		return nil
-	}
-	return all
-}
-
-func (c *composer) complete(cmd slashCommand) {
-	c.area.SetValue("/" + cmd.Name.line() + " ")
-	c.area.MoveToEnd()
-	c.cursor = 0
-}
-
 func (c *composer) key(msg tea.KeyPressMsg) tea.Cmd {
-	if commands := c.matching(); len(commands) > 0 {
-		c.cursor = min(c.cursor, len(commands)-1)
-		switch msg.String() {
-		case "up":
-			c.cursor = max(c.cursor-1, 0)
-			c.listed.reveal(c.cursor, c.cursor+1)
-			return nil
-		case "down":
-			c.cursor = min(c.cursor+1, len(commands)-1)
-			c.listed.reveal(c.cursor, c.cursor+1)
-			return nil
-		case "tab", "enter":
-			c.complete(commands[c.cursor])
-			return nil
-		case "esc":
-			c.dismissed = true
-			return nil
-		}
+	name := msg.String()
+	if used, cmd := c.listKey(name); used {
+		return cmd
 	}
-	if msg.String() == "backspace" && c.area.Value() == "" && len(c.files) > 0 {
-		c.files = c.files[:len(c.files)-1]
+	if c.attachmentKey(name) {
+		return nil
+	}
+	if name == "backspace" && c.area.Value() == "" && len(c.files) > 0 {
+		c.detach(len(c.files) - 1)
 		return nil
 	}
 	return c.update(msg)
 }
+
+// takes is whether Tab, Return, and Escape are for the list or the attachments now.
+func (c *composer) takes() bool { return len(c.completions()) > 0 || c.chosen >= 0 }
 
 func (c *composer) update(msg tea.Msg) tea.Cmd {
 	before := c.area.Value()
 	var cmd tea.Cmd
 	c.area, cmd = c.area.Update(msg)
 	if c.area.Value() != before {
-		c.dismissed, c.cursor, c.listed = false, 0, scroller{}
+		c.hidden, c.cursor, c.listed = false, 0, scroller{}
 	}
-	return cmd
+	return tea.Batch(cmd, c.followMention())
 }
 
-// paste takes pasted text, or attaches the file when the text is only a file's path, as a terminal
-// pastes a file dropped on it.
-func (c *composer) paste(text string) tea.Cmd {
-	trimmed := strings.TrimSpace(text)
-	if strings.HasPrefix(strings.TrimLeft(trimmed, `'"`), "/") && !strings.Contains(trimmed, "\n") {
-		if path, ok := attachable(trimmed); ok {
-			c.files = append(c.files, path)
-			return nil
-		}
-	}
+func (c *composer) insert(text string) tea.Cmd {
 	return c.update(tea.PasteMsg{Content: strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")})
 }
 
@@ -160,19 +112,14 @@ func (c *composer) bringBack() bool {
 
 func (c *composer) clear() {
 	c.area.Reset()
-	c.files = nil
+	c.files, c.chosen = nil, -1
+	c.followMention()
 }
 
 func (c *composer) view(width int, focused bool) block {
 	var out block
-	if commands := c.matching(); focused && len(commands) > 0 {
-		inside := width - boxWidth
-		var rows []row
-		for i, cmd := range commands {
-			detail := dim.Render(cut(cmd.Description.line(), inside/2))
-			rows = append(rows, listRow("/"+cmd.Name.line(), detail, inside-barWidth, i == min(c.cursor, len(commands)-1)))
-		}
-		out = c.listed.fitting("commands", rows, inside, commandRows).movedRight(2)
+	if focused {
+		out = c.drawChoices(width)
 	}
 	if focused {
 		c.area.Focus()
@@ -184,7 +131,7 @@ func (c *composer) view(width int, focused bool) block {
 		inside.stack(c.attached(width - boxWidth))
 		inside.add("")
 	}
-	inside.stack(c.box(width - boxWidth))
+	inside.stack(c.box(width-boxWidth, focused && c.chosen < 0))
 	border := roleLine
 	if focused {
 		border = roleAccent
@@ -196,20 +143,43 @@ func (c *composer) view(width int, focused bool) block {
 // attached lists the attachments, each on a row of its own, after how many there are.
 func (c *composer) attached(width int) block {
 	if len(c.files) != c.filesSeen {
+		if len(c.files) > c.filesSeen {
+			c.filed.reveal(len(c.files)-1, len(c.files))
+		}
 		c.filesSeen = len(c.files)
-		c.filed.reveal(len(c.files)-1, len(c.files))
 	}
 	out := blockOf(dim.Render(counted(len(c.files), "attachment", "attachments")))
+	remove := button("✕")
+	inside := width - barWidth
 	var rows []row
-	for _, f := range c.files {
-		rows = append(rows, marked(dim.Render("⎘")+" ", []row{textRow(cut(clean(filepath.Base(f)).line(), width-barWidth-2))})...)
+	for i, f := range c.files {
+		right := dim.Render(cut(f.detail(), inside/2)) + " " + remove
+		rows = append(rows, listRow(clean(f.name).line(), right, inside, i == c.chosen))
 	}
-	out.stack(c.filed.fitting("attachments", rows, width, fileRows))
+	list := c.filed.fitting("attachments", rows, width, fileRows)
+	for i, f := range c.files {
+		y := i - c.filed.top
+		if y < 0 || y >= len(list.rows) {
+			continue
+		}
+		x := inside - rowPadding - ansi.StringWidth(remove)
+		list.presses = append(
+			list.presses,
+			press{y: y, width: x, height: 1, do: func() tea.Cmd { c.choose(i); return nil }},
+			press{x: x, y: y, width: ansi.StringWidth(remove), height: 1, do: func() tea.Cmd {
+				if at := slices.Index(c.files, f); at >= 0 {
+					c.detach(at)
+				}
+				return nil
+			}},
+		)
+	}
+	out.stack(list)
 	return out
 }
 
 // box is where the prompt is typed. Scrolling it moves its cursor, which it always keeps in view.
-func (c *composer) box(width int) block {
+func (c *composer) box(width int, focused bool) block {
 	c.area.SetWidth(width - barWidth)
 	if text := c.area.Value(); c.whole.Value() != text || c.whole.Width() != c.area.Width() {
 		c.whole.SetWidth(width - barWidth)
@@ -235,7 +205,7 @@ func (c *composer) box(width int) block {
 	}
 	out := block{panes: []*pane{p}}
 	bar := p.bar()
-	for y, text := range strings.Split(c.area.View(), "\n") {
+	for y, text := range c.drawPrompt(focused) {
 		if y < p.height {
 			out.add(withBar(text, bar, y, width))
 		}

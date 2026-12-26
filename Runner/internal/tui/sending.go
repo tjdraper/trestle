@@ -13,24 +13,30 @@ import (
 
 // outgoing is a prompt on its way.
 type outgoing struct {
-	key    string
-	text   string
-	files  []string
-	blocks []map[string]any
+	key   string
+	text  string
+	files []*attachment
+	// mentions are the files chosen from the list, by the time it was sent.
+	mentions map[string]bool
+	blocks   []map[string]any
 }
 
 type promptSent struct {
 	session *session
 	prompt  *outgoing
 	queued  bool
-	err     error
+	// changed is how many of the choices held for it were made.
+	changed int
+	// failed is the choice that wasn't, when that's what err is about.
+	failed *change
+	err    error
 }
 
 // unsendable gives a prompt that couldn't go back to the box.
 func (s *session) unsendable() {
 	if s.unsent != nil && s.prompt.isEmpty() {
 		s.prompt.area.SetValue(s.unsent.text)
-		s.prompt.files = s.unsent.files
+		s.prompt.files, s.prompt.mentions = s.unsent.files, s.unsent.mentions
 	}
 }
 
@@ -45,16 +51,34 @@ func (s *session) send() tea.Cmd {
 	case s.state == "heldByTerminal":
 		s.say("A terminal has this session open."+s.takeOverHint(), true)
 		return nil
+	case s.draft != nil && s.draft.starting:
+		return nil
+	case s.draft != nil && s.draft.folder == "":
+		s.pickFolder([]*runnerLink{s.link})
+		return nil
+	case s.draft != nil && s.draft.lineID == "":
+		s.say(s.link.name+" has no agent to start a session with.", true)
+		return nil
 	}
-	p := &outgoing{key: newKey(), text: s.prompt.area.Value(), files: s.prompt.files}
+	for _, f := range s.prompt.files {
+		if err := f.check(); err != nil {
+			s.say(sentence(err), true)
+			return nil
+		}
+	}
+	p := &outgoing{key: newKey(), text: s.prompt.area.Value(), files: s.prompt.files, mentions: s.prompt.mentions}
 	// The connection dropped before the same prompt's answer came, so the runner may have it.
 	if u := s.unsent; u != nil && u.text == p.text && slices.Equal(u.files, p.files) {
 		p = u
 	}
 	s.unsent = p
 	s.prompt.clear()
+	s.prompt.mentions = nil
+	s.suggestion, s.notice = "", ""
 	s.view.toEnd()
-	s.notice = ""
+	if s.draft != nil {
+		return s.startToSend(p)
+	}
 	return s.inLine(func() tea.Cmd { return s.deliver(p, false) })
 }
 
@@ -64,18 +88,24 @@ func (s *session) deliver(p *outgoing, byPerson bool) tea.Cmd {
 		s.unsendable()
 		return nil
 	}
+	held, folder := slices.Clone(s.changes), string(s.summary.Cwd)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*callTimeout)
 		defer cancel()
+		for i, choice := range held {
+			if err := choice.make(ctx, c, s.id); err != nil {
+				return promptSent{session: s, prompt: p, changed: i, failed: &choice, err: err}
+			}
+		}
 		if p.blocks == nil {
 			var blocks []map[string]any
 			if strings.TrimSpace(p.text) != "" {
-				blocks = append(blocks, map[string]any{"type": "text", "text": p.text})
+				blocks = promptBlocks(p.text, p.mentions, folder)
 			}
 			for _, f := range p.files {
-				block, err := c.Upload(ctx, s.id, f)
+				block, err := f.upload(ctx, c, s.id)
 				if err != nil {
-					return promptSent{session: s, prompt: p, err: err}
+					return promptSent{session: s, prompt: p, changed: len(held), err: err}
 				}
 				blocks = append(blocks, block)
 			}
@@ -89,12 +119,39 @@ func (s *session) deliver(p *outgoing, byPerson bool) tea.Cmd {
 			Queued bool `json:"queued"`
 		}
 		err := c.Call(ctx, "session/prompt", params, &answer)
-		return promptSent{s, p, answer.Queued, err}
+		return promptSent{session: s, prompt: p, queued: answer.Queued, changed: len(held), err: err}
 	}
 }
 
+func (c change) make(ctx context.Context, to *client.Client, sessionID string) error {
+	method, params := "session/setMode", map[string]any{"sessionId": sessionID, "modeId": c.value}
+	if c.option != "" {
+		method, params = "session/setOption", map[string]any{"sessionId": sessionID, "configId": c.option, "value": c.value}
+	}
+	if c.byPerson {
+		params["byPerson"] = true
+	}
+	return to.Call(ctx, method, params, nil)
+}
+
 func (s *session) sent(msg promptSent) {
+	s.changes = s.changes[min(msg.changed, len(s.changes)):]
 	switch {
+	case msg.failed != nil && isCode(msg.err, codeNeedsPerson):
+		// The session started with more oversight than its line last offered.
+		s.panel = lessOversight(msg.failed.name, func() tea.Cmd {
+			s.changes[0].byPerson = true
+			return s.deliver(msg.prompt, false)
+		}, func() {
+			s.changes = s.changes[1:]
+			s.unsendable()
+		})
+	case msg.failed != nil:
+		if !errors.Is(msg.err, client.ErrClosed) {
+			s.changes = s.changes[1:]
+		}
+		s.unsendable()
+		s.say("The prompt didn’t go, since the session couldn’t switch to "+msg.failed.name+": "+errorText(msg.err), true)
 	case msg.err == nil:
 		s.unsent = nil
 		if msg.queued {
@@ -111,10 +168,6 @@ func (s *session) sent(msg promptSent) {
 		if !errors.Is(msg.err, client.ErrClosed) {
 			s.unsent = nil
 		}
-		text := "The prompt didn’t go: " + errorText(msg.err)
-		if isCode(msg.err, codeLoginRequired) {
-			text += " Log in with: " + s.link.loginCommand(s.summary.LineID)
-		}
-		s.say(text, true)
+		s.say("The prompt didn’t go: "+errorText(msg.err)+s.loginHint(msg.err), true)
 	}
 }

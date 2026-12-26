@@ -16,7 +16,7 @@ import (
 // through the terminal can't. It's nil over SSH, where that would be the wrong computer's, and
 // where there's no tool for it.
 func SystemClipboard() func(ctx context.Context, text string) error {
-	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" {
+	if isOverSSH() {
 		return nil
 	}
 	name, args := clipboardTool()

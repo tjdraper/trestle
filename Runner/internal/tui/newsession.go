@@ -9,12 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-type sessionStarted struct {
-	link   *runnerLink
-	answer opened
-	err    error
-}
-
 type foldersListed struct {
 	picker *picker
 	text   string
@@ -23,24 +17,20 @@ type foldersListed struct {
 
 // pickFolder asks where a new session runs: one of the runners' projects, or a folder typed as a
 // path, whose folders come from its runner.
-func (d *dashboard) pickFolder() {
-	var links []*runnerLink
-	for _, l := range d.links {
-		if l.client != nil && (d.runner == nil || d.runner == l) {
-			links = append(links, l)
-		}
-	}
+func (s *session) pickFolder(links []*runnerLink) {
+	links = slices.DeleteFunc(slices.Clone(links), func(l *runnerLink) bool { return l.client == nil })
 	if len(links) == 0 {
-		d.notice = "No runner is connected."
+		s.say("Not connected to "+s.link.name+".", true)
 		return
 	}
+	f := folderPicker{s, links}
 	var rows []pickerRow
 	for _, l := range links {
 		for _, p := range recentFirst(l) {
 			rows = append(rows, pickerRow{
-				title: p.Name.line(), detail: d.at(l, clean(p.Path).line()),
-				marked: d.projectID != "" && d.projectID == p.ProjectID,
-				pick:   func() tea.Cmd { return d.pickLine(l, p.Path) },
+				title: p.Name.line(), detail: f.at(l, clean(p.Path).line()),
+				marked: l == s.link && p.Path == s.draft.folder,
+				pick:   f.pick(l, p.Path),
 			})
 		}
 	}
@@ -53,11 +43,29 @@ func (d *dashboard) pickFolder() {
 		}
 		var cmds []tea.Cmd
 		for _, l := range links {
-			cmds = append(cmds, d.listFolders(l, p, text))
+			cmds = append(cmds, f.list(l, p, text))
 		}
 		return tea.Batch(cmds...)
 	}
-	d.panel = p
+	s.panel = p
+}
+
+// folderPicker chooses a draft's folder on any of some runners.
+type folderPicker struct {
+	draft *session
+	links []*runnerLink
+}
+
+func (f folderPicker) pick(l *runnerLink, folder string) func() tea.Cmd {
+	return func() tea.Cmd { f.draft.useFolder(l, folder); return nil }
+}
+
+// at names a path with its runner, when there's more than one.
+func (f folderPicker) at(l *runnerLink, path string) string {
+	if len(f.links) == 1 {
+		return path
+	}
+	return nameWith(l, path)
 }
 
 type browsed struct {
@@ -68,9 +76,9 @@ type browsed struct {
 	} `json:"folders"`
 }
 
-// listFolders lists the folders a typed path could go on to, on a runner. The part after the last
+// list lists the folders a typed path could go on to, on a runner. The part after the last
 // slash narrows them. Choosing one fills it in, and only the row for the folder itself starts there.
-func (d *dashboard) listFolders(l *runnerLink, p *picker, text string) tea.Cmd {
+func (f folderPicker) list(l *runnerLink, p *picker, text string) tea.Cmd {
 	list := func(folder, start string) tea.Cmd {
 		return call(l.client, "files/browse", map[string]any{"path": folder}, func(b browsed, err error) tea.Msg {
 			if err != nil {
@@ -78,11 +86,11 @@ func (d *dashboard) listFolders(l *runnerLink, p *picker, text string) tea.Cmd {
 			}
 			var rows []pickerRow
 			if start == "" {
-				rows = append(rows, pickerRow{title: "Start in " + clean(b.Path).line(), detail: d.at(l, ""), pick: func() tea.Cmd { return d.pickLine(l, b.Path) }})
+				rows = append(rows, pickerRow{title: "Start in " + clean(b.Path).line(), detail: f.at(l, ""), pick: f.pick(l, b.Path)})
 			}
-			for _, f := range b.Folders {
-				if strings.HasPrefix(strings.ToLower(f.Name), strings.ToLower(start)) && (start != "" || !strings.HasPrefix(f.Name, ".")) {
-					rows = append(rows, pickerRow{title: clean(f.Path).line() + "/", detail: d.at(l, "folder"), fill: f.Path + "/"})
+			for _, sub := range b.Folders {
+				if strings.HasPrefix(strings.ToLower(sub.Name), strings.ToLower(start)) && (start != "" || !strings.HasPrefix(sub.Name, ".")) {
+					rows = append(rows, pickerRow{title: clean(sub.Path).line() + "/", detail: f.at(l, "folder"), fill: sub.Path + "/"})
 				}
 			}
 			return foldersListed{p, text, rows}
@@ -117,24 +125,4 @@ func (msg foldersListed) take() {
 		}
 		msg.picker.extra = all
 	}
-}
-
-// pickLine asks which harness to use, when the runner has more than one.
-func (d *dashboard) pickLine(l *runnerLink, folder string) tea.Cmd {
-	if len(l.lines) == 1 {
-		return start(l, l.lines[0].LineID, folder)
-	}
-	var rows []pickerRow
-	for _, ln := range l.lines {
-		rows = append(rows, pickerRow{title: ln.Name.line(), pick: func() tea.Cmd { return start(l, ln.LineID, folder) }})
-	}
-	d.panel = newPicker("Agent", "", rows)
-	return nil
-}
-
-func start(l *runnerLink, lineID, folder string) tea.Cmd {
-	params := map[string]any{"lineId": lineID, "cwd": folder}
-	return call(l.client, "session/new", params, func(answer opened, err error) tea.Msg {
-		return sessionStarted{l, answer, err}
-	})
 }

@@ -133,16 +133,17 @@ func runTUI(ctx context.Context) error {
 		}
 	}()
 	return tui.Run(ctx, tui.Env{
-		Stdin:      os.Stdin,
-		Stdout:     os.Stdout,
-		SocketPath: filepath.Join(dataDir, "runner.sock"),
-		Version:    version,
-		Platform:   platforms[runtime.GOOS],
-		Build:      build,
-		Keys:       keys,
-		Copy:       tui.SystemClipboard(),
-		CopyBoth:   tui.ScreenMayBeElsewhere(),
-		DeviceName: deviceName(),
+		Stdin:         os.Stdin,
+		Stdout:        os.Stdout,
+		SocketPath:    filepath.Join(dataDir, "runner.sock"),
+		Version:       version,
+		Platform:      platforms[runtime.GOOS],
+		Build:         build,
+		Keys:          keys,
+		Copy:          tui.SystemClipboard(),
+		CopyBoth:      tui.ScreenMayBeElsewhere(),
+		ReadClipboard: tui.ClipboardReader(),
+		DeviceName:    deviceName(),
 	})
 }
 

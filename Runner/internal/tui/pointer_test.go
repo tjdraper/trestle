@@ -261,7 +261,7 @@ func TestSelectingInThePromptBoxCopiesWithoutLosingIt(t *testing.T) {
 
 	// Arrange
 	s := newScreen(t, 80, 24)
-	s.app.showing.prompt.paste("keep this prompt")
+	s.app.showing.paste("keep this prompt")
 
 	// Act
 	got := s.drag("this", "this")
@@ -279,7 +279,7 @@ func TestEveryListScrollsWithItsBar(t *testing.T) {
 	// Arrange
 	s := newScreen(t, 80, 24)
 	open := s.app.showing
-	open.prompt.paste(strings.Repeat("line\n", 30))
+	open.paste(strings.Repeat("line\n", 30))
 	s.send(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	help := s.app.pane("help")
 	s.send(pressed("esc"))
@@ -311,7 +311,7 @@ func TestAttachmentsEachGetARowInsideTheBox(t *testing.T) {
 
 	// Act
 	for i := range 6 {
-		c.files = append(c.files, fmt.Sprintf("/tmp/CleanShot 2026-12-25 at 7.0%d.02 PM@2x %s.png", i, strings.Repeat("long ", 20)))
+		c.files = append(c.files, &attachment{name: fmt.Sprintf("CleanShot 2026-12-25 at 7.0%d.02 PM@2x %s.png", i, strings.Repeat("long ", 20))})
 	}
 
 	// Assert
@@ -352,8 +352,8 @@ func TestClearedPromptComesBack(t *testing.T) {
 	// Arrange
 	s := newScreen(t, 100, 30)
 	c := &s.app.showing.prompt
-	c.paste("A long thought")
-	c.files = []string{"/tmp/a.png"}
+	c.insert("A long thought")
+	c.files = []*attachment{{name: "a.png"}}
 	ctrl := func(r rune) { s.send(tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl}) }
 
 	// Act
@@ -379,7 +379,7 @@ func TestControlCWithASelectionCopiesAndClearsNothing(t *testing.T) {
 
 	// Arrange
 	s := newScreen(t, 100, 30)
-	s.app.showing.prompt.paste("Keep all of this")
+	s.app.showing.paste("Keep all of this")
 	s.drag("all", "all")
 	s.copied = nil
 
@@ -423,7 +423,7 @@ func TestControlCNeverQuits(t *testing.T) {
 	} {
 		// Arrange
 		s := newScreen(t, 100, 30)
-		s.app.showing.prompt.paste("text")
+		s.app.showing.paste("text")
 		prepare(s.app)
 
 		// Act and assert

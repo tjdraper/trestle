@@ -176,6 +176,11 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	default:
 		cmd = a.result(msg)
 	}
+	for _, s := range a.open {
+		if s.draft != nil {
+			s.settleDraft()
+		}
+	}
 	return a, tea.Batch(cmd, a.updateReading())
 }
 
@@ -302,19 +307,30 @@ func (a *app) result(msg tea.Msg) tea.Cmd {
 		if msg.err != nil {
 			a.dashboard.notice = "That didn’t work: " + errorText(msg.err)
 		}
-	case sessionStarted:
-		if msg.err != nil {
-			a.dashboard.notice = "Couldn’t start the session: " + errorText(msg.err)
-			return nil
+	case newSessionWanted:
+		p := a.dashboard.draftPlace()
+		if msg.like != nil {
+			p = msg.like.place()
 		}
-		s := newSession(msg.link, msg.answer.Session)
-		// Starting a session also follows it, open to send to. Opening it again gets the events
-		// that came before this did.
-		s.openInLine = true
-		a.open = append(a.open, s)
-		a.showing = s
-		s.reading = a.focused
-		return s.open()
+		a.startDraft(p)
+	case pickRunner:
+		a.pickRunner(msg.draft)
+	case pickFolder:
+		if msg.draft.draft != nil {
+			msg.draft.pickFolder(msg.links)
+		}
+	case sessionStarted:
+		return msg.session.started(msg)
+	case mentionDue:
+		return msg.session.askForFiles(msg)
+	case filesFound:
+		msg.session.prompt.tookFiles(msg)
+	case lookInClipboard:
+		return a.readClipboard(msg)
+	case clipboardRead:
+		return a.tookClipboard(msg)
+	case pathNotHere:
+		a.explainPath(msg)
 	case sessionOpened:
 		return msg.session.opened(msg)
 	case earlierLoaded:
@@ -377,11 +393,18 @@ func (a *app) show(e entry) tea.Cmd {
 	return s.open()
 }
 
+// newSessionWanted opens a draft of a session, like the one it's asked for from, if any.
+type newSessionWanted struct{ like *session }
+
 func (a *app) close(s *session) tea.Cmd {
+	if s.draft != nil && s.draft.starting {
+		s.say("The session is starting.", false)
+		return nil
+	}
 	i := slices.Index(a.open, s)
 	a.open = slices.Delete(a.open, i, i+1)
 	a.showing = nil
-	if s.link.client == nil {
+	if s.link.client == nil || s.draft != nil {
 		return nil
 	}
 	return s.request("session/unfollow", "", nil)
@@ -535,7 +558,7 @@ func (a *app) tabBar() block {
 	// Each tab gets a fair share of the row, so every open session shows.
 	share := 30
 	if n := len(a.open); n > 0 {
-		share = max(min((a.width-18)/n-10, 30), 3)
+		share = max(min((a.width-24)/n-10, 30), 3)
 	}
 	for i, s := range a.open {
 		live := s.summary
@@ -547,6 +570,8 @@ func (a *app) tabBar() block {
 		}
 		bar.add(tab, goTo(s))
 	}
+	like := a.showing
+	bar.add(tabFor("+", false), func() tea.Cmd { return msgCmd(newSessionWanted{like}) })
 	return bar.done()
 }
 

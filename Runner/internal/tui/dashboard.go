@@ -393,7 +393,7 @@ func (d *dashboard) key(msg tea.KeyPressMsg) tea.Cmd {
 	case "f":
 		d.pickNarrowing()
 	case "n":
-		d.pickFolder()
+		return msgCmd(newSessionWanted{})
 	case "c":
 		d.askForCode()
 	default:
@@ -521,10 +521,27 @@ func (d *dashboard) at(l *runnerLink, path string) string {
 	if len(d.links) == 1 {
 		return path
 	}
+	return nameWith(l, path)
+}
+
+func nameWith(l *runnerLink, path string) string {
 	if path == "" {
 		return l.name
 	}
 	return l.name + " · " + path
+}
+
+// draftPlace is where a new session starts, as far as what's shown says.
+func (d *dashboard) draftPlace() draftPlace {
+	p := draftPlace{link: d.runner}
+	if d.runner != nil && d.projectID != "" {
+		for _, each := range d.runner.projects {
+			if each.ProjectID == d.projectID {
+				p.folder = each.Path
+			}
+		}
+	}
+	return p
 }
 
 type pairWith struct{ code string }

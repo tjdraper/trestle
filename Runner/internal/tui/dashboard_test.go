@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -68,29 +66,6 @@ func TestSearchPutsTitlesFirstAndInterleavesRunners(t *testing.T) {
 	}
 	if want := "titled c1 i1 i2 "; got != want {
 		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-func TestDroppedFileIsAttachedAndOtherTextIsPasted(t *testing.T) {
-	t.Parallel()
-
-	// Arrange
-	path := filepath.Join(t.TempDir(), "a file.txt")
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	c := newComposer()
-
-	// Act
-	c.paste("'" + path + "'")
-	c.paste("/no/such/file")
-
-	// Assert
-	if len(c.files) != 1 || c.files[0] != path {
-		t.Errorf("attached %q, want %q", c.files, path)
-	}
-	if got := c.area.Value(); got != "/no/such/file" {
-		t.Errorf("the box holds %q", got)
 	}
 }
 

@@ -176,6 +176,11 @@ func (a *app) takeRunners(runners []pairedrunners.Runner) {
 }
 
 func (a *app) setLinks(links []*runnerLink) {
+	for _, s := range a.open {
+		if s.draft != nil && !slices.Contains(links, s.link) {
+			s.useRunner(links[0])
+		}
+	}
 	a.open = slices.DeleteFunc(a.open, func(s *session) bool { return !slices.Contains(links, s.link) })
 	if a.showing != nil && !slices.Contains(a.open, a.showing) {
 		a.showing = nil

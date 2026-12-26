@@ -20,17 +20,21 @@ func (c *Client) Upload(ctx context.Context, sessionID, path string) (map[string
 		return nil, fmt.Errorf("opening %s: %w", path, err)
 	}
 	defer func() { _ = f.Close() }()
+	return c.UploadFrom(ctx, sessionID, filepath.Base(path), f)
+}
+
+// UploadFrom is Upload for content that has no file, such as an image from the clipboard.
+func (c *Client) UploadFrom(ctx context.Context, sessionID, name string, f io.ReadSeeker) (map[string]any, error) {
 	h := sha256.New()
 	size, err := io.Copy(h, f)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, err)
+		return nil, fmt.Errorf("reading %s: %w", name, err)
 	}
-	mimeType, err := typeOf(f, path)
+	mimeType, err := typeOf(f, name)
 	if err != nil {
 		return nil, err
 	}
 
-	name := filepath.Base(path)
 	var started struct {
 		AttachmentID string `json:"attachmentId"`
 		ChunkSize    int    `json:"chunkSize"`
@@ -45,13 +49,13 @@ func (c *Client) Upload(ctx context.Context, sessionID, path string) (map[string
 		return nil, errors.New("client: the runner gave no chunk size for uploading")
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, err)
+		return nil, fmt.Errorf("reading %s: %w", name, err)
 	}
 	buf := make([]byte, started.ChunkSize)
 	for offset := int64(0); offset < size; {
 		n, err := io.ReadFull(f, buf)
 		if n == 0 && err != nil {
-			return nil, fmt.Errorf("reading %s: %w", path, err)
+			return nil, fmt.Errorf("reading %s: %w", name, err)
 		}
 		if err := c.Call(ctx, "attachment/append", map[string]any{
 			"attachmentId": started.AttachmentID, "offset": offset, "data": base64.StdEncoding.EncodeToString(buf[:n]),
@@ -66,16 +70,19 @@ func (c *Client) Upload(ctx context.Context, sessionID, path string) (map[string
 	return map[string]any{"type": "resource_link", "uri": "trestle-attachment:" + started.AttachmentID, "name": name}, nil
 }
 
-// typeOf is a file's MIME type, from its extension, or from its first bytes when the extension
+// typeOf is a file's MIME type, from its name's extension, or from its first bytes when the extension
 // says nothing.
-func typeOf(f *os.File, path string) (string, error) {
-	if t := mime.TypeByExtension(filepath.Ext(path)); t != "" {
+func typeOf(f io.ReadSeeker, name string) (string, error) {
+	if t := mime.TypeByExtension(filepath.Ext(name)); t != "" {
 		return t, nil
 	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", fmt.Errorf("reading %s: %w", name, err)
+	}
 	head := make([]byte, 512)
-	n, err := f.ReadAt(head, 0)
-	if n == 0 && err != nil && err != io.EOF {
-		return "", fmt.Errorf("reading %s: %w", path, err)
+	n, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", fmt.Errorf("reading %s: %w", name, err)
 	}
 	return http.DetectContentType(head[:n]), nil
 }

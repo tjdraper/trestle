@@ -88,7 +88,8 @@ var keyCodes = map[string]tea.Key{
 	"enter": {Code: tea.KeyEnter}, "esc": {Code: tea.KeyEscape}, "tab": {Code: tea.KeyTab}, "down": {Code: tea.KeyDown},
 	"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}, "space": {Code: tea.KeySpace, Text: " "}, "ctrl+o": {Code: 'o', Mod: tea.ModCtrl},
 	"ctrl+j": {Code: 'j', Mod: tea.ModCtrl}, "up": {Code: tea.KeyUp}, "ctrl+x": {Code: 'x', Mod: tea.ModCtrl},
-	"ctrl+l": {Code: 'l', Mod: tea.ModCtrl},
+	"ctrl+l": {Code: 'l', Mod: tea.ModCtrl}, "ctrl+r": {Code: 'r', Mod: tea.ModCtrl}, "ctrl+v": {Code: 'v', Mod: tea.ModCtrl},
+	"backspace": {Code: tea.KeyBackspace}, "right": {Code: tea.KeyRight},
 }
 
 func pressed(name string) tea.KeyPressMsg {
@@ -147,8 +148,16 @@ func (term *terminal) settle() {
 	}
 }
 
-// startSession starts a session in a new folder from the dashboard.
+// startSession starts a session in a new folder without a prompt, for a test of an open one.
 func (term *terminal) startSession() {
+	term.t.Helper()
+	term.draftSession()
+	term.run(term.app.showing.start())
+	term.waitUntil("the session open", func() bool { return term.app.showing.loaded })
+}
+
+// draftSession opens a new session in a new folder from the dashboard, and returns the folder.
+func (term *terminal) draftSession() string {
 	term.t.Helper()
 	folder := filepath.Join(term.t.TempDir(), "scratch")
 	if err := os.Mkdir(folder, 0o700); err != nil {
@@ -162,12 +171,14 @@ func (term *terminal) startSession() {
 		})
 	})
 	term.press("n")
+	term.waitFor("New session in")
 	term.send(tea.PasteMsg{Content: folder})
 	term.waitFor("folder     │")
 	term.press("enter")
 	term.waitFor("Start in ")
 	term.press("enter")
 	term.waitFor("Write a prompt")
+	return folder
 }
 
 func TestPersonAnswersPermissionOnlyAfterConfirming(t *testing.T) {
@@ -279,7 +290,8 @@ func TestChoosingAFolderFillsInItsPath(t *testing.T) {
 	}
 	term.waitFor("No sessions here")
 	term.press("n")
-	box := func() string { return term.app.dashboard.panel.(*picker).input.Value() }
+	term.waitFor("New session in")
+	box := func() string { return term.app.showing.panel.(*picker).input.Value() }
 
 	// Act
 	term.send(tea.PasteMsg{Content: parent + "/"})
@@ -287,8 +299,8 @@ func TestChoosingAFolderFillsInItsPath(t *testing.T) {
 	term.press("down", "enter")
 
 	// Assert
-	if got := filepath.Base(box()); term.app.showing != nil || got != "outer" || !strings.HasSuffix(box(), "/") {
-		t.Fatalf("choosing a folder left %q in the box, with a session showing: %v", box(), term.app.showing != nil)
+	if got := filepath.Base(box()); term.app.showing.draft.folder != "" || got != "outer" || !strings.HasSuffix(box(), "/") {
+		t.Fatalf("choosing a folder left %q in the box, and %q chosen", box(), term.app.showing.draft.folder)
 	}
 
 	// Act
