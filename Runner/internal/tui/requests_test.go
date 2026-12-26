@@ -4,8 +4,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 const askedForm = `{"mode":"form","message":"Two questions","requestedSchema":{"type":"object","properties":{
@@ -13,6 +11,15 @@ const askedForm = `{"mode":"form","message":"Two questions","requestedSchema":{"
 	"question_0_custom":{"type":"string","title":"Other"},
 	"question_1":{"type":"array","description":"Which sizes?","items":{"anyOf":[{"const":"s","title":"Small"},{"const":"l","title":"Large"}]}}
 }}}`
+
+// drawnBlock is a block's text, without styling, scroll bars, or the space to the right of it.
+func drawnBlock(b block) string {
+	var rows []string
+	for _, r := range b.rows {
+		rows = append(rows, strings.TrimRight(plainText(r), " │┃"))
+	}
+	return strings.Join(rows, "\n")
+}
 
 func answerForm(f *formRequestPanel, names ...string) (sent bool) {
 	for _, name := range names {
@@ -40,7 +47,7 @@ func TestFormIsSentOnlyAfterConfirming(t *testing.T) {
 	if got := f.content(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the answers are %v, want %v", got, want)
 	}
-	if text := ansi.Strip(f.view(80, 20)); !strings.Contains(text, "Blue") || !strings.Contains(text, "Small, Large") {
+	if text := drawnBlock(f.view(80, 20)); !strings.Contains(text, "Blue") || !strings.Contains(text, "Small, Large") {
 		t.Errorf("the confirmation doesn't show the answers:\n%s", text)
 	}
 	if !answerForm(f, "y") {
@@ -86,7 +93,7 @@ func TestURLFormShowsTheWholeURL(t *testing.T) {
 	f := newFormPanel("f1", []byte(`{"mode":"url","message":"Log in","url":"`+url+`"}`))
 
 	// Act
-	text := strings.ReplaceAll(ansi.Strip(f.view(40, 20)), "\n", "")
+	text := strings.ReplaceAll(drawnBlock(f.view(40, 20)), "\n", "")
 
 	// Assert
 	if !strings.Contains(text, url) {
@@ -102,16 +109,16 @@ func TestPermissionShowsItsWholeCommand(t *testing.T) {
 	r := &permissionRequest{details: readPermission([]byte(`{"toolCall":{"title":"Say hello","rawInput":{"command":"` + command + `","timeout":5}},"options":[{"optionId":"a","name":"Allow"}]}`))}
 
 	// Act
-	text := ansi.Strip(r.view(60, 30))
+	text := drawnBlock(r.view(60, 30))
 
 	// Assert
-	joined := strings.ReplaceAll(text, "\n", "")
-	if !strings.Contains(joined, strings.Repeat("x", 200)) || !strings.Contains(joined, "rm -rf /") || !strings.Contains(text, `"timeout": 5`) {
+	joined := strings.Join(strings.Fields(text), "")
+	if !strings.Contains(joined, strings.Repeat("x", 200)) || !strings.Contains(joined, "rm-rf/") || !strings.Contains(text, `"timeout": 5`) {
 		t.Errorf("part of the command is missing:\n%s", text)
 	}
 
 	// Act
-	short := ansi.Strip(r.view(60, 5))
+	short := drawnBlock(r.view(60, 5))
 
 	// Assert
 	if !strings.Contains(short, "more line") {

@@ -176,7 +176,7 @@ void SessionFollower::begin(const OpenedSession& opened) {
         for (const TranscriptEvent& event : opened.standing) {
             receiveStanding(event);
         }
-        m_transcript.startOver(opened.earlier);
+        m_transcript.startOver(opened.earlier, opened.session ? opened.session->title : QString());
         m_wants = {};
         emit transcriptChanged(SessionTranscript::StartedOver{});
     } else if (opened.options) {

@@ -1,5 +1,7 @@
 package tui
 
+import "strings"
+
 type helpGroup struct {
 	name string
 	keys [][2]string
@@ -19,9 +21,9 @@ var helpGroups = []helpGroup{
 		{"Tab", "move between the prompt, a request, and the transcript"},
 		{"Shift+Tab", "change the mode"},
 		{"Ctrl+S", "change the model and other options"},
-		{"Ctrl+F", "attach a file, or drop one on the terminal"},
 		{"Esc twice", "stop the agent"},
 		{"PgUp, PgDn, or the wheel", "scroll"},
+		{"Ctrl+F", "attach a file, or drop one on the terminal"},
 		{"Ctrl+N, Ctrl+P", "the next or previous open session"},
 		{"Ctrl+T", "take over a session from a terminal"},
 		{"Ctrl+X", "close the session here, which leaves it running"},
@@ -32,19 +34,55 @@ var helpGroups = []helpGroup{
 		{"y", "copy"},
 		{"g, G", "the start or the end"},
 	}},
-	{"Selecting text", [][2]string{
-		{"Shift+drag", "in most terminals, or Fn+drag in the Mac’s Terminal"},
+	{"In the list of sessions", [][2]string{
+		{"↑ ↓, or j and k", "move"},
+		{"Enter", "open the session"},
+		{"n", "start a session"},
+		{"/", "search titles and messages"},
+		{"Tab, or 1 to 5", "all sessions, or those that need you, are working, pinned, or archived"},
+		{"f", "show only one runner, or one project’s folder"},
+		{"p, u, a", "pin, mark read or unread, or archive, and back"},
+		{"r, d", "rename, or delete"},
+		{"c", "pair with another computer’s runner"},
+		{"q", "quit"},
+	}},
+	{"Selecting and copying", [][2]string{
+		{"Drag", "select and copy, scrolling past an edge"},
+		{"Double-click, triple-click", "a word, or a whole line"},
+		{"Shift+drag", "the terminal’s own selection, in foot and most others"},
+		{"Option+drag, Fn+drag", "the same in iTerm, and in the Mac’s Terminal"},
+		{"Over SSH", "copying goes through the terminal, which can refuse without saying so. In iTerm, allow it in Settings, General, Selection: “Applications in terminal may access clipboard”"},
 	}},
 }
 
-func helpText() []string {
-	var out []string
-	for _, g := range helpGroups {
-		out = append(out, " "+bold.Render(g.name))
-		for _, k := range g.keys {
-			out = append(out, "   "+padded(k[0], 36)+faint.Render(k[1]))
+// keysWidth is the column of keys in the help.
+const keysWidth = 36
+
+func helpText(width int) []row {
+	var out []row
+	for i, g := range helpGroups {
+		if i > 0 {
+			out = append(out, row{})
 		}
-		out = append(out, "")
+		out = append(out, textRow(bold.Render(g.name)))
+		for _, k := range g.keys {
+			if width < 2*keysWidth {
+				out = append(out, prefixed(words(plain, k[0], width-2), "  ", "  ")...)
+				out = append(out, prefixed(words(dim, k[1], width-4), "    ", "    ")...)
+				continue
+			}
+			out = append(out, prefixed(words(dim, k[1], width-keysWidth-2), "  "+padded(k[0], keysWidth), strings.Repeat(" ", keysWidth+2))...)
+		}
 	}
-	return out[:len(out)-1]
+	return out
+}
+
+// drawHints shows each key more strongly than what it does.
+func drawHints(hints string) string {
+	var out []string
+	for _, h := range strings.Split(hints, " · ") {
+		key, does, _ := strings.Cut(h, " ")
+		out = append(out, key+dim.Render(" "+does))
+	}
+	return strings.Join(out, dim.Render("  "))
 }

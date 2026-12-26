@@ -105,12 +105,16 @@ func TestASessionOpenedAtItsEndComesWholeInPieces(t *testing.T) {
 	got := received(phone)
 	tail := len(got)
 	earlier := opened.(map[string]any)["earlier"]
-	pieces := 0
+	left := opened.(map[string]any)["earlierSize"].(int)
+	pieces, loaded := 0, 0
 	for earlier != nil {
 		var events []notification
 		events, earlier, _ = piece(t, func(a Answer) {
 			m.Earlier(phone, PieceParams{SessionID: sessionA, Before: earlier.(string), Limit: 2000}, a)
 		})
+		for _, e := range events {
+			loaded += len(e.Params)
+		}
 		got = append(positionsIn(t, events), got...)
 		pieces++
 		if pieces > 100 {
@@ -121,6 +125,9 @@ func TestASessionOpenedAtItsEndComesWholeInPieces(t *testing.T) {
 	// Assert
 	if want := positions(s.stream.events); !slices.Equal(got, want) {
 		t.Errorf("the end and its pieces hold %v, want %v", got, want)
+	}
+	if loaded != left {
+		t.Errorf("it said %d bytes came before the end, and they were %d", left, loaded)
 	}
 	if tail == 0 || tail > 10 || pieces < 5 {
 		t.Errorf("got %d events to start with and %d pieces, want about 1000 bytes and the rest after", tail, pieces)

@@ -197,6 +197,7 @@ void TranscriptUpdates::drawWhole() {
     }
     emit send({{QStringLiteral("type"), QStringLiteral("clear")},
                {QStringLiteral("more"), start > 0 || hasEarlier},
+               {QStringLiteral("title"), m_follower.transcript().openedTitle()},
                {QStringLiteral("hold"), true}});
     const std::optional<SessionTranscript::Part>& jumpedTo = m_follower.transcript().jumpedTo();
     sendEvents(QStringLiteral("events"), newest.events.sliced(start), {}, jumpedTo.has_value());

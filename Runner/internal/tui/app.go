@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tjdraper/trestle/Runner/internal/client"
 )
@@ -39,20 +38,26 @@ type app struct {
 	// window isn't marked read.
 	focused bool
 	help    bool
-	// helpFrom is the first row of the help on screen, when it's taller than the terminal.
-	helpFrom int
-	tabs     []tabSpan
+	// helped is how far the help is scrolled, when it's taller than the terminal.
+	helped scroller
+
+	theme theme
+	// panes and presses are what the mouse can act on, where they were last drawn.
+	panes     []*pane
+	presses   []press
+	pointer   pointer
+	selection *selection
+	// shape is the mouse pointer's, as the terminal was last told.
+	shape string
+	// said is a passing word on the last row, until saidUntil.
+	said      string
+	saidUntil time.Time
+	ticks     int
 }
 
 type lineForm struct {
 	link *runnerLink
 	form *formRequestPanel
-}
-
-// tabSpan is where a tab was last drawn, for the mouse.
-type tabSpan struct {
-	from, to int
-	session  *session
 }
 
 type tick time.Time
@@ -65,7 +70,9 @@ func newApp(ctx context.Context, env Env) *app {
 	return a
 }
 
-func (a *app) Init() tea.Cmd { return tea.Batch(a.next(), everySecond()) }
+func (a *app) Init() tea.Cmd {
+	return tea.Batch(a.next(), everySecond(), askForColors(), tea.RequestTerminalVersion)
+}
 
 // next waits for what the runners send. Update asks again after each.
 func (a *app) next() tea.Cmd {
@@ -85,12 +92,28 @@ func everySecond() tea.Cmd {
 	return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tick(t) })
 }
 
+// colorsEvery is how many seconds pass before the terminal is asked for its colors again.
+const colorsEvery = 3
+
+func (a *app) flash(text string) { a.said, a.saidUntil = text, time.Now().Add(3*time.Second) }
+
 func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if a.theme.take(msg) {
+		return a, nil
+	}
+	if _, ok := msg.(tea.TerminalVersionMsg); ok {
+		return a, a.theme.askForTrueColor()
+	}
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
 		a.usedAt = time.Now()
 		if a.lock != nil {
 			return a, a.lock.input(msg)
+		}
+	case tea.MouseMotionMsg, tea.MouseReleaseMsg, edgeTick:
+		if a.lock != nil {
+			a.pointer = pointer{}
+			return a, nil
 		}
 	case unlocked:
 		a.unlock(msg)
@@ -102,16 +125,28 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(a.fromRunner(msg.msg), a.next())
 	case tick:
 		cmd = everySecond()
+		if a.lock != nil {
+			cmd = tea.Batch(cmd, a.setPointer(""))
+		}
+		if a.ticks++; a.ticks%colorsEvery == 0 {
+			cmd = tea.Batch(cmd, askForColors())
+		}
+		if a.said != "" && time.Now().After(a.saidUntil) {
+			a.said = ""
+		}
 		if a.lock == nil && time.Since(a.usedAt) > lockAfter {
 			a.lockNow()
 		}
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
+		a.deselect()
 	case tea.FocusMsg:
 		a.focused = true
+		cmd = askForColors()
 	case tea.BlurMsg:
 		a.focused = false
 	case tea.KeyPressMsg:
+		a.deselect()
 		cmd = a.key(msg)
 	case tea.PasteMsg:
 		switch {
@@ -126,7 +161,13 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		cmd = a.wheel(msg)
 	case tea.MouseClickMsg:
-		cmd = a.click(msg)
+		cmd = a.pressed(msg)
+	case tea.MouseMotionMsg:
+		cmd = tea.Batch(a.dragged(msg), a.shapePointer(msg.X, msg.Y))
+	case tea.MouseReleaseMsg:
+		cmd = a.released(msg)
+	case edgeTick:
+		cmd = a.pastEdge()
 	default:
 		cmd = a.result(msg)
 	}
@@ -236,6 +277,10 @@ func (a *app) dropForms(match func(lineForm) bool) {
 // result takes the answers to requests.
 func (a *app) result(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case copyRequested:
+		return a.copy(msg.text)
+	case copied:
+		return a.wasCopied(msg)
 	case pairWith:
 		return a.pair(msg.code)
 	case paired:
@@ -352,14 +397,20 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 	name := msg.String()
 	if a.help {
 		switch name {
-		case "down", "j", "pgdown":
-			a.helpFrom++
+		case "down", "j":
+			a.helped.top++
 			return nil
-		case "up", "k", "pgup":
-			a.helpFrom = max(a.helpFrom-1, 0)
+		case "up", "k":
+			a.helped.top--
+			return nil
+		case "pgdown", "space":
+			a.helped.top += a.bodyHeight() - 1
+			return nil
+		case "pgup":
+			a.helped.top -= a.bodyHeight() - 1
 			return nil
 		}
-		a.help, a.helpFrom = false, 0
+		a.help, a.helped = false, scroller{}
 		if name != "ctrl+c" {
 			return nil
 		}
@@ -375,7 +426,7 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 		a.help = true
 		return nil
 	case "ctrl+z":
-		return tea.Suspend
+		return tea.Sequence(a.setPointer(""), tea.Suspend)
 	case "ctrl+l":
 		a.lockNow()
 		return nil
@@ -436,12 +487,10 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 	return a.dashboard.key(msg)
 }
 
-// bodyTop is the screen row under the tabs, where the dashboard or session starts.
-const bodyTop = 2
-
 // wheelRows is how far one step of the mouse wheel scrolls.
 const wheelRows = 3
 
+// wheel scrolls what the mouse is over, or else what the screen is mostly for.
 func (a *app) wheel(msg tea.MouseWheelMsg) tea.Cmd {
 	by := wheelRows
 	switch msg.Button {
@@ -451,102 +500,104 @@ func (a *app) wheel(msg tea.MouseWheelMsg) tea.Cmd {
 	default:
 		return nil
 	}
-	if a.showing != nil {
-		return a.showing.scroll(by)
+	p := a.paneAt(msg.X, msg.Y)
+	if a.pointer.dragging != notDragging {
+		p = a.pane(a.pointer.pane)
 	}
-	a.dashboard.move(by / wheelRows)
-	return nil
+	if p == nil || !p.scrolls() {
+		if len(a.panes) == 0 {
+			return nil
+		}
+		p = a.panes[0]
+	}
+	return a.scrollPane(p, by)
 }
 
-func (a *app) click(msg tea.MouseClickMsg) tea.Cmd {
-	if msg.Button != tea.MouseLeft || a.help {
-		return nil
+func (a *app) tabBar() block {
+	var bar buttons
+	goTo := func(s *session) func() tea.Cmd {
+		return func() tea.Cmd { a.showing = s; return nil }
 	}
-	if msg.Y == 0 {
-		for _, t := range a.tabs {
-			if msg.X >= t.from && msg.X < t.to {
-				a.showing = t.session
-			}
-		}
-		return nil
-	}
-	if a.showing == nil && a.dashboard.panel == nil && len(a.lineForms) == 0 {
-		if e, ok := a.dashboard.clickable[msg.Y-bodyTop]; ok {
-			a.dashboard.selected = entryID(e)
-			return a.show(e)
-		}
-	}
-	return nil
-}
-
-func (a *app) tabBar() string {
-	a.tabs = nil
-	at := 0
-	var out strings.Builder
-	add := func(s *session, text string, chosen bool) {
-		style := button
-		if chosen {
-			style = chosenButton
-		}
-		drawn := style.Render(text)
-		width := ansi.StringWidth(drawn)
-		a.tabs = append(a.tabs, tabSpan{at, at + width, s})
-		out.WriteString(drawn + " ")
-		at += width + 1
-	}
-	add(nil, "Trestle", a.showing == nil)
+	bar.add(tabFor("Trestle", a.showing == nil), goTo(nil))
 	// Each tab gets a fair share of the row, so every open session shows.
 	share := 30
 	if n := len(a.open); n > 0 {
-		share = max(min((a.width-10)/n-8, 30), 3)
+		share = max(min((a.width-18)/n-10, 30), 3)
 	}
 	for i, s := range a.open {
 		live := s.summary
 		live.State, live.Error = s.state, s.failure
-		mark := ""
+		number, title := strconv.Itoa(i+1), cut(s.summary.title(), share)
+		tab := tabFor(number+" "+title, s == a.showing)
 		if st := statusOf(live); st.name != "" && s != a.showing {
-			mark = st.mark + " "
+			tab = markedButton(" "+number+" "+st.style.Render(st.mark), title+" ")
 		}
-		add(s, strconv.Itoa(i+1)+" "+mark+cut(s.summary.title(), share), s == a.showing)
+		bar.add(tab, goTo(s))
 	}
-	return padded(out.String(), a.width)
+	return bar.done()
+}
+
+const (
+	// aboveBody is the tabs, with a gap over and under them.
+	aboveBody = 3
+	// belowBody is the hints, with a gap over them.
+	belowBody = 2
+)
+
+func (a *app) bodyHeight() int { return max(a.height-aboveBody-belowBody, 5) }
+
+// draw lays out the screen, and keeps where the mouse can act on it.
+func (a *app) draw() []string {
+	height := a.bodyHeight()
+	var body block
+	hints := ""
+	switch {
+	case a.help:
+		column := min(a.width, widestText+boxWidth)
+		margin := strings.Repeat(" ", (a.width-column)/2+2)
+		body = a.helped.scrolling("help", prefixed(helpText(column-boxWidth), margin, margin), a.width, height)
+		hints = "↑↓ scroll · Esc close"
+	case a.showing != nil:
+		body, hints = a.showing.draw(a.width, height), a.showing.hints()
+	case len(a.lineForms) > 0:
+		f := a.lineForms[0]
+		column := min(a.width, widestList+boxWidth)
+		form := blockOf(yellow.Bold(true).Render("A form from " + f.link.name))
+		form.stack(f.form.view(column-boxWidth, max(height/2, 8)))
+		foot := form.boxed(column, roleNeedsYou).movedRight((a.width - column) / 2)
+		body = a.dashboard.draw(a.width, max(height-len(foot.rows), 3), time.Now())
+		body.stack(foot)
+		hints = f.form.hints()
+	default:
+		body, hints = a.dashboard.draw(a.width, height, time.Now()), a.dashboard.hints()
+	}
+	for len(body.rows) < height {
+		body.add("")
+	}
+	body.rows = body.rows[:height]
+
+	screen := blockOf("")
+	screen.stack(a.tabBar().movedRight(2))
+	screen.add("")
+	screen.stack(body)
+	screen.add("", spread("  "+drawHints(hints), dim.Render(a.said)+"  ", a.width))
+	a.panes, a.presses = screen.panes, screen.presses
+	return screen.rows[:min(len(screen.rows), max(a.height, 1))]
 }
 
 func (a *app) View() tea.View {
 	if a.lock != nil {
-		v := tea.NewView(a.lock.view(a.width, a.height))
+		v := tea.NewView(a.theme.paint(a.lock.view(a.width, a.height)))
 		v.AltScreen, v.ReportFocus, v.WindowTitle = true, true, "Trestle"
 		return v
 	}
-	height := max(a.height-bodyTop-1, 5)
-	var body []string
-	hints := ""
-	switch {
-	case a.help:
-		body, hints = helpText(), "any key closes this"
-		if over := len(body) - height; over > 0 {
-			a.helpFrom = min(a.helpFrom, over)
-			body, hints = body[a.helpFrom:], "↑↓ scroll · any other key closes this"
-		}
-	case a.showing != nil:
-		body, hints = a.showing.render(a.width, height), a.showing.hints()
-	case len(a.lineForms) > 0:
-		f := a.lineForms[0]
-		text := yellow.Bold(true).Render("A form from "+f.link.name) + "\n" + f.form.view(a.width-4, max(height/2, 8))
-		foot := strings.Split(boxed(text, a.width, true), "\n")
-		body = append(a.dashboard.render(a.width, max(height-len(foot), 3), time.Now()), foot...)
-		hints = f.form.hints()
-	default:
-		body, hints = a.dashboard.render(a.width, height, time.Now()), a.dashboard.hints()
+	rows := a.draw()
+	a.highlight(rows)
+	for i := range rows {
+		rows[i] = cut(rows[i], a.width)
 	}
-	for len(body) < height {
-		body = append(body, "")
-	}
-	rows := append([]string{a.tabBar(), ""}, body[:height]...)
-	rows = append(rows, faint.Render(cut(" "+hints, a.width)))
-
-	v := tea.NewView(strings.Join(rows, "\n"))
-	v.AltScreen, v.ReportFocus, v.MouseMode = true, true, tea.MouseModeCellMotion
+	v := tea.NewView(a.theme.paint(strings.Join(rows, "\n")))
+	v.AltScreen, v.ReportFocus, v.MouseMode = true, true, tea.MouseModeAllMotion
 	v.WindowTitle = "Trestle"
 	if a.showing != nil {
 		v.WindowTitle = a.showing.summary.title()

@@ -87,7 +87,7 @@ final class SessionFollower {
             lastPosition = nil
             waiting = []
             for standing in opened.standing ?? [] { receiveStanding(standing.notification) }
-            transcript = SessionTranscript(earlier: opened.earlier)
+            transcript = SessionTranscript(earlier: opened.earlier, openedTitle: opened.session.title)
             wants = SessionWants()
             onTranscriptChange?(.startedOver)
         } else if opened.acp != nil {

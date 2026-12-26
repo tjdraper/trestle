@@ -68,6 +68,9 @@ type session struct {
 	newRequest bool
 	reading    bool
 	unsent     *outgoing
+	// seeking is how far down the whole session the scroll bar was dragged to, from 0 to 1, while
+	// what's there loads.
+	seeking *float64
 }
 
 type sessionOpened struct {
@@ -80,9 +83,14 @@ type sessionOpened struct {
 type earlierLoaded struct {
 	session *session
 	from    *transcript
-	events  []client.Notification
-	earlier *string
+	piece   piece
 	err     error
+}
+
+type piece struct {
+	Events      []client.Notification `json:"events"`
+	Earlier     *string               `json:"earlier"`
+	EarlierSize *int                  `json:"earlierSize"`
 }
 
 // sessionFailed is a request about a session that failed, with nothing to do but say so.
@@ -108,7 +116,9 @@ func (s *session) offeredCommands() []slashCommand {
 	return nil
 }
 
-func (s *session) disconnected() { s.opening, s.held, s.loading = false, nil, false }
+func (s *session) disconnected() {
+	s.opening, s.held, s.loading, s.seeking = false, nil, false, nil
+}
 
 func (s *session) busy() bool { return s.state == "running" || s.state == "waitingOnPerson" }
 
@@ -161,7 +171,9 @@ func (s *session) opened(msg sessionOpened) tea.Cmd {
 
 func (s *session) take(answer opened) {
 	if answer.Replay != "resumed" {
-		s.view.restart(answer.Earlier)
+		s.view.restart(answer.Earlier, answer.EarlierSize)
+		s.view.opened(answer.Session.Title.line())
+		s.seeking = nil
 		s.requests = nil
 	}
 	s.summary, s.acp = answer.Session, answer.ACP
@@ -207,7 +219,7 @@ func (s *session) apply(list []client.Notification) {
 			if json.Unmarshal(n.Params, &p) != nil {
 				continue
 			}
-			s.take(opened{Session: p.Session, ACP: p.ACP, Earlier: p.Earlier, Standing: p.Standing})
+			s.take(opened{Session: p.Session, ACP: p.ACP, Earlier: p.Earlier, EarlierSize: p.EarlierSize, Standing: p.Standing})
 			continue
 		}
 		s.control(n)
@@ -304,12 +316,8 @@ func (s *session) loadEarlier(size int) tea.Cmd {
 	s.loading = true
 	from := s.view.transcript
 	params := map[string]any{"sessionId": s.id, "before": *from.earlier, "limit": size}
-	type piece struct {
-		Events  []client.Notification `json:"events"`
-		Earlier *string               `json:"earlier"`
-	}
 	return call(s.link.client, "session/earlier", params, func(p piece, err error) tea.Msg {
-		return earlierLoaded{s, from, p.Events, p.Earlier, err}
+		return earlierLoaded{s, from, p, err}
 	})
 }
 
@@ -320,10 +328,15 @@ func (s *session) tookEarlier(msg earlierLoaded) tea.Cmd {
 	}
 	if msg.err != nil {
 		s.lookFor = ""
+		s.stopSeeking()
 		s.say("Couldn’t load earlier messages: "+errorText(msg.err), true)
 		return nil
 	}
-	s.view.addEarlier(msg.events, msg.earlier)
+	if s.seeking != nil {
+		s.view.wait(msg.piece.Events, msg.piece.Earlier, msg.piece.EarlierSize)
+		return s.seek()
+	}
+	s.view.addEarlier(msg.piece.Events, msg.piece.Earlier, msg.piece.EarlierSize)
 	if s.lookFor != "" {
 		return s.look()
 	}
@@ -502,7 +515,60 @@ func (s *session) escape() tea.Cmd {
 	return nil
 }
 
+// scrollTo scrolls to a row of the whole session, most of which may only be an estimate, and loads
+// what's there first when it hasn't been.
+func (s *session) scrollTo(top int) tea.Cmd {
+	_, unloaded, total := s.view.extent(s.view.shown())
+	if top >= unloaded {
+		s.stopSeeking()
+		if top >= total-s.view.height {
+			s.view.toEnd()
+		} else {
+			s.view.showRow(top - unloaded)
+		}
+		return nil
+	}
+	to := float64(top) / float64(max(total, 1))
+	s.seeking = &to
+	return s.seek()
+}
+
+func (s *session) seek() tea.Cmd {
+	v := s.view
+	loaded := 0
+	items := v.shown()
+	for i := range items {
+		loaded += v.tall(items, i)
+	}
+	// What has come but isn't in the transcript yet is there to scroll to.
+	left := 0
+	if v.earlier != nil {
+		left = v.unloadedRows(loaded)
+		if v.size > 0 && v.earlierSize != nil {
+			left = loaded * *v.earlierSize / v.size
+		}
+	}
+	total := loaded + v.unloadedRows(loaded)
+	if v.earlier != nil && (*s.seeking == 0 || int(*s.seeking*float64(total)) < left) && s.link.client != nil {
+		return s.loadEarlier(searchSize)
+	}
+	to := *s.seeking
+	s.stopSeeking()
+	_, unloaded, total := v.extent(v.shown())
+	v.showRow(max(int(to*float64(total))-unloaded, 0))
+	return nil
+}
+
+// stopSeeking puts what came while seeking in the transcript.
+func (s *session) stopSeeking() {
+	s.seeking = nil
+	if len(s.view.waiting) > 0 {
+		s.view.addEarlier(nil, s.view.earlier, s.view.earlierSize)
+	}
+}
+
 func (s *session) scroll(by int) tea.Cmd {
+	s.stopSeeking()
 	if s.view.scroll(by) && by <= 0 {
 		return s.loadEarlier(earlierSize)
 	}
@@ -510,6 +576,7 @@ func (s *session) scroll(by int) tea.Cmd {
 }
 
 func (s *session) transcriptKey(name string) tea.Cmd {
+	s.stopSeeking()
 	move := func(by int) tea.Cmd {
 		if s.view.selectNext(by) && by < 0 {
 			return s.loadEarlier(earlierSize)
@@ -539,12 +606,14 @@ func (s *session) transcriptKey(name string) tea.Cmd {
 		}
 	case "y", "c":
 		if it := s.view.selectedItem(); it != nil {
-			s.say("Copied.", false)
-			return tea.SetClipboard(it.copyText())
+			return msgCmd(copyRequested{it.copyText()})
 		}
 	}
 	return nil
 }
+
+// copyRequested asks the app to copy.
+type copyRequested struct{ text string }
 
 func (s *session) paste(text string) tea.Cmd {
 	switch {

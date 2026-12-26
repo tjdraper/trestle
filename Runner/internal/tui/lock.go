@@ -86,7 +86,9 @@ func (l *lockScreen) view(width, height int) string {
 		ask = "Press Enter for Touch ID, or type your account password."
 	}
 	l.password.SetWidth(max(min(width-6, 50)-12, 10))
-	rows := []string{bold.Render("Trestle is locked"), "", faint.Render(wrapped(ask, min(width-6, 60))), ""}
+	inside := min(width-6, 60)
+	rows := append([]string{bold.Render("Trestle is locked"), ""}, rowTexts(words(dim, ask, inside))...)
+	rows = append(rows, "")
 	switch {
 	case l.asking && l.busy:
 		rows = append(rows, "Answer the dialog on this computer’s screen…")
@@ -96,16 +98,20 @@ func (l *lockScreen) view(width, height int) string {
 		rows = append(rows, "Password  "+l.password.View())
 	}
 	if l.problem != "" {
-		rows = append(rows, "", red.Render(wrapped(l.problem, min(width-6, 60))))
+		rows = append(rows, "")
+		rows = append(rows, rowTexts(words(red, l.problem, inside))...)
 	}
-	rows = append(rows, "", faint.Render("⏎ open · Ctrl+C quit"))
-	text := strings.Split(boxed(strings.Join(rows, "\n"), min(width, 66), false), "\n")
+	rows = append(rows, "", drawHints("⏎ open · ^C quit"))
+	column := min(width, 66)
+	text := blockOf(rows...).boxed(column, roleAccent).movedRight((width - column) / 2).rows
 	return strings.Repeat("\n", max((height-len(text))/3, 0)) + strings.Join(text, "\n")
 }
 
 // lockNow hides everything and closes every connection. What's typed in the prompt boxes stays.
 func (a *app) lockNow() {
 	a.lock = newLockScreen(a.env.Keys)
+	a.deselect()
+	a.panes, a.presses, a.pointer, a.said = nil, nil, pointer{}, ""
 	a.env.Keys.Lock()
 	for _, l := range a.links {
 		l.stop()

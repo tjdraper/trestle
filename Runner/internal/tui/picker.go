@@ -13,7 +13,7 @@ type panel interface {
 	// key handles a key, and reports whether the panel is finished with.
 	key(msg tea.KeyPressMsg) (done bool, cmd tea.Cmd)
 	paste(text string) tea.Cmd
-	view(width, height int) string
+	view(width, height int) block
 	hints() string
 }
 
@@ -21,7 +21,7 @@ type panel interface {
 func newInput(placeholder string) textinput.Model {
 	input := textinput.New()
 	input.Prompt, input.Placeholder = "", placeholder
-	state := textinput.StyleState{Text: plain, Placeholder: faint, Suggestion: faint, Prompt: plain}
+	state := textinput.StyleState{Text: plain, Placeholder: dim, Suggestion: dim, Prompt: plain}
 	input.SetStyles(textinput.Styles{Focused: state, Blurred: state, Cursor: textinput.CursorStyle{Color: lipgloss.NoColor{}}})
 	input.Focus()
 	return input
@@ -43,7 +43,8 @@ type picker struct {
 	// extra are rows for what's typed, such as a folder's path, shown whether or not they match it.
 	extra []pickerRow
 	// typed runs after each change to what's typed.
-	typed func(text string) tea.Cmd
+	typed    func(text string) tea.Cmd
+	scrolled scroller
 }
 
 func newPicker(title, placeholder string, rows []pickerRow) *picker {
@@ -53,8 +54,11 @@ func newPicker(title, placeholder string, rows []pickerRow) *picker {
 			p.cursor = i
 		}
 	}
+	p.reveal()
 	return p
 }
+
+func (p *picker) reveal() { p.scrolled.reveal(p.cursor, p.cursor+1) }
 
 func (p *picker) matching() []pickerRow {
 	words := strings.Fields(strings.ToLower(p.input.Value()))
@@ -83,9 +87,11 @@ func (p *picker) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return false, nil
 	case "up", "ctrl+p":
 		p.cursor = max(p.cursor-1, 0)
+		p.reveal()
 		return false, nil
 	case "down", "ctrl+n":
 		p.cursor = min(p.cursor+1, max(len(rows)-1, 0))
+		p.reveal()
 		return false, nil
 	}
 	return false, p.edit(msg)
@@ -101,6 +107,7 @@ func (p *picker) edit(msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	p.cursor = 0
+	p.reveal()
 	if p.typed != nil {
 		return tea.Batch(cmd, p.typed(p.input.Value()))
 	}
@@ -109,37 +116,38 @@ func (p *picker) edit(msg tea.Msg) tea.Cmd {
 
 func (p *picker) hints() string { return "type to narrow · ↑↓ choose · ⏎ pick · Esc back" }
 
-func (p *picker) view(width, height int) string {
-	p.input.SetWidth(max(width-len([]rune(p.title))-4, 10))
-	out := []string{bold.Render(p.title) + "  " + p.input.View()}
-	rows := p.matching()
-	room := max(height-1, 1)
-	start := 0
-	if p.cursor >= room {
-		start = p.cursor - room + 1
-	}
-	for i := start; i < len(rows) && len(out) <= room; i++ {
-		r := rows[i]
+func (p *picker) view(width, height int) block {
+	p.input.SetWidth(max(width-lipgloss.Width(p.title)-4, 10))
+	out := blockOf(bold.Render(p.title)+"  "+p.input.View(), "")
+	inside := width - barWidth
+	var rows []row
+	for i, r := range p.matching() {
 		mark := "  "
 		if r.marked {
 			mark = "✓ "
 		}
-		text := mark + r.title
-		if i == p.cursor {
-			out = append(out, chosenRow(text, r.detail, width))
-		} else {
-			out = append(out, spread(text, faint.Render(cut(r.detail, width*3/5)), width))
-		}
+		rows = append(rows, listRow(mark+r.title, dim.Render(cut(r.detail, inside/2)), inside, i == p.cursor))
 	}
 	if len(rows) == 0 {
-		out = append(out, faint.Render("  Nothing matches."))
+		rows = []row{textRow(dim.Render("  Nothing matches."))}
 	}
-	return strings.Join(out, "\n")
+	out.stack(p.scrolled.fitting("picker", rows, width, height-2))
+	return out
 }
 
-// chosenRow is the row the cursor is on, filled from side to side.
-func chosenRow(left, right string, width int) string {
-	return plain.Foreground(lipgloss.Blue).Reverse(true).Render(spread(left, cut(right, width*3/5), width))
+// rowPadding is the space at each end of a list's rows.
+const rowPadding = 2
+
+// listRow is a row of a list, on a fill when it's the one chosen.
+func listRow(left, right string, width int, chosen bool) row {
+	inside := width - 2*rowPadding
+	r := prefixed([]row{textRow(spread(left, right, inside))}, "  ", "")[0]
+	if chosen {
+		// The fill starts and ends halfway into a cell, in line with the tabs' and filters'.
+		edge := textIn(fillChosen)
+		r.text = edge.Render(edgeStart) + onFill(" "+r.text[rowPadding:]+" ", fillChosen, width-2) + edge.Render(edgeEnd)
+	}
+	return r
 }
 
 // confirmation asks a yes-or-no question, answered only by typing y or n.
@@ -165,8 +173,10 @@ func (c *confirmation) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 func (c *confirmation) paste(string) tea.Cmd { return nil }
 func (c *confirmation) hints() string        { return "y yes · n no" }
 
-func (c *confirmation) view(width, _ int) string {
-	return wrapped(c.question, width) + "\n\n" + chosenButton.Render("y  Yes") + " " + button.Render("n  No")
+func (c *confirmation) view(width, _ int) block {
+	out := blockOf(rowTexts(words(plain, c.question, width))...)
+	out.add("", yesOrNo())
+	return out
 }
 
 // textPrompt asks for a line of text.
@@ -199,7 +209,9 @@ func (t *textPrompt) paste(text string) tea.Cmd {
 
 func (t *textPrompt) hints() string { return "⏎ done · Esc back" }
 
-func (t *textPrompt) view(width, _ int) string {
+func (t *textPrompt) view(width, _ int) block {
 	t.input.SetWidth(max(width-1, 10))
-	return bold.Render(t.title) + "\n" + t.input.View()
+	out := blockOf(rowTexts(words(bold, t.title, width))...)
+	out.add("", t.input.View())
+	return out
 }

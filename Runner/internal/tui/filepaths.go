@@ -14,7 +14,9 @@ type filePrompt struct {
 	input   textinput.Model
 	matches []string
 	notice  string
-	attach  func(path string)
+	// scrolled is how far the matches are.
+	scrolled scroller
+	attach   func(path string)
 }
 
 func newFilePrompt(attach func(string)) *filePrompt {
@@ -38,7 +40,7 @@ func (f *filePrompt) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		completed, matches := completePath(f.input.Value())
 		f.input.SetValue(completed)
 		f.input.CursorEnd()
-		f.matches = matches
+		f.matches, f.scrolled = matches, scroller{}
 		return false, nil
 	}
 	f.matches = nil
@@ -54,20 +56,21 @@ func (f *filePrompt) paste(text string) tea.Cmd {
 
 func (f *filePrompt) hints() string { return "Tab complete · ⏎ attach · Esc back" }
 
-func (f *filePrompt) view(width, height int) string {
+func (f *filePrompt) view(width, height int) block {
 	f.input.SetWidth(max(width-14, 10))
-	out := []string{bold.Render("Attach a file") + " " + f.input.View()}
-	for i, m := range f.matches {
-		if i == height-2 {
-			out = append(out, faint.Render("  … "+counted(len(f.matches)-i, "more", "more")))
-			break
+	out := blockOf(bold.Render("Attach a file") + "  " + f.input.View())
+	if len(f.matches) > 0 {
+		var rows []row
+		for _, m := range f.matches {
+			rows = append(rows, textRow(dim.Render(cut(clean(m).line(), width-barWidth))))
 		}
-		out = append(out, faint.Render(cut("  "+clean(m).line(), width)))
+		out.add("")
+		out.stack(f.scrolled.fitting("files", rows, width, height-2))
 	}
 	if f.notice != "" {
-		out = append(out, yellow.Render(f.notice))
+		out.add("", yellow.Render(f.notice))
 	}
-	return strings.Join(out, "\n")
+	return out
 }
 
 func expandHome(path string) string {

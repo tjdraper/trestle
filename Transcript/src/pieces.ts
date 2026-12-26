@@ -12,8 +12,8 @@ function loadingRow(place: "top" | "gap", key: number): ItemOf<"loading"> {
 const topRow = loadingRow("top", -1);
 const gapRow = loadingRow("gap", -2);
 
-function sessionOf(messages: unknown, isPartial: boolean): Session {
-    const session = new Session(isPartial);
+function sessionOf(messages: unknown, isPartial: boolean, openedTitle: string | undefined): Session {
+    const session = new Session(isPartial, openedTitle);
     for (const message of asArray(messages)) {
         const record = asRecord(message);
         session.apply(asString(record?.method) ?? "", record?.params);
@@ -25,10 +25,12 @@ export class Pieces {
     private newest = new Session();
     private jumpedTo: Session | undefined;
     private rearranged = true;
+    private openedTitle: string | undefined;
 
-    // `more` is whether the session holds something before what comes next.
-    reset(more = false): void {
-        this.newest = new Session(more);
+    // `more` is whether the session holds something before what comes next, and `title` the one it has.
+    reset(more = false, title?: string): void {
+        this.openedTitle = title;
+        this.newest = new Session(more, title);
         this.jumpedTo = undefined;
         this.rearranged = true;
     }
@@ -41,10 +43,10 @@ export class Pieces {
     prepend(messages: unknown, before: "newest" | "jumpedTo", more: boolean): void {
         this.rearranged = true;
         if (before === "jumpedTo") {
-            this.jumpedTo?.prepend(sessionOf(messages, more));
+            this.jumpedTo?.prepend(sessionOf(messages, more, this.openedTitle));
             return;
         }
-        this.newest.prepend(sessionOf(messages, more || this.jumpedTo !== undefined));
+        this.newest.prepend(sessionOf(messages, more || this.jumpedTo !== undefined, this.openedTitle));
         if (!more && this.jumpedTo) {
             this.newest.prepend(this.jumpedTo);
             this.jumpedTo = undefined;
@@ -56,7 +58,7 @@ export class Pieces {
     jump(messages: unknown, more: boolean, gap: boolean): void {
         this.rearranged = true;
         this.jumpedTo = undefined;
-        const part = sessionOf(messages, more);
+        const part = sessionOf(messages, more, this.openedTitle);
         if (gap) {
             this.jumpedTo = part;
         } else {
@@ -67,12 +69,18 @@ export class Pieces {
     // What to draw, what changed since it was last taken, and whether any items came or went.
     take(): { items: Item[]; changed: Set<Item>; added: boolean } {
         const parts = [this.jumpedTo, this.newest].filter((part) => part !== undefined);
+        for (const part of parts) {
+            part.settleNews();
+        }
         const changed = new Set(parts.flatMap((part) => [...part.changed]));
         const added = this.rearranged || parts.some((part) => part.added);
         if (added) {
             this.drawn = [
                 ...(parts[0]?.isPartial ? [topRow] : []),
-                ...parts.flatMap((part, index) => [...(index > 0 ? [gapRow] : []), ...part.items.filter((item) => !item.startsEarlier)]),
+                ...parts.flatMap((part, index) => [
+                    ...(index > 0 ? [gapRow] : []),
+                    ...part.items.filter((item) => !item.startsEarlier && !item.isStale),
+                ]),
             ];
         }
         for (const part of parts) {

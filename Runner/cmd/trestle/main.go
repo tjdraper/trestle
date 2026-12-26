@@ -140,6 +140,7 @@ func runTUI(ctx context.Context) error {
 		Platform:   platforms[runtime.GOOS],
 		Build:      build,
 		Keys:       keys,
+		Copy:       tui.SystemClipboard(),
 		DeviceName: deviceName(),
 	})
 }

@@ -12,8 +12,7 @@ import (
 // elements draws a transcript's items as text.
 type elements struct {
 	// folder is where the session runs, left out of the paths in its tool calls' titles.
-	folder   string
-	markdown markdown
+	folder string
 }
 
 // failedOutput is how many lines of a failed tool's output show without expanding it.
@@ -24,26 +23,24 @@ var toolKinds = map[string]string{
 	"execute": "Run", "think": "Think", "fetch": "Fetch", "switch_mode": "Mode",
 }
 
-// draw is an item's text at a width, with more of it when expanded.
-func (e *elements) draw(it *item, width int, expanded bool) string {
+// draw is an item's rows at a width, with more of them when expanded.
+func (e *elements) draw(it *item, width int, expanded bool) []row {
 	if it.subagent != "" {
-		return indented(e.drawKind(it, width-2, expanded), faint.Render("┊")+" ")
+		bar := hairline.Render("┊") + " "
+		return prefixed(e.drawKind(it, width-2, expanded), bar, bar)
 	}
 	return e.drawKind(it, width, expanded)
 }
 
-func (e *elements) drawKind(it *item, width int, expanded bool) string {
+func (e *elements) drawKind(it *item, width int, expanded bool) []row {
 	switch it.kind {
 	case itemMessage:
-		if it.fromUser {
-			return indented(e.message(it, width-2), blue.Render("┃")+" ")
-		}
 		return e.message(it, width)
 	case itemThought:
 		if expanded {
-			return faint.Render("∴ Thinking") + "\n" + indented(faint.Render(wrapped(it.plainText(), width-2)), "  ")
+			return append([]row{decoration(dim.Render("∴ Thinking"))}, marked("  ", words(dim, it.plainText(), width-2))...)
 		}
-		return faint.Render(cut("∴ "+cleanText(it.plainText()).line(), width))
+		return []row{textRow(dim.Render(cut("∴ "+cleanText(it.plainText()).line(), width)))}
 	case itemTool:
 		return e.toolCall(it, width, expanded)
 	case itemPlan:
@@ -51,9 +48,9 @@ func (e *elements) drawKind(it *item, width int, expanded bool) string {
 	case itemNote:
 		style := map[string]lipgloss.Style{"warning": yellow, "error": red}
 		if s, ok := style[it.tone]; ok {
-			return s.Render(wrapped("! "+string(it.title), width))
+			return marked(s.Render("!")+" ", words(s, string(it.title), width-2))
 		}
-		return faint.Render(wrapped("· "+string(it.title), width))
+		return marked(dim.Render("·")+" ", words(dim, string(it.title), width-2))
 	case itemCompaction:
 		return e.compaction(it, width, expanded)
 	case itemSubagent:
@@ -61,7 +58,7 @@ func (e *elements) drawKind(it *item, width int, expanded bool) string {
 		if title != "" {
 			title = "“" + title + "” "
 		}
-		return faint.Render(cut("↳ Subagent "+title+strings.ReplaceAll(it.status, "_", " "), width))
+		return marked(dim.Render("↳")+" ", words(dim, "Subagent "+title+strings.ReplaceAll(it.status, "_", " "), width-2))
 	case itemPermission:
 		return permissionRecord(it, width)
 	case itemForm:
@@ -69,26 +66,26 @@ func (e *elements) drawKind(it *item, width int, expanded bool) string {
 	case itemUnknown:
 		return e.unknown(it.title, it.unknown, width)
 	}
-	return ""
+	return nil
 }
 
-func (e *elements) message(it *item, width int) string {
-	var out []string
+func (e *elements) message(it *item, width int) []row {
+	var out []row
 	for i := range it.parts {
-		p := &it.parts[i]
-		if p.block == nil {
-			out = append(out, e.markdown.renderAs(string(p.text), rendererKey{max(width, 20), it.fromUser}))
+		if p := &it.parts[i]; p.block == nil {
+			out = append(out, drawMarkdown(string(p.text), width, it.fromUser)...)
 		} else {
-			out = append(out, e.block(p.block, width))
+			out = append(out, e.block(p.block, width)...)
 		}
 	}
-	return strings.Join(out, "\n")
+	return out
 }
 
-func (e *elements) block(b *contentBlock, width int) string {
+func (e *elements) block(b *contentBlock, width int) []row {
+	quiet := func(text string) []row { return []row{textRow(dim.Render(cut(text, width)))} }
 	switch b.Type {
 	case "text":
-		return wrapped(string(b.Text), width)
+		return words(plain, string(b.Text), width)
 	case "image":
 		facts := []string{"Image"}
 		if t := b.Meta.Trestle; t.Size > 0 {
@@ -97,25 +94,25 @@ func (e *elements) block(b *contentBlock, width int) string {
 			}
 			facts = append(facts, fileSize(t.Size))
 		}
-		return faint.Render("▣ " + strings.Join(facts, ", "))
+		return quiet("▣ " + strings.Join(facts, ", "))
 	case "resource_link":
 		name := b.Name.line()
 		if name == "" {
 			name = b.URI.line()
 		}
-		return faint.Render(cut("⎘ "+name, width))
+		return quiet("⎘ " + name)
 	case "resource":
 		if b.Resource != nil {
-			return faint.Render(cut("⎘ "+b.Resource.URI.line(), width))
+			return quiet("⎘ " + b.Resource.URI.line())
 		}
 	}
 	return e.unknown(clean(b.Type), b.raw, width)
 }
 
 // unknown is the plain element for content this version doesn't know: its kind and its JSON.
-func (e *elements) unknown(kind cleanText, raw json.RawMessage, width int) string {
+func (e *elements) unknown(kind cleanText, raw json.RawMessage, width int) []row {
 	name := strings.ReplaceAll(kind.line(), "`", "'")
-	return e.markdown.render("Unknown content: `"+name+"`\n\n"+fenced("json", string(clean(prettyJSON(raw)))), width)
+	return drawMarkdown("Unknown content: `"+name+"`\n\n"+fenced("json", string(clean(prettyJSON(raw)))), width, false)
 }
 
 // fenced is a code block whose fence is longer than any in the code, so the code can't end it.
@@ -138,63 +135,74 @@ func prettyJSON(raw json.RawMessage) string {
 func toolMark(status string) string {
 	switch status {
 	case "completed":
-		return green.Render("✓")
+		return dim.Render("✓")
 	case "failed":
 		return red.Render("✗")
 	case "in_progress":
-		return blue.Render("●")
+		return "◐"
 	}
-	return faint.Render("○")
+	return dim.Render("○")
 }
 
-func (e *elements) toolCall(it *item, width int, expanded bool) string {
+func (e *elements) toolCall(it *item, width int, expanded bool) []row {
 	if it.tool.name == askUserQuestion {
 		return askedRecord(it, width)
 	}
-	title := it.title.line()
-	title = withoutFolder(title, e.folder)
+	title := withoutFolder(it.title.line(), e.folder)
 	if title == "" {
 		title = "Tool call"
 	}
 	// Claude's titles often start with the kind already, as "Edit main.go" does.
 	kind := toolKinds[it.tool.kind]
-	if kind != "" && !strings.HasPrefix(strings.ToLower(title), strings.ToLower(kind)) {
-		title = bold.Render(kind) + " " + title
+	if rest, ok := strings.CutPrefix(title, kind+" "); ok && kind != "" {
+		title = rest
 	}
+	head := dim.Render(title)
+	if kind != "" {
+		head = kind + " " + head
+	}
+
+	inside := width - 2
 	added, removed, diffs := 0, 0, 0
-	var body []string
+	var body []row
 	for _, c := range it.tool.content {
 		switch c.Type {
 		case "diff":
-			text, plus, minus := drawDiff(c, width-2)
+			rows, plus, minus := drawDiff(c, inside, e.folder)
 			added, removed, diffs = added+plus, removed+minus, diffs+1
-			body = append(body, text)
+			body = append(body, rows...)
 		case "content":
 			switch {
 			case c.Content == nil:
 			case c.Content.Type == "text":
-				body = append(body, wrapped(withoutFence(string(c.Content.Text)), width-2))
+				if output := withoutFence(string(c.Content.Text)); strings.TrimSpace(output) != "" {
+					body = append(body, onCode(flow([]span{{text: output, style: plain}}, inside-2, anywhere), "", inside)...)
+				}
 			default:
-				body = append(body, e.block(c.Content, width-2))
+				body = append(body, e.block(c.Content, inside)...)
 			}
 		case "terminal":
-			body = append(body, faint.Render("The harness shows this terminal's output."))
+			body = append(body, decoration(dim.Render("The harness shows this terminal's output.")))
 		}
 	}
 	change := ""
 	if diffs > 0 {
-		change = green.Render(fmt.Sprintf("+%d", added)) + " " + red.Render(fmt.Sprintf("−%d", removed))
+		change = "  " + green.Render(fmt.Sprintf("+%d", added)) + " " + red.Render(fmt.Sprintf("−%d", removed))
 	}
-	head := toolMark(it.status) + " " + spread(title, change, width-2)
-	head = strings.TrimRight(head, " ")
+	first := textRow(cut(head, width-2-lipgloss.Width(change)) + change)
+	out := marked(toolMark(it.status)+" ", []row{first})
 
 	if !expanded && it.status != "failed" {
-		return head
+		return out
+	}
+	if !expanded && len(body) > failedOutput {
+		left := counted(len(body)-failedOutput, "more line", "more lines")
+		body = append(body[:failedOutput:failedOutput], decoration(dim.Render("… "+left)))
 	}
 	if expanded {
-		var facts []string
+		var facts []row
 		if command := commandOf(it.tool.rawInput); command != "" && command != string(it.title) {
-			facts = append(facts, yellow.Render(wrapped("$ "+command, width-2)))
+			facts = append(facts, drawCommand(command, inside)...)
 		}
 		if diffs == 0 {
 			for _, l := range it.tool.locations {
@@ -202,19 +210,18 @@ func (e *elements) toolCall(it *item, width int, expanded bool) string {
 				if l.Line != nil {
 					where += fmt.Sprintf(":%d", *l.Line)
 				}
-				facts = append(facts, faint.Render(wrapped(where, width-2)))
+				facts = append(facts, words(dim, where, inside)...)
 			}
 		}
 		body = append(facts, body...)
 	}
-	text := strings.Join(body, "\n")
-	if text == "" {
-		return head
-	}
-	if lines := strings.Split(text, "\n"); !expanded && len(lines) > failedOutput {
-		text = strings.Join(lines[:failedOutput], "\n") + "\n" + faint.Render("… "+counted(len(lines)-failedOutput, "more line", "more lines"))
-	}
-	return head + "\n" + indented(text, "  ")
+	return append(out, marked("  ", body)...)
+}
+
+// drawCommand is a shell command in full.
+func drawCommand(command string, width int) []row {
+	rows := flow(highlighted(command, "bash"), width-4, anywhere)
+	return onCode(marked(dim.Render("$")+" ", rows), "", width)
 }
 
 // withoutFolder shortens the paths in a title that are inside a folder. A Mac's /tmp and /var are
@@ -248,70 +255,73 @@ func commandOf(rawInput json.RawMessage) string {
 	return string(input.Command)
 }
 
-func drawDiff(c toolContent, width int) (text string, added, removed int) {
-	before, name := "", c.Path.line()
+func drawDiff(c toolContent, width int, folder string) (rows []row, added, removed int) {
+	before, name := "", withoutFolder(c.Path.line(), folder)
 	if c.OldText != nil {
 		before = string(*c.OldText)
 	} else {
 		name += " (new file)"
 	}
 	lines, added, removed := diffLines(before, string(c.NewText))
-	out := []string{faint.Render(cut(name, width))}
 	for _, l := range lines {
+		style := dim
 		switch l.sign {
 		case '+':
-			out = append(out, green.Render(cut("+ "+l.text, width)))
+			style = green
 		case '-':
-			out = append(out, red.Render(cut("- "+l.text, width)))
-		case ' ':
-			out = append(out, cut("  "+l.text, width))
-		default:
-			out = append(out, faint.Render("  ⋯"))
+			style = red
+		case 0:
+			rows = append(rows, decoration("  "+dim.Render("⋯")))
+			continue
 		}
+		rows = append(rows, prefixed(flow([]span{{text: l.text, style: style}}, width-4, anywhere), style.Render(string(l.sign))+" ", "  ")...)
 	}
-	return strings.Join(out, "\n"), added, removed
+	return onCode(rows, name, width), added, removed
 }
 
-func (e *elements) planEntries(it *item, width int) string {
+func (e *elements) planEntries(it *item, width int) []row {
+	out := []row{textRow(bold.Render("Plan"))}
 	if it.planText != "" {
-		return bold.Render("Plan") + "\n" + e.markdown.render(string(it.planText), width)
+		return append(out, drawMarkdown(string(it.planText), width, false)...)
 	}
-	out := []string{bold.Render("Plan")}
 	for _, entry := range it.plan {
-		mark, style := faint.Render("○"), plain
+		mark, style := dim.Render("○"), plain
 		switch entry.Status {
 		case "completed":
-			mark, style = green.Render("✓"), faint
+			mark, style = dim.Render("✓"), dim
 		case "in_progress":
-			mark = blue.Render("◐")
+			mark = "◐"
 		}
-		out = append(out, mark+" "+strings.TrimPrefix(indented(style.Render(wrapped(entry.Content.line(), width-2)), "  "), "  "))
+		out = append(out, marked(mark+" ", words(style, entry.Content.line(), width-2))...)
 	}
-	return strings.Join(out, "\n")
+	return out
 }
 
-func (e *elements) compaction(it *item, width int, expanded bool) string {
-	head := faint.Render("· The conversation was compacted")
+func (e *elements) compaction(it *item, width int, expanded bool) []row {
+	note := func(style lipgloss.Style, mark, text string) []row {
+		return marked(style.Render(mark)+" ", words(style, text, width-2))
+	}
 	switch it.status {
 	case "in_progress", "pending", "":
-		head = faint.Render("· Compacting the conversation…")
+		return note(dim, "·", "Compacting the conversation…")
 	case "failed":
-		return red.Render(wrapped("! Compacting the conversation failed. "+it.title.line(), width))
+		return note(red, "!", "Compacting the conversation failed. "+it.title.line())
 	}
+	head := note(dim, "·", "The conversation was compacted")
 	if !expanded || len(it.parts) == 0 {
 		return head
 	}
-	return head + "\n" + indented(e.message(it, width-2), "  ")
+	return append(head, marked("  ", e.message(it, width-2))...)
 }
 
-func record(mark, asked, answer, by string, width int) string {
+func record(mark, asked, answer, by string, width int) []row {
 	if by != "" {
 		answer += " (" + by + ")"
 	}
-	return mark + " " + strings.TrimPrefix(indented(wrapped(asked, width-2), "  "), "  ") + "\n" + indented(faint.Render(wrapped(answer, width-2)), "  ")
+	return append(marked(mark+" ", words(plain, asked, width-2)), marked("  ", words(dim, answer, width-2))...)
 }
 
-func permissionRecord(it *item, width int) string {
+func permissionRecord(it *item, width int) []row {
 	r := readPermission(it.request)
 	asked := "Permission for " + r.title()
 	if !it.resolved {
@@ -319,17 +329,17 @@ func permissionRecord(it *item, width int) string {
 	}
 	for _, o := range r.Options {
 		if o.OptionID == it.optionID && it.optionID != "" {
-			mark := green.Render("✓")
+			mark := dim.Render("✓")
 			if strings.HasPrefix(o.Kind, "reject") {
-				mark = red.Render("✗")
+				mark = dim.Render("✗")
 			}
 			return record(mark, asked, o.Name.line(), it.answeredBy, width)
 		}
 	}
-	return record(faint.Render("–"), asked, "Cancelled", "", width)
+	return record(dim.Render("–"), asked, "Cancelled", "", width)
 }
 
-func formRecord(it *item, width int) string {
+func formRecord(it *item, width int) []row {
 	var r formRequest
 	_ = json.Unmarshal(it.request, &r)
 	message := r.Message.line()
@@ -337,25 +347,25 @@ func formRecord(it *item, width int) string {
 	case it.response == nil && !it.resolved:
 		return record(yellow.Render("?"), message, "Waiting for an answer", "", width)
 	case it.response == nil || it.response.Action == "cancel":
-		return record(faint.Render("–"), message, "Cancelled", it.answeredBy, width)
+		return record(dim.Render("–"), message, "Cancelled", it.answeredBy, width)
 	case it.response.Action != "accept":
-		return record(red.Render("✗"), message, "Declined", it.answeredBy, width)
+		return record(dim.Render("✗"), message, "Declined", it.answeredBy, width)
 	}
-	out := []string{}
+	var out []row
 	for _, q := range r.questions() {
 		answer := q.answer(it.response.Content)
 		if answer == "" {
 			answer = "No answer"
 		}
-		out = append(out, record(green.Render("✓"), q.text.line(), answer, it.answeredBy, width))
+		out = append(out, record(dim.Render("✓"), q.text.line(), answer, it.answeredBy, width)...)
 	}
 	if len(out) == 0 {
-		return record(green.Render("✓"), message, "Accepted", it.answeredBy, width)
+		return record(dim.Render("✓"), message, "Accepted", it.answeredBy, width)
 	}
-	return strings.Join(out, "\n")
+	return out
 }
 
-func askedRecord(it *item, width int) string {
+func askedRecord(it *item, width int) []row {
 	result := ""
 	for _, c := range it.tool.content {
 		if c.Content != nil {
@@ -363,21 +373,21 @@ func askedRecord(it *item, width int) string {
 		}
 	}
 	questions, answers := askedAndAnswered(it.tool.rawInput, result)
-	var out []string
+	var out []row
 	for i, q := range questions {
 		switch {
 		case answers[i] != "":
-			out = append(out, record(green.Render("✓"), q, answers[i], "", width))
+			out = append(out, record(dim.Render("✓"), q, answers[i], "", width)...)
 		case it.status == "completed" || it.status == "failed":
-			out = append(out, record(faint.Render("–"), q, "No answer", "", width))
+			out = append(out, record(dim.Render("–"), q, "No answer", "", width)...)
 		default:
-			out = append(out, record(yellow.Render("?"), q, "Waiting for an answer", "", width))
+			out = append(out, record(yellow.Render("?"), q, "Waiting for an answer", "", width)...)
 		}
 	}
 	if len(out) == 0 {
-		return toolMark(it.status) + " " + cut(it.title.line(), width-2)
+		return marked(toolMark(it.status)+" ", words(plain, it.title.line(), width-2))
 	}
-	return strings.Join(out, "\n")
+	return out
 }
 
 // plainText is a message's or thought's text, without styling.

@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tjdraper/trestle/Runner/internal/client"
 )
@@ -29,11 +30,11 @@ func statusOf(s summary) status {
 	failed := func(name string) status { return status{name: name, mark: "✗", style: red, needsYou: true} }
 	switch s.State {
 	case "running":
-		return status{name: "Working", mark: "●", style: blue}
+		return status{name: "Working", mark: "◐", style: plain}
 	case "waitingOnPerson":
 		return status{name: "Needs You", mark: "◆", style: yellow, needsYou: true, asks: true}
 	case "heldByTerminal":
-		return status{name: "In Terminal", mark: "▪", style: faint}
+		return status{name: "In Terminal", mark: "▪", style: dim}
 	}
 	switch {
 	case s.Error != nil && s.Error.Code == codeLoginRequired:
@@ -45,7 +46,7 @@ func statusOf(s summary) status {
 	case s.StopReason == "max_turn_requests":
 		return failed("Turn Limit")
 	case s.Unread:
-		return status{name: "Unread", mark: "●", style: cyan, needsYou: true}
+		return status{name: "Unread", mark: "●", style: yellow, needsYou: true}
 	}
 	return status{mark: " ", style: plain}
 }
@@ -110,13 +111,13 @@ type dashboard struct {
 	// selected is the session the cursor is on, which stays on it as the list changes.
 	selected string
 	index    int
-	top      int
+	scrolled scroller
 	panel    panel
 	notice   string
 	// isPairing is while a pairing code is on its way to another runner.
 	isPairing bool
-	// clickable is the entry on each row last drawn, for the mouse.
-	clickable map[int]entry
+	// reveals is set when the cursor moved, to scroll to it once the list is drawn.
+	reveals bool
 }
 
 func newDashboard(links []*runnerLink) *dashboard {
@@ -314,10 +315,11 @@ func (d *dashboard) move(by int) {
 	if len(entries) > 0 {
 		d.index = min(max(d.index+by, 0), len(entries)-1)
 		d.selected = entryID(entries[d.index])
+		d.reveals = true
 	}
 }
 
-func (d *dashboard) toFirst() { d.selected, d.index, d.top = "", 0, 0 }
+func (d *dashboard) toFirst() { d.selected, d.index, d.scrolled = "", 0, scroller{} }
 
 type openSession struct {
 	entry entry
@@ -568,87 +570,112 @@ func (d *dashboard) hints() string {
 	case d.panel != nil:
 		return d.panel.hints()
 	case d.searching:
-		return "type to search · ↑↓ choose · ⏎ open · Esc done"
+		return "⏎ open · ↑↓ choose · Esc done"
 	}
-	return "⏎ open · n new · c pair · / search · f narrow · p pin · u unread · a archive · r rename · d delete · ? help · q quit"
+	return "⏎ open · n new · / search · Tab filter · f runner or project · ? help"
 }
 
-func (d *dashboard) render(width, height int, now time.Time) []string {
-	var head []string
-	var places []string
+// widestList keeps a session's details near its title in a wide terminal.
+const widestList = 120
+
+func (d *dashboard) draw(width, height int, now time.Time) block {
+	column := min(width, widestList+boxWidth)
+	margin := (width - column) / 2
+	inside := column - boxWidth
+
+	var filters buttons
 	for i, name := range placeNames {
-		if place(i) == d.place {
-			places = append(places, chosenButton.Render(name))
-		} else {
-			places = append(places, button.Render(name))
-		}
+		filters.add(tabFor(name, place(i) == d.place), func() tea.Cmd { d.goTo(place(i)); return nil })
 	}
-	runners := d.runnerStates()
-	head = append(head, spread(" "+strings.Join(places, " "), runners+" ", width))
+	head := filters.done()
+	runners := d.runnerButton(inside - ansi.StringWidth(head.rows[0]) - 2)
+	head.presses = append(head.presses, press{x: inside - ansi.StringWidth(runners), width: ansi.StringWidth(runners), height: 1, do: func() tea.Cmd {
+		d.pickNarrowing()
+		return nil
+	}})
+	head.rows[0] = spread(head.rows[0], runners, inside)
+	head.add("")
+	fixed := len(head.rows)
 	switch {
 	case d.searching || d.query() != "":
-		d.search.SetWidth(max(width-6, 10))
+		d.search.SetWidth(max(inside-4, 10))
 		if d.searching {
 			d.search.Focus()
 		} else {
 			d.search.Blur()
 		}
-		head = append(head, " "+blue.Render("/")+" "+d.search.View())
+		head.add(accent.Render("/") + " " + d.search.View())
 	case d.runner != nil:
 		name := d.runner.name
 		if d.projectID != "" {
 			name = d.project + " on " + name
 		}
-		head = append(head, " "+faint.Render("Only ")+bold.Render(name)+faint.Render(", Esc for all"))
-	default:
-		head = append(head, "")
+		head.add(dim.Render("Only ") + bold.Render(name) + dim.Render(", Esc for all"))
 	}
 	for _, l := range d.links {
 		if l.client == nil && l.err != nil {
-			text := " " + l.name + ": " + strings.TrimSuffix(errorText(l.err), ".")
+			text := l.name + ": " + strings.TrimSuffix(errorText(l.err), ".")
 			if !l.gaveUp {
 				text += ". Trying again…"
 			}
-			head = append(head, yellow.Render(cut(text, width)))
+			head.add(yellow.Render(cut(text, inside)))
 		}
 		for _, ln := range l.lines {
 			if ln.Login.State == "unauthenticated" {
-				head = append(head, yellow.Render(cut(" "+ln.Name.line()+" on "+l.name+" isn’t logged in. Log in with: "+l.loginCommand(ln.LineID), width)))
+				head.add(yellow.Render(cut(ln.Name.line()+" on "+l.name+" isn’t logged in. Log in with: "+l.loginCommand(ln.LineID), inside)))
 			}
 		}
 	}
 	if d.isPairing {
-		head = append(head, faint.Render(" Pairing…"))
+		head.add(dim.Render("Pairing…"))
 	}
 	if d.notice != "" {
-		head = append(head, strings.Split(red.Render(wrapped(" "+d.notice, width)), "\n")...)
+		head.add(rowTexts(words(red, d.notice, inside))...)
+	}
+	if len(head.rows) > fixed {
+		head.add("")
 	}
 
-	var foot []string
+	var foot block
 	if d.panel != nil {
-		foot = strings.Split(boxed(d.panel.view(width-4, max(height/2, 6)), width, false), "\n")
+		foot = d.panel.view(inside, max(height/2, 6)).boxed(column, roleAccent)
 	}
-	list := d.list(width, max(height-len(head)-len(foot), 1), len(head), now)
-	return append(append(head, list...), foot...)
+	out := head.movedRight(margin + 2)
+	out.stack(d.list(width, margin, inside, max(height-len(head.rows)-len(foot.rows), 1), now))
+	out.stack(foot.movedRight(margin))
+	return out
 }
 
 func (d *dashboard) runnerStates() string {
 	var out []string
 	for _, l := range d.links {
-		mark := green.Render("●")
+		mark := dim.Render("●")
 		switch {
 		case l.client == nil && l.err != nil:
-			mark = red.Render("●")
+			mark = red.Render("○")
 		case l.client == nil:
-			mark = faint.Render("○")
+			mark = dim.Render("○")
 		}
 		out = append(out, mark+" "+l.name)
 	}
 	return strings.Join(out, "  ")
 }
 
-// list draws the sessions, scrolled to keep the cursor in view. from is the screen row it starts on.
-func (d *dashboard) list(width, height, from int, now time.Time) []string {
+// runnerButton shows the runners, and picks the one or the project to show only.
+func (d *dashboard) runnerButton(width int) string {
+	text := d.runnerStates()
+	if ansi.StringWidth(text)+6 > width {
+		text = counted(len(d.links), "runner", "runners")
+	}
+	fill := fillButton
+	if d.runner != nil {
+		fill = fillChosen
+	}
+	return chip(plain, fill, " "+text+" ▾ ")
+}
+
+// list draws the sessions. Its bar is in the terminal's last column.
+func (d *dashboard) list(width, margin, inside, height int, now time.Time) block {
 	sections := d.sections(now)
 	var entries []entry
 	for _, s := range sections {
@@ -656,52 +683,41 @@ func (d *dashboard) list(width, height, from int, now time.Time) []string {
 	}
 	d.settle(entries)
 
-	var rows []string
-	rowOf := map[int]entry{}
-	cursorTop, cursorEnd, i := 0, 0, 0
+	var rows []row
+	var presses []press
+	i := 0
 	for n, s := range sections {
 		if n > 0 {
-			rows = append(rows, "")
+			rows = append(rows, row{})
 		}
 		header := len(rows)
-		rows = append(rows, " "+faint.Bold(true).Render(s.name))
+		rows = append(rows, textRow("  "+dim.Bold(true).Render(s.name)))
 		for j, e := range s.entries {
-			start := len(rows)
-			for _, row := range d.row(e, i == d.index, width, now) {
-				rowOf[len(rows)] = e
-				rows = append(rows, row)
-			}
-			if i == d.index {
-				cursorTop, cursorEnd = start, len(rows)
+			from, chosen := len(rows), i == d.index
+			rows = append(rows, d.row(e, chosen, inside, now)...)
+			presses = append(presses, press{y: from, width: inside, height: len(rows) - from, do: func() tea.Cmd {
+				d.selected = entryID(e)
+				return msgCmd(openSession{e})
+			}})
+			if chosen && d.reveals {
 				if j == 0 {
-					cursorTop = header
+					from = header
 				}
+				d.scrolled.reveal(from, len(rows))
 			}
 			i++
 		}
 	}
+	d.reveals = false
 	if len(entries) == 0 {
-		rows = []string{"", "  " + faint.Render(d.emptyText())}
+		rows = []row{textRow("  " + dim.Render(d.emptyText()))}
 	}
-	if cursorTop < d.top {
-		d.top = cursorTop
-	}
-	if cursorEnd > d.top+height {
-		d.top = cursorEnd - height
-	}
-	d.top = min(max(d.top, 0), max(len(rows)-height, 0))
-
-	out := make([]string, 0, height)
-	d.clickable = map[int]entry{}
-	for y := range height {
-		if y+d.top >= len(rows) {
-			out = append(out, "")
-			continue
+	out := d.scrolled.scrolling("sessions", prefixed(rows, strings.Repeat(" ", margin+2), strings.Repeat(" ", margin+2)), width, height)
+	for _, p := range presses {
+		top := max(p.y-d.scrolled.top, 0)
+		if end := min(p.y+p.height-d.scrolled.top, height); end > top {
+			out.presses = append(out.presses, press{margin + 2, top, p.width, end - top, p.do})
 		}
-		if e, ok := rowOf[y+d.top]; ok {
-			d.clickable[from+y] = e
-		}
-		out = append(out, rows[y+d.top])
 	}
 	return out
 }
@@ -719,12 +735,9 @@ func (d *dashboard) emptyText() string {
 	return "No sessions here. Press n to start one."
 }
 
-func (d *dashboard) row(e entry, chosen bool, width int, now time.Time) []string {
+func (d *dashboard) row(e entry, chosen bool, width int, now time.Time) []row {
 	st := statusOf(e.session)
 	var facts []string
-	if st.name != "" {
-		facts = append(facts, st.name)
-	}
 	if e.session.Pinned && d.place != placePinned {
 		facts = append(facts, "Pinned")
 	}
@@ -735,34 +748,25 @@ func (d *dashboard) row(e entry, chosen bool, width int, now time.Time) []string
 	if len(d.links) > 1 {
 		where += " on " + e.link.name
 	}
-	facts = append(facts, where, when(e.session.UpdatedAt.Local(), now))
-	left := " " + st.mark + " " + e.session.title()
-	right := strings.Join(facts, " · ") + " "
-	var rows []string
-	if chosen {
-		rows = append(rows, chosenRow(left, right, width))
-	} else {
-		if st.name != "" {
-			right = st.style.Render(st.name) + faint.Render(strings.TrimPrefix(right, st.name))
-		} else {
-			right = faint.Render(right)
-		}
-		title := e.session.title()
-		if st.needsYou {
-			title = bold.Render(title)
-		}
-		rows = append(rows, spread(" "+st.style.Render(st.mark)+" "+title, right, width))
+	right := dim.Render(strings.Join(append(facts, where, when(e.session.UpdatedAt.Local(), now)), " · "))
+	if st.name != "" {
+		right = st.style.Render(st.name) + dim.Render(" · ") + right
 	}
+	title := e.session.title()
+	if st.needsYou {
+		title = bold.Render(title)
+	}
+	rows := []row{listRow(st.style.Render(st.mark)+" "+title, right, width, chosen)}
 	if len(e.snippet) > 0 {
 		var text strings.Builder
 		for _, p := range e.snippet {
-			style := faint
+			style := dim
 			if p.Match {
-				style = yellow.Bold(true)
+				style = bold
 			}
 			text.WriteString(style.Render(strings.ReplaceAll(string(p.Text), "\n", " ")))
 		}
-		rows = append(rows, "   "+cut(text.String(), width-4))
+		rows = append(rows, listRow("  "+cut(text.String(), width-2*rowPadding-2), "", width, chosen))
 	}
 	return rows
 }

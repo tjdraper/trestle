@@ -6,16 +6,17 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/client"
 )
 
-// widestText keeps lines short enough to read in a wide terminal.
-const widestText = 110
+// gutter is the space beside a transcript's text, where the bar beside the chosen item goes.
+const gutter = 2
 
 // transcriptView is the part of a transcript on screen. It draws only the items it shows, so a long
 // session opens and scrolls as fast as a short one.
 type transcriptView struct {
 	*transcript
 	elements elements
-	width    int
-	height   int
+	// width is the text's, without the gutter.
+	width  int
+	height int
 
 	drawn    map[*item]drawnItem
 	expanded map[string]bool
@@ -25,13 +26,15 @@ type transcriptView struct {
 	topRow    int
 	// selected is the item the keyboard is on, or empty while it's in the prompt box.
 	selected string
+	// onScreen is what view last drew on each row.
+	onScreen []spot
 }
 
 type drawnItem struct {
 	version  int
 	width    int
 	expanded bool
-	rows     []string
+	rows     []row
 }
 
 func newTranscriptView() *transcriptView {
@@ -40,12 +43,14 @@ func newTranscriptView() *transcriptView {
 	}
 }
 
-func (v *transcriptView) restart(earlier *string) {
+func (v *transcriptView) restart(earlier *string, size *int) {
 	v.transcript, v.drawn, v.following, v.selected = newTranscript(earlier), map[*item]drawnItem{}, true, ""
+	v.earlierSize = size
 }
 
-func (v *transcriptView) addEarlier(events []client.Notification, earlier *string) {
+func (v *transcriptView) addEarlier(events []client.Notification, earlier *string, size *int) {
 	v.transcript, v.drawn = v.withEarlier(events, earlier), map[*item]drawnItem{}
+	v.earlierSize = size
 }
 
 // shown are the items with something to show, in order.
@@ -59,36 +64,104 @@ func (v *transcriptView) shown() []*item {
 	return all
 }
 
-// compact is whether an item sits right under the one before it, as a run of tool calls does.
-func compact(it *item) bool {
-	switch it.kind {
-	case itemTool, itemThought, itemNote, itemSubagent:
-		return true
+// runsOn is whether an item sits right under the one before it, as a run of tool calls does.
+func (v *transcriptView) runsOn(before, it *item) bool {
+	inRun := func(it *item) bool {
+		switch it.kind {
+		case itemMessage, itemPlan, itemUnknown:
+			return false
+		}
+		return !v.expanded[it.id] && it.status != "failed"
 	}
-	return false
+	return inRun(before) && inRun(it)
 }
 
 // rows are an item's rows, with a blank one above it unless it runs on from the item before.
-func (v *transcriptView) rows(items []*item, i int) []string {
+func (v *transcriptView) rows(items []*item, i int) []row {
 	it := items[i]
 	d, ok := v.drawn[it]
 	if !ok || d.version != it.version || d.width != v.width || d.expanded != v.expanded[it.id] {
-		text := v.elements.draw(it, min(v.width-2, widestText), v.expanded[it.id])
-		d = drawnItem{it.version, v.width, v.expanded[it.id], strings.Split(text, "\n")}
+		d = drawnItem{it.version, v.width, v.expanded[it.id], v.elements.draw(it, v.width, v.expanded[it.id])}
 		v.drawn[it] = d
 	}
-	gutter := "  "
+	rows := make([]row, 0, len(d.rows)+1)
+	if v.spaced(items, i) {
+		rows = append(rows, row{})
+	}
+	edge := " "
 	if it.id == v.selected {
-		gutter = blue.Render("▌") + " "
+		edge = accent.Render("▌")
 	}
-	rows := make([]string, 0, len(d.rows)+1)
-	if i > 0 && (!compact(it) || !compact(items[i-1])) {
-		rows = append(rows, "")
+	if it.kind == itemMessage && it.fromUser {
+		for _, r := range prefixed(d.rows, " ", " ") {
+			r = r.filled(fillPrompt, v.width+1)
+			// The fill's first cell is half as wide, and a bar where there are no fills.
+			r.text = edge + textIn(fillPrompt).Render(edgeStart) + strings.Replace(r.text, " ", "", 1)
+			r.from, r.to = r.from+1, r.to+1
+			rows = append(rows, r)
+		}
+		return rows
 	}
-	for _, row := range d.rows {
-		rows = append(rows, gutter+row)
+	return append(rows, prefixed(d.rows, edge+" ", edge+" ")...)
+}
+
+func (v *transcriptView) spaced(items []*item, i int) bool {
+	return i > 0 && !v.runsOn(items[i-1], items[i])
+}
+
+// tall is how many rows an item takes, or about how many before it's been drawn.
+func (v *transcriptView) tall(items []*item, i int) int {
+	space := 0
+	if v.spaced(items, i) {
+		space = 1
 	}
-	return rows
+	it := items[i]
+	if d, ok := v.drawn[it]; ok && d.width == v.width {
+		return len(d.rows) + space
+	}
+	if it.kind != itemMessage {
+		return 1 + space
+	}
+	n := 0
+	for i := range it.parts {
+		p := &it.parts[i]
+		if p.block != nil {
+			n++
+			continue
+		}
+		if p.lines == 0 || p.counted != len(p.text) {
+			p.lines, p.counted = 1+strings.Count(string(p.text), "\n"), len(p.text)
+		}
+		n += max(p.lines, len(p.text)/max(v.width, 1)+1)
+	}
+	return max(n, 1) + space
+}
+
+// extent is about how many rows are above the top of the screen, and in the whole session, those of
+// events that haven't loaded included.
+func (v *transcriptView) extent(items []*item) (above, unloaded, total int) {
+	topItem, topRow := v.top(items)
+	loaded := 0
+	for i := range items {
+		if i == topItem {
+			above = loaded + topRow
+		}
+		loaded += v.tall(items, i)
+	}
+	unloaded = v.unloadedRows(loaded)
+	return unloaded + above, unloaded, unloaded + loaded
+}
+
+// unloadedRows guesses that what hasn't loaded is like what has, by its size. A runner too old to
+// say its size gets as much again.
+func (v *transcriptView) unloadedRows(loaded int) int {
+	switch {
+	case v.isWhole():
+		return 0
+	case v.earlierSize == nil || v.size == 0:
+		return max(loaded, v.height)
+	}
+	return max(loaded*(*v.earlierSize+v.waitingSize)/v.size, 1)
 }
 
 func indexOf(items []*item, id string) int {
@@ -126,18 +199,80 @@ func (v *transcriptView) lastTop(items []*item) (index, row int) {
 func (v *transcriptView) view() []string {
 	items := v.shown()
 	out := make([]string, 0, v.height)
+	v.onScreen = v.onScreen[:0]
 	if len(items) > 0 {
-		i, row := v.top(items)
+		i, from := v.top(items)
 		for ; i < len(items) && len(out) < v.height; i++ {
-			out = append(out, v.rows(items, i)[row:]...)
-			row = 0
+			rows := v.rows(items, i)
+			for ; from < len(rows) && len(out) < v.height; from++ {
+				out = append(out, rows[from].text)
+				v.onScreen = append(v.onScreen, spot{item: items[i].id, row: from})
+			}
+			from = 0
 		}
-	}
-	if len(out) > v.height {
-		out = out[:v.height]
 	}
 	for len(out) < v.height {
 		out = append(out, "")
+	}
+	return out
+}
+
+func (v *transcriptView) at(y int) (spot, bool) {
+	if y < 0 || y >= len(v.onScreen) {
+		return spot{}, false
+	}
+	return v.onScreen[y], true
+}
+
+func (v *transcriptView) row(s spot) (row, bool) {
+	items := v.shown()
+	if i := indexOf(items, s.item); i >= 0 {
+		if rows := v.rows(items, i); s.row >= 0 && s.row < len(rows) {
+			return rows[s.row], true
+		}
+	}
+	return row{}, false
+}
+
+func (v *transcriptView) next(s spot, by int) (spot, bool) {
+	// Only an item's own rows go on from one another.
+	s.row += by
+	_, ok := v.row(s)
+	return s, ok
+}
+
+func (v *transcriptView) order(a, b spot) int {
+	if a.item == b.item {
+		return a.row - b.row
+	}
+	for _, it := range v.items {
+		switch it.id {
+		case a.item:
+			return -1
+		case b.item:
+			return 1
+		}
+	}
+	return 0
+}
+
+func (v *transcriptView) between(a, b spot) []row {
+	items := v.shown()
+	first, last := indexOf(items, a.item), indexOf(items, b.item)
+	if first < 0 || last < 0 {
+		return nil
+	}
+	var out []row
+	for i := first; i <= last; i++ {
+		rows := v.rows(items, i)
+		from, to := 0, len(rows)
+		if i == last {
+			to = min(b.row+1, to)
+		}
+		if i == first {
+			from = min(a.row, to)
+		}
+		out = append(out, rows[from:to]...)
 	}
 	return out
 }
@@ -166,13 +301,25 @@ func (v *transcriptView) scroll(by int) (atStart bool) {
 	return i == 0 && row < v.height
 }
 
-func (v *transcriptView) toStart() {
-	if items := v.shown(); len(items) > 0 {
-		v.scroll(0)
-		v.following, v.topID, v.topRow = false, items[0].id, 0
-		v.scroll(0)
+// showRow scrolls to about a row of what's loaded, without drawing what's above it.
+func (v *transcriptView) showRow(row int) {
+	items := v.shown()
+	if len(items) == 0 {
+		return
 	}
+	i := 0
+	for ; i < len(items)-1; i++ {
+		n := v.tall(items, i)
+		if row < n {
+			break
+		}
+		row -= n
+	}
+	v.following, v.topID, v.topRow = false, items[i].id, max(row, 0)
+	v.scroll(0)
 }
+
+func (v *transcriptView) toStart() { v.showRow(0) }
 
 func (v *transcriptView) toEnd() { v.following = true }
 

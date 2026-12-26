@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,9 +33,19 @@ func drawn(tr *transcript, width int) string {
 	items := v.shown()
 	var rows []string
 	for i := range items {
-		rows = append(rows, v.rows(items, i)...)
+		for _, r := range v.rows(items, i) {
+			rows = append(rows, plainText(r.text))
+		}
 	}
-	return ansi.Strip(strings.Join(rows, "\n"))
+	return strings.Join(rows, "\n")
+}
+
+func drawnMarkdown(text string, width int) string {
+	var rows []string
+	for _, r := range drawMarkdown(text, width, false) {
+		rows = append(rows, strings.TrimRight(plainText(r.text), " "))
+	}
+	return strings.Join(rows, "\n")
 }
 
 func fixtureNotifications(t *testing.T, path string) []client.Notification {
@@ -141,6 +152,59 @@ func TestEarlierEventsJoinWhatIsAlreadyThere(t *testing.T) {
 	}
 }
 
+func TestReopeningAfterASubagentAddsOnlyThePromptAndReply(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	all := fixtureNotifications(t, filepath.Join("..", "..", "..", "Protocol", "fixtures", "24-reopening-after-a-subagent.json"))
+	opened := func(earlier *string) *transcript {
+		tr := newTranscript(earlier)
+		tr.opened("Add a README")
+		return tr
+	}
+	notes := func(tr *transcript) (out []string) {
+		for _, row := range strings.Split(drawn(tr, 100), "\n") {
+			if row = strings.TrimLeft(row, " ┊"); strings.HasPrefix(row, "· ") || strings.HasPrefix(row, "↳ ") {
+				out = append(out, row)
+			}
+		}
+		return out
+	}
+	whole := opened(nil)
+	for _, n := range all {
+		whole.apply(n)
+	}
+
+	// Assert
+	want := []string{
+		"↳ Subagent “Find the store” completed", "· Subagent “Find the store” model: Haiku 5.5",
+		"↳ Subagent “Find the reader” running", "· Subagent “Find the reader” model: Haiku 5.5",
+		"· Subagent “Find the reader” model: Opus 5.6", "· Title set to “Where notes are kept”",
+	}
+	if got := notes(whole); !slices.Equal(got, want) {
+		t.Fatalf("whole, it shows\n%s", strings.Join(got, "\n"))
+	}
+	for cut := range all {
+		// Act
+		before := "s:1"
+		late := opened(&before)
+		for _, n := range all[cut:] {
+			late.apply(n)
+		}
+		early, joined := notes(late), notes(late.withEarlier(all[:cut], nil))
+
+		// Assert
+		for _, note := range early {
+			if !slices.Contains(want, note) {
+				t.Errorf("cut at %d, before the rest loads it shows %q", cut, note)
+			}
+		}
+		if !slices.Equal(joined, want) {
+			t.Errorf("cut at %d, it shows\n%s", cut, strings.Join(joined, "\n"))
+		}
+	}
+}
+
 func TestToolCallWithoutItsStartWaitsForIt(t *testing.T) {
 	t.Parallel()
 
@@ -215,7 +279,7 @@ func TestMarkdownKeepsTagsAsText(t *testing.T) {
 	t.Parallel()
 
 	// Act
-	text := ansi.Strip((&markdown{}).render("Use <Button> and `<a>` or <https://example.com>.\n\n```\n<div>\n```", 80))
+	text := drawnMarkdown("Use <Button> and `<a>` or <https://example.com>.\n\n```\n<div>\n```", 80)
 
 	// Assert
 	for _, want := range []string{"<Button>", "<a>", "https://example.com", "<div>"} {
@@ -302,5 +366,21 @@ func TestDiffShowsChangesWithTheLinesAroundThem(t *testing.T) {
 	}
 	if added != 2 || removed != 1 {
 		t.Errorf("counted +%d −%d", added, removed)
+	}
+}
+
+func TestBackgroundTasksAreNotPartOfTheConversation(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	tr := newTranscript(nil)
+
+	// Act
+	tr.apply(event(1, `{"sessionUpdate":"async_task_state_update","asyncTaskId":"b1","state":"completed","summary":"Background command completed"}`))
+	tr.apply(event(2, `{"sessionUpdate":"usage_update","size":"large"}`))
+
+	// Assert
+	if text := drawn(tr, 80); text != "" {
+		t.Errorf("drew %q", text)
 	}
 }

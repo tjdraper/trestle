@@ -139,11 +139,13 @@ type sessionACP struct {
 
 // opened is the answer to session/open and session/new.
 type opened struct {
-	Session  summary               `json:"session"`
-	Replay   string                `json:"replay"`
-	ACP      sessionACP            `json:"acp"`
-	Earlier  *string               `json:"earlier"`
-	Standing []client.Notification `json:"standing"`
+	Session summary    `json:"session"`
+	Replay  string     `json:"replay"`
+	ACP     sessionACP `json:"acp"`
+	Earlier *string    `json:"earlier"`
+	// EarlierSize is how many bytes of events come before Earlier, or nil from an older runner.
+	EarlierSize *int                  `json:"earlierSize"`
+	Standing    []client.Notification `json:"standing"`
 }
 
 // sessionNews is the parameters of any notification about a session.
@@ -175,9 +177,10 @@ type sessionNews struct {
 	AnsweredBy *struct {
 		Name cleanText `json:"name"`
 	} `json:"answeredBy"`
-	Session summary    `json:"session"`
-	ACP     sessionACP `json:"acp"`
-	Earlier *string    `json:"earlier"`
+	Session     summary    `json:"session"`
+	ACP         sessionACP `json:"acp"`
+	Earlier     *string    `json:"earlier"`
+	EarlierSize *int       `json:"earlierSize"`
 	// Standing comes with session/reset, as it does with session/open.
 	Standing []client.Notification `json:"standing"`
 }

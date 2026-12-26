@@ -9,6 +9,7 @@ import (
 	"io"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tjdraper/trestle/Runner/internal/appkeys"
 	"github.com/tjdraper/trestle/Runner/internal/client"
@@ -25,6 +26,8 @@ type Env struct {
 	Platform   string
 	// Keys are the app's pairings on this computer.
 	Keys appkeys.Keys
+	// Copy puts text on this computer's clipboard. Without it, copying goes through the terminal.
+	Copy func(ctx context.Context, text string) error
 	// Build is the app's build, or empty for one that isn't a release.
 	Build string
 	// DeviceName names this computer's runner until it answers.
@@ -36,6 +39,7 @@ func Run(ctx context.Context, env Env) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	_, err := tea.NewProgram(newApp(ctx, env), tea.WithContext(ctx), tea.WithInput(env.Stdin), tea.WithOutput(env.Stdout)).Run()
+	_, _ = io.WriteString(env.Stdout, ansi.SetPointerShape("default"))
 	if err != nil && ctx.Err() == nil {
 		return fmt.Errorf("the terminal interface stopped: %w", err)
 	}

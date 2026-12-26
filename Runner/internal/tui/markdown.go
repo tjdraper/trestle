@@ -1,182 +1,235 @@
 package tui
 
 import (
-	"regexp"
+	"bytes"
+	"strconv"
 	"strings"
+	"sync"
 
-	"charm.land/glamour/v2"
-	"charm.land/glamour/v2/ansi"
+	"charm.land/lipgloss/v2"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
-// markdown renders Markdown at a width. A renderer is kept for each width, since making one is slow
-// next to rendering a short message.
-type markdown struct {
-	renderers map[rendererKey]*glamour.TermRenderer
-}
+var parseMarkdown = sync.OnceValue(func() func(source []byte) ast.Node {
+	parser := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
+	return func(source []byte) ast.Node { return parser.Parse(text.NewReader(source)) }
+})
 
-type rendererKey struct {
-	width int
+// markdown draws Markdown as rows.
+type markdown struct {
+	source []byte
 	// keepsLines keeps each line break, as a person typing a prompt means it. An agent's Markdown
 	// breaks lines anywhere in a paragraph.
 	keepsLines bool
 }
 
-func (m *markdown) render(text string, width int) string {
-	return m.renderAs(text, rendererKey{width: max(width, 20)})
+func drawMarkdown(s string, width int, keepsLines bool) []row {
+	m := markdown{source: []byte(withoutControlEntities(s)), keepsLines: keepsLines}
+	return m.blocks(parseMarkdown()(m.source), max(width, 10), plain, false)
 }
 
-func (m *markdown) renderAs(text string, key rendererKey) string {
-	width := key.width
-	r := m.renderers[key]
-	if r == nil {
-		options := []glamour.TermRendererOption{
-			glamour.WithStyles(markdownStyle()),
-			glamour.WithChromaFormatter("terminal16"),
-			glamour.WithWordWrap(width),
+// blocks draws a node's blocks, with a gap between them unless they're a tight list's.
+func (m *markdown) blocks(parent ast.Node, width int, style lipgloss.Style, tight bool) []row {
+	var out []row
+	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
+		rows := m.block(n, width, style)
+		if len(rows) == 0 {
+			continue
 		}
-		if key.keepsLines {
-			options = append(options, glamour.WithPreservedNewLines())
+		if len(out) > 0 && !tight {
+			out = append(out, row{})
 		}
-		var err error
-		r, err = glamour.NewTermRenderer(options...)
-		if err != nil {
-			return wrapped(text, width)
-		}
-		if m.renderers == nil {
-			m.renderers = map[rendererKey]*glamour.TermRenderer{}
-		}
-		m.renderers[key] = r
+		out = append(out, rows...)
 	}
-	out, err := r.Render(withLiteralTags(withoutControlEntities(text)))
-	if err != nil {
-		return wrapped(text, width)
-	}
-	return trimmedLines(out)
+	return out
 }
 
-var openingTag = regexp.MustCompile(`<[a-zA-Z/!?]`)
-
-// autolink is Markdown's <https://…>, which isn't HTML.
-var autolink = regexp.MustCompile(`^<[a-zA-Z][a-zA-Z0-9+.-]*:[^\s<>]*>`)
-
-// withLiteralTags escapes HTML tags outside code, since Glamour leaves tags out, and a reply that
-// names one should show it. Tags are never acted on either way.
-func withLiteralTags(markdown string) string {
-	lines := strings.Split(markdown, "\n")
-	fence := ""
-	for i, line := range lines {
-		start := strings.TrimLeft(line, " >")
+func (m *markdown) block(n ast.Node, width int, style lipgloss.Style) []row {
+	switch n := n.(type) {
+	case *ast.Heading:
+		style = style.Bold(true)
 		switch {
-		case fence != "":
-			if strings.HasPrefix(start, fence) {
-				fence = ""
-			}
-			continue
-		case strings.HasPrefix(start, "```"), strings.HasPrefix(start, "~~~"):
-			fence = start[:3]
-			continue
-		case strings.HasPrefix(line, "    "):
-			continue
+		case n.Level == 1:
+			style = style.Underline(true)
+		case n.Level > 2:
+			style = style.Foreground(roleDim.color())
 		}
-		parts := strings.Split(line, "`")
-		for j := range parts {
-			// Every other part is between backticks, unless its closing one is missing.
-			if j%2 == 1 && j < len(parts)-1 {
-				continue
-			}
-			part := parts[j]
-			parts[j] = ""
-			for {
-				at := openingTag.FindStringIndex(part)
-				if at == nil {
-					break
-				}
-				escape := "\\"
-				if autolink.MatchString(part[at[0]:]) || at[0] > 0 && part[at[0]-1] == '\\' {
-					escape = ""
-				}
-				parts[j] += part[:at[0]] + escape + part[at[0]:at[1]]
-				part = part[at[1]:]
-			}
-			parts[j] += part
+		return flow(m.inline(n, style, ""), width, atWords)
+	case *ast.Paragraph, *ast.TextBlock:
+		return flow(m.inline(n, style, ""), width, atWords)
+	case *ast.Blockquote:
+		bar := hairline.Render("┃") + " "
+		return prefixed(m.blocks(n, width-2, style.Foreground(roleDim.color()), false), bar, bar)
+	case *ast.List:
+		return m.list(n, width, style)
+	case *ast.FencedCodeBlock:
+		return codeBlock(m.lines(n), string(clean(string(n.Language(m.source)))), width)
+	case *ast.CodeBlock:
+		return codeBlock(m.lines(n), "", width)
+	case *ast.HTMLBlock:
+		// Tags are never acted on, and a reply that has some shows them.
+		source := m.lines(n)
+		if n.HasClosure() {
+			source += string(n.ClosureLine.Value(m.source))
 		}
-		lines[i] = strings.Join(parts, "`")
+		return words(style, strings.TrimRight(string(clean(source)), "\n"), width)
+	case *ast.ThematicBreak:
+		return []row{decoration(hairline.Render(strings.Repeat("─", width)))}
+	case *east.Table:
+		return m.table(n, width, style)
 	}
-	return strings.Join(lines, "\n")
+	return m.blocks(n, width, style, false)
 }
 
-// trimmedLines takes out the spaces Glamour fills each line with, and the blank lines around it all.
-func trimmedLines(s string) string {
-	lines := strings.Split(s, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " ")
+func (m *markdown) lines(n ast.Node) string {
+	var out bytes.Buffer
+	for i := range n.Lines().Len() {
+		segment := n.Lines().At(i)
+		out.Write(segment.Value(m.source))
 	}
-	for len(lines) > 0 && blank(lines[0]) {
-		lines = lines[1:]
-	}
-	for len(lines) > 0 && blank(lines[len(lines)-1]) {
-		lines = lines[:len(lines)-1]
-	}
-	return strings.Join(lines, "\n")
+	return out.String()
 }
 
-func ptr[T any](v T) *T { return &v }
-
-func colored(color string) ansi.StylePrimitive {
-	return ansi.StylePrimitive{Color: ptr(color)}
+func (m *markdown) list(n *ast.List, width int, style lipgloss.Style) []row {
+	last := strconv.Itoa(n.Start + n.ChildCount() - 1)
+	var out []row
+	number := n.Start
+	for item := n.FirstChild(); item != nil; item = item.NextSibling() {
+		mark := "• "
+		if n.IsOrdered() {
+			mark = strconv.Itoa(number) + string(n.Marker) + " "
+			mark = strings.Repeat(" ", max(len(last)+2-len(mark), 0)) + mark
+			number++
+		}
+		rest := strings.Repeat(" ", lipgloss.Width(mark))
+		rows := m.blocks(item, width-len(rest), style, n.IsTight)
+		if len(rows) == 0 {
+			rows = []row{{}}
+		}
+		if len(out) > 0 && !n.IsTight {
+			out = append(out, row{})
+		}
+		out = append(out, indented(rows, dim.Render(mark), rest)...)
+	}
+	return out
 }
 
-// markdownStyle is Glamour's style in the terminal's own colors.
-func markdownStyle() ansi.StyleConfig {
-	heading := func(prefix string) ansi.StyleBlock {
-		return ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Prefix: prefix, Bold: ptr(true)}}
+// inline draws what's in a paragraph as spans. link is the address it's all a link to.
+func (m *markdown) inline(parent ast.Node, style lipgloss.Style, link string) []span {
+	var out []span
+	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
+		switch n := n.(type) {
+		case *ast.Text:
+			out = append(out, span{unescaped(n.Segment.Value(m.source)), style, link})
+			switch {
+			case n.HardLineBreak(), n.SoftLineBreak() && m.keepsLines:
+				out = append(out, span{"\n", style, ""})
+			case n.SoftLineBreak():
+				out = append(out, span{" ", style, link})
+			}
+		case *ast.String:
+			out = append(out, span{string(clean(string(n.Value))), style, link})
+		case *ast.CodeSpan:
+			out = append(out, m.code(n, style, link)...)
+		case *ast.Emphasis:
+			inner := style.Italic(true)
+			if n.Level > 1 {
+				inner = style.Bold(true)
+			}
+			out = append(out, m.inline(n, inner, link)...)
+		case *east.Strikethrough:
+			out = append(out, m.inline(n, style.Strikethrough(true), link)...)
+		case *east.TaskCheckBox:
+			mark := "☐ "
+			if n.IsChecked {
+				mark = "☑ "
+			}
+			out = append(out, span{mark, style, ""})
+		case *ast.Link:
+			out = append(out, linked(m.inline(n, style.Underline(true), webLink(n.Destination)), n.Destination)...)
+		case *ast.AutoLink:
+			shown := string(clean(string(n.Label(m.source))))
+			out = append(out, span{shown, style.Underline(true), webLink(n.URL(m.source))})
+		case *ast.Image:
+			out = append(out, span{"Image: ", dim, ""})
+			out = append(out, linked(m.inline(n, style.Underline(true), webLink(n.Destination)), n.Destination)...)
+		case *ast.RawHTML:
+			for i := range n.Segments.Len() {
+				segment := n.Segments.At(i)
+				out = append(out, span{string(clean(string(segment.Value(m.source)))), style, link})
+			}
+		default:
+			out = append(out, m.inline(n, style, link)...)
+		}
 	}
-	return ansi.StyleConfig{
-		Heading:    ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{BlockSuffix: "\n", Bold: ptr(true), Color: ptr("4")}},
-		H1:         heading("# "),
-		H2:         heading("## "),
-		H3:         heading("### "),
-		H4:         heading("#### "),
-		H5:         heading("##### "),
-		H6:         heading("###### "),
-		BlockQuote: ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Faint: ptr(true)}, Indent: ptr(uint(1)), IndentToken: ptr("│ ")},
-		List:       ansi.StyleList{LevelIndent: 2},
+	return out
+}
 
-		Emph:           ansi.StylePrimitive{Italic: ptr(true)},
-		Strong:         ansi.StylePrimitive{Bold: ptr(true)},
-		Strikethrough:  ansi.StylePrimitive{CrossedOut: ptr(true)},
-		HorizontalRule: ansi.StylePrimitive{Faint: ptr(true), Format: "\n────────\n"},
-		Item:           ansi.StylePrimitive{BlockPrefix: "• "},
-		Enumeration:    ansi.StylePrimitive{BlockPrefix: ". "},
-		Task:           ansi.StyleTask{Ticked: "[✓] ", Unticked: "[ ] "},
-
-		Link:      ansi.StylePrimitive{Color: ptr("6"), Underline: ptr(true)},
-		LinkText:  ansi.StylePrimitive{Color: ptr("6")},
-		Image:     ansi.StylePrimitive{Color: ptr("6"), Underline: ptr(true)},
-		ImageText: ansi.StylePrimitive{Faint: ptr(true), Format: "Image: {{.text}}"},
-
-		Code: ansi.StyleBlock{StylePrimitive: colored("3")},
-		CodeBlock: ansi.StyleCodeBlock{
-			StyleBlock: ansi.StyleBlock{Margin: ptr(uint(2))},
-			// These are the values Chroma's 16-color formatter prints as the terminal's own colors.
-			Chroma: &ansi.Chroma{
-				Comment:             ansi.StylePrimitive{Color: ptr("#007f7f"), Italic: ptr(true)},
-				CommentPreproc:      colored("#007f7f"),
-				Keyword:             colored("#7f007f"),
-				KeywordReserved:     colored("#7f007f"),
-				KeywordNamespace:    colored("#7f007f"),
-				KeywordType:         colored("#7f7fe0"),
-				NameTag:             colored("#00007f"),
-				NameClass:           colored("#7f7fe0"),
-				NameFunction:        colored("#00007f"),
-				NameDecorator:       colored("#7f7fe0"),
-				LiteralNumber:       colored("#7f7fe0"),
-				LiteralString:       colored("#007f00"),
-				LiteralStringEscape: colored("#007f7f"),
-				GenericDeleted:      colored("#7f0000"),
-				GenericInserted:     colored("#007f00"),
-			},
-		},
-		Table: ansi.StyleTable{},
+func (m *markdown) code(n *ast.CodeSpan, style lipgloss.Style, link string) []span {
+	var code strings.Builder
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		if t, ok := c.(*ast.Text); ok {
+			code.Write(t.Segment.Value(m.source))
+		}
 	}
+	shown := strings.ReplaceAll(string(clean(code.String())), "\n", " ")
+	edge := textIn(fillCode)
+	return []span{{edgeStart, edge, ""}, {shown, style.Background(fillCode.color()), link}, {edgeEnd, edge, ""}}
+}
+
+// linked shows where a link goes, unless its text already does.
+func linked(text []span, destination []byte) []span {
+	where := string(clean(string(destination)))
+	var shown strings.Builder
+	for _, s := range text {
+		shown.WriteString(s.text)
+	}
+	bare := func(address string) string {
+		_, rest, ok := strings.Cut(address, "://")
+		if !ok {
+			rest = address
+		}
+		return strings.TrimSuffix(strings.TrimSpace(rest), "/")
+	}
+	if where == "" || bare(where) == bare(shown.String()) {
+		return text
+	}
+	return append(text, span{" (" + where + ")", dim, ""})
+}
+
+// webLink is an address the terminal can open when the person asks it to, or empty for any other
+// kind, since what a reply links to can come from anywhere.
+func webLink(destination []byte) string {
+	where := string(clean(string(destination)))
+	for _, scheme := range []string{"https://", "http://", "mailto:"} {
+		if strings.HasPrefix(strings.ToLower(where), scheme) && !strings.ContainsAny(where, " \n") {
+			return where
+		}
+	}
+	return ""
+}
+
+// unescaped is text as Markdown means it, without backslashes before punctuation and with
+// character references as their characters.
+func unescaped(source []byte) string {
+	var out bytes.Buffer
+	from := 0
+	upTo := func(i int) {
+		out.Write(util.ResolveEntityNames(util.ResolveNumericReferences(source[from:i])))
+	}
+	for i := 0; i+1 < len(source); i++ {
+		if source[i] == '\\' && util.IsPunct(source[i+1]) {
+			upTo(i)
+			out.WriteByte(source[i+1])
+			i++
+			from = i + 1
+		}
+	}
+	upTo(len(source))
+	return string(clean(out.String()))
 }

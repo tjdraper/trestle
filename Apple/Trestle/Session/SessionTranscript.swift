@@ -37,7 +37,11 @@ struct SessionTranscript {
     /// Changes when an answer asked for before no longer fits.
     private(set) var arrangement = UUID()
 
-    init(earlier: String? = nil) {
+    /// The session's title when it was opened, so the harness sending it again isn't news.
+    let openedTitle: String?
+
+    init(earlier: String? = nil, openedTitle: String? = nil) {
+        self.openedTitle = openedTitle
         newest.earlier = earlier
     }
 

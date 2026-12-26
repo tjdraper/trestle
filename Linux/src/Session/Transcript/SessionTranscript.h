@@ -71,7 +71,10 @@ public:
     [[nodiscard]] Change jump(const SessionPiece& piece);
     void leaveJump();
     // Throws everything away, for the session sent again from `earlier`.
-    void startOver(const QString& earlier);
+    void startOver(const QString& earlier, const QString& openedTitle);
+
+    // The session's title when it was opened, so the harness sending it again isn't news.
+    [[nodiscard]] const QString& openedTitle() const { return m_openedTitle; }
 
     // Whether the target has loaded, or never will since everything has.
     [[nodiscard]] bool reaches(const Target& target) const;
@@ -81,6 +84,7 @@ private:
     Part m_newest;
     std::optional<Part> m_jumpedTo;
     int m_arrangement = 0;
+    QString m_openedTitle;
 };
 
 // What the transcript needs next from the runner, the most urgent first.

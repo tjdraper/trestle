@@ -19,7 +19,16 @@ interface Base {
     notifications?: Notification[];
     // It was only updated here, so it's kept out of sight until its start loads.
     startsEarlier?: boolean;
+    // It says nothing that isn't already known.
+    isStale?: boolean;
 }
+
+// What a note reports, when that's only worth showing if it's a change.
+type News =
+    | { kind: "title"; title: string }
+    // `isFinished` is whether the subagent had finished when its options came, or undefined while
+    // that lies in a piece that hasn't loaded.
+    | { kind: "options"; options: { id: string; name: string; value: string }[]; subagent: string; isFinished: boolean | undefined };
 
 export type Item = Base &
     (
@@ -37,7 +46,7 @@ export type Item = Base &
               toolName: string | undefined;
           }
         | { kind: "plan"; entries: JsonRecord[]; markdown: string | undefined }
-        | { kind: "note"; text: string; tone: "info" | "warning" | "error" }
+        | { kind: "note"; text: string; tone: "info" | "warning" | "error"; news?: News }
         | { kind: "compaction"; compactionId: string; status: string; summary: Part[]; error: string | undefined }
         | { kind: "subagent"; sessionId: string; title: string | undefined; state: string | undefined }
         | {
@@ -87,6 +96,9 @@ const notDrawn = new Set([
     "async_task_state_update",
 ]);
 
+// States a subagent can still go on from. The Claude adapter names several for having ended.
+const unfinished = new Set(["running", "pending", "in_progress"]);
+
 let nextKey = 1;
 
 // A run of the session's notifications with nothing missing in it. `isPartial` is whether something
@@ -99,9 +111,12 @@ export class Session {
     // Items changed since the view last drew, and whether any were added.
     changed = new Set<Item>();
     added = false;
+    // The title the session had when it was opened.
+    private openedTitle: string | undefined;
 
-    constructor(isPartial = false) {
+    constructor(isPartial = false, openedTitle?: string) {
         this.isPartial = isPartial;
+        this.openedTitle = openedTitle;
     }
 
     apply(method: string, params: unknown): void {
@@ -116,6 +131,12 @@ export class Session {
     // Puts what comes just before this in front of it. An item whose start is there takes what
     // happened to it here, and stays where it started.
     prepend(earlier: Session): void {
+        for (const item of this.items) {
+            const news = item.kind === "note" ? item.news : undefined;
+            if (news?.kind === "options") {
+                news.isFinished ??= earlier.hasFinished(news.subagent);
+            }
+        }
         const merged = new Set<Item>();
         for (const item of this.items) {
             if (item.kind === "message" && item.role === "user") {
@@ -174,6 +195,49 @@ export class Session {
             delete item.notifications;
             if (item.startsEarlier) {
                 delete item.startsEarlier;
+                this.changed.add(item);
+            }
+        }
+    }
+
+    private hasFinished(subagent: string): boolean | undefined {
+        const item = this.byKey.get(`subagent:${subagent}`);
+        return item?.kind === "subagent" && item.state ? !unfinished.has(item.state) : undefined;
+    }
+
+    // Works out which notes are news, once everything that has come is in order. Claude's adapter
+    // sends a session's title and its finished subagents' models again after each prompt.
+    settleNews(): void {
+        let title = this.openedTitle;
+        const shown = new Map<string, string>();
+        for (const item of this.items) {
+            if (item.kind !== "note" || !item.news) {
+                continue;
+            }
+            const news = item.news;
+            let text: string | undefined;
+            if (news.kind === "title") {
+                text = news.title === title ? undefined : `Title set to “${news.title}”`;
+                title = news.title;
+            } else if (!news.isFinished && (news.isFinished === false || !this.isPartial)) {
+                const changed = news.options.filter(({ id, value }) => shown.get(`${news.subagent}:${id}`) !== value);
+                for (const { id, value } of changed) {
+                    shown.set(`${news.subagent}:${id}`, value);
+                }
+                const subagent = this.byKey.get(`subagent:${news.subagent}`);
+                const name = subagent?.kind === "subagent" && subagent.title ? ` “${subagent.title}”` : "";
+                if (changed.length > 0) {
+                    text = `Subagent${name} ${changed.map((option) => `${option.name.toLowerCase()}: ${option.value}`).join(" · ")}`;
+                }
+            }
+            const isStale = text === undefined;
+            if (isStale !== (item.isStale ?? false)) {
+                item.isStale = isStale;
+                this.added = true;
+            }
+            if (text !== undefined && text !== item.text) {
+                item.text = text;
+                item.version++;
                 this.changed.add(item);
             }
         }
@@ -355,7 +419,7 @@ export class Session {
             case "session_info_update": {
                 const title = asString(update.title);
                 if (title) {
-                    this.note(`Title set to “${title}”`, "info", subagent);
+                    this.push({ kind: "note", text: "", tone: "info", subagent, news: { kind: "title", title } });
                 }
                 return;
             }
@@ -373,10 +437,14 @@ export class Session {
                         const named = asArray(option.options)
                             .map(asRecord)
                             .find((choice) => choice?.value === value);
-                        return [`${asString(option.name) ?? asString(option.id) ?? "Option"}: ${asString(named?.name) ?? String(value)}`];
+                        const name = asString(option.name) ?? asString(option.id) ?? "Option";
+                        return [{ id: asString(option.id) ?? name, name, value: asString(named?.name) ?? String(value) }];
                     });
-                if (options.length > 0) {
-                    this.note(options.join(" · "), "info", subagent);
+                if (options.length > 0 && subagent) {
+                    const news: News = { kind: "options", options, subagent, isFinished: this.hasFinished(subagent) };
+                    this.push({ kind: "note", text: "", tone: "info", subagent, news });
+                } else if (options.length > 0) {
+                    this.note(options.map(({ name, value }) => `${name}: ${value}`).join(" · "), "info", subagent);
                 }
                 return;
             }

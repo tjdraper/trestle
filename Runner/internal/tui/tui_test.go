@@ -163,7 +163,7 @@ func (term *terminal) startSession() {
 	})
 	term.press("n")
 	term.send(tea.PasteMsg{Content: folder})
-	term.waitFor("folder │")
+	term.waitFor("folder     │")
 	term.press("enter")
 	term.waitFor("Write a prompt")
 }

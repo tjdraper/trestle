@@ -29,6 +29,7 @@ struct TranscriptUpdatesTests {
         // Assert
         #expect(opening.map { $0.text("type") } == ["clear", "events", "caughtUp"])
         #expect(opening[0]["more"] == .bool(true))
+        #expect(opening[0].text("title") == "Long")
         #expect(opening[1].numbers == Array(21...30))
         #expect(page.last("earlier")?.numbers == Array(1...20))
         #expect(page.last("earlier")?["more"] == .bool(true))
@@ -151,7 +152,7 @@ struct TranscriptUpdatesTests {
     }
 
     private func receive(events: ClosedRange<Int>, earlier: String?, caughtUp: Bool = true) throws {
-        let session = #"{"sessionId": "claude:long", "lineId": "claude", "cwd": "/Users/example", "state": "idle", "pinned": false}"#
+        let session = #"{"sessionId": "claude:long", "lineId": "claude", "cwd": "/me", "title": "Long", "state": "idle", "pinned": false}"#
         let summary = try JSONValue(parsing: Data(session.utf8)).decode(as: SessionSummary.self)
         follower.receive(.sessionOpened(OpenedSession(session: summary, replay: "full", acp: nil, earlier: earlier, standing: nil)))
         for number in events { try receive(event: number) }

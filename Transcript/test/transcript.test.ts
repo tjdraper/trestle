@@ -826,6 +826,58 @@ describe("a session in pieces", () => {
         assert.equal(page.root.querySelectorAll(".item-plan").length, 2);
     });
 
+    test("reopening after a subagent adds only what's news, whole and cut anywhere", async () => {
+        // Arrange
+        const fixture = JSON.parse(await readFile("../Protocol/fixtures/24-reopening-after-a-subagent.json", "utf8")) as {
+            exchange: { message: { method?: string; params?: Record<string, unknown> } }[];
+        };
+        const all = fixture.exchange.flatMap(({ message }) =>
+            message.method === "session/event" ? [{ method: message.method, params: message.params }] : [],
+        );
+        const notes = (page: ReturnType<typeof openTranscript>) =>
+            [...page.root.querySelectorAll(".item-note, .item-subagent")].map((note) =>
+                (note.textContent ?? "").replace(/\s+/g, " ").trim(),
+            );
+        const expected = [
+            /^Subagent “Find the store” completed/,
+            /^Subagent “Find the store” model: Haiku 5\.5/,
+            /^Subagent “Find the reader” running/,
+            /^Subagent “Find the reader” model: Haiku 5\.5/,
+            /^Subagent “Find the reader” model: Opus 5\.6/,
+            /^Title set to “Where notes are kept”/,
+        ];
+        const showsAll = (page: ReturnType<typeof openTranscript>, when: string) => {
+            const shown = notes(page);
+            assert.equal(shown.length, expected.length, `${when}: ${shown.join(" | ")}`);
+            for (const [index, pattern] of expected.entries()) {
+                assert.match(shown[index] ?? "", pattern, when);
+            }
+        };
+
+        // Act and assert
+        const whole = openTranscript();
+        whole.receive({ type: "clear", title: "Add a README" });
+        whole.events(all);
+        showsAll(whole, "whole");
+        for (let cut = 1; cut < all.length; cut++) {
+            const page = openTranscript();
+            page.receive({ type: "clear", more: true, title: "Add a README" });
+            for (const event of all.slice(cut)) {
+                page.events([event]);
+            }
+            for (const note of notes(page)) {
+                assert.ok(
+                    expected.some((pattern) => pattern.test(note)),
+                    `cut at ${cut}, before the rest loads: ${note}`,
+                );
+            }
+            const middle = Math.floor(cut / 2);
+            page.receive({ type: "earlier", messages: all.slice(middle, cut), before: "newest", more: true });
+            page.receive({ type: "earlier", messages: all.slice(0, middle), before: "newest", more: false });
+            showsAll(page, `cut at ${cut}`);
+        }
+    });
+
     test("a form asked by a tool call in an earlier piece stays the tool call's record", () => {
         const form = {
             method: "form/requested",

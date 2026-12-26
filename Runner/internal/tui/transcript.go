@@ -64,6 +64,8 @@ type item struct {
 type part struct {
 	text  []byte
 	block *contentBlock
+	// lines is how many lines the text has, as of when it was counted bytes long.
+	lines, counted int
 }
 
 type contentBlock struct {
@@ -134,27 +136,55 @@ type transcript struct {
 	// modeNames are the names of the session's modes, and options its options as last announced.
 	modeNames map[string]string
 	options   map[string]string
+	// openedTitle is the session's when it was opened, and title the last one sent, so sending it
+	// again isn't shown as a change.
+	openedTitle, title string
+	// agentOptions are the options last shown for each subagent, by the subagent and the option.
+	agentOptions map[string]string
 	// last is the position of the latest event, for picking up after a reconnect.
 	last string
+
+	// size is about how many bytes the events took, and earlierSize how many those before them do,
+	// or nil from a runner that doesn't say.
+	size        int
+	earlierSize *int
+	// waiting are earlier events that have come, held until as many as are wanted have, since each
+	// time some are put in front, everything after them is built again.
+	waiting     []client.Notification
+	waitingSize int
 }
 
 func newTranscript(earlier *string) *transcript {
-	return &transcript{byID: map[string]*item{}, seen: map[string]bool{}, earlier: earlier}
+	return &transcript{byID: map[string]*item{}, seen: map[string]bool{}, agentOptions: map[string]string{}, earlier: earlier}
 }
 
 // withEarlier is the transcript with the events just before it in front.
 func (t *transcript) withEarlier(events []client.Notification, earlier *string) *transcript {
 	whole := newTranscript(earlier)
 	whole.modeNames = t.modeNames
-	for _, n := range events {
-		whole.apply(n)
-	}
-	for _, n := range t.events {
-		whole.apply(n)
+	whole.opened(t.openedTitle)
+	for _, list := range [][]client.Notification{events, t.waiting, t.events} {
+		for _, n := range list {
+			whole.apply(n)
+		}
 	}
 	whole.last = t.last
 	return whole
 }
+
+func (t *transcript) opened(title string) { t.openedTitle, t.title = title, title }
+
+// wait holds events that come just before those it has.
+func (t *transcript) wait(events []client.Notification, earlier *string, size *int) {
+	for _, n := range events {
+		t.waitingSize += len(n.Params)
+	}
+	t.waiting = append(events[:len(events):len(events)], t.waiting...)
+	t.earlier, t.earlierSize = earlier, size
+}
+
+// isWhole is whether nothing comes before what it shows.
+func (t *transcript) isWhole() bool { return t.earlier == nil && len(t.waiting) == 0 }
 
 func (t *transcript) apply(n client.Notification) {
 	var p sessionNews
@@ -196,6 +226,7 @@ func (t *transcript) apply(n client.Notification) {
 		return
 	}
 	t.events = append(t.events, n)
+	t.size += len(n.Params)
 }
 
 // toolCallOf is the tool call a request is about, or nil when it isn't here.
@@ -230,37 +261,47 @@ func (t *transcript) known(id string, kind itemKind, subagent string) *item {
 	return it
 }
 
+// notDrawn are updates about the composer or what runs between turns, not the conversation.
+var notDrawn = map[string]bool{
+	"available_commands_update": true, "prompt_suggestions_update": true, "cursor_update": true, "plan_removed": true,
+	"usage_update": true, "async_task_spawned": true, "async_task_progress": true, "async_task_state_update": true,
+}
+
 func (t *transcript) update(p sessionNews) {
 	var u struct {
-		SessionUpdate string            `json:"sessionUpdate"`
-		MessageID     string            `json:"messageId"`
-		Content       json.RawMessage   `json:"content"`
-		ToolCallID    string            `json:"toolCallId"`
-		Title         *cleanText        `json:"title"`
-		Name          cleanText         `json:"name"`
-		Kind          string            `json:"kind"`
-		Status        string            `json:"status"`
-		Severity      string            `json:"severity"`
-		Locations     *[]location       `json:"locations"`
-		RawInput      json.RawMessage   `json:"rawInput"`
-		Entries       []planEntry       `json:"entries"`
-		Plan          json.RawMessage   `json:"plan"`
-		ModeID        string            `json:"currentModeId"`
-		ConfigOptions []configOption    `json:"configOptions"`
-		CompactionID  string            `json:"compactionId"`
-		Error         cleanText         `json:"error"`
-		Summary       []json.RawMessage `json:"summary"`
-		SessionID     string            `json:"sessionId"`
-		SubagentID    string            `json:"subagentSessionId"`
-		State         json.RawMessage   `json:"state"`
-		Size          int               `json:"size"`
+		SessionUpdate string          `json:"sessionUpdate"`
+		MessageID     string          `json:"messageId"`
+		Content       json.RawMessage `json:"content"`
+		ToolCallID    string          `json:"toolCallId"`
+		Title         *cleanText      `json:"title"`
+		Name          cleanText       `json:"name"`
+		Kind          string          `json:"kind"`
+		Status        string          `json:"status"`
+		Severity      string          `json:"severity"`
+		Locations     *[]location     `json:"locations"`
+		RawInput      json.RawMessage `json:"rawInput"`
+		Entries       []planEntry     `json:"entries"`
+		Plan          json.RawMessage `json:"plan"`
+		ModeID        string          `json:"currentModeId"`
+		ConfigOptions []configOption  `json:"configOptions"`
+		CompactionID  string          `json:"compactionId"`
+		Error         cleanText       `json:"error"`
+		Summary       json.RawMessage `json:"summary"`
+		SessionID     string          `json:"sessionId"`
+		SubagentID    string          `json:"subagentSessionId"`
+		State         json.RawMessage `json:"state"`
+		Size          int             `json:"size"`
 		Meta          struct {
 			ClaudeCode struct {
 				ToolName string `json:"toolName"`
 			} `json:"claudeCode"`
 		} `json:"_meta"`
 	}
-	if json.Unmarshal(p.Update, &u) != nil {
+	err := json.Unmarshal(p.Update, &u)
+	if notDrawn[u.SessionUpdate] {
+		return
+	}
+	if err != nil {
 		// A field of a kind this version doesn't expect still leaves the update to show.
 		var kind struct {
 			SessionUpdate cleanText `json:"sessionUpdate"`
@@ -338,7 +379,8 @@ func (t *transcript) update(p sessionNews) {
 		}
 
 	case "session_info_update":
-		if u.Title != nil && *u.Title != "" {
+		if u.Title != nil && *u.Title != "" && u.Title.line() != t.title {
+			t.title = u.Title.line()
 			t.note(p, "Title set to “"+u.Title.line()+"”", "info")
 		}
 	case "current_mode_update":
@@ -348,6 +390,10 @@ func (t *transcript) update(p sessionNews) {
 		}
 		t.note(p, "Mode changed to "+name, "info")
 	case "config_option_update":
+		if p.Subagent != "" {
+			t.subagentOptions(p, u.ConfigOptions)
+			break
+		}
 		// The update carries every option, and only those that changed are news. The mode is an option
 		// too for some lines, which announce it on its own.
 		var options []string
@@ -379,9 +425,10 @@ func (t *transcript) update(p sessionNews) {
 		if u.Error != "" {
 			it.title = u.Error
 		}
-		if u.Summary != nil {
+		var summary []json.RawMessage
+		if json.Unmarshal(u.Summary, &summary) == nil && summary != nil {
 			it.parts = nil
-			for _, b := range u.Summary {
+			for _, b := range summary {
 				it.add(b)
 			}
 		}
@@ -392,7 +439,13 @@ func (t *transcript) update(p sessionNews) {
 		if id == "" {
 			id = u.SubagentID
 		}
-		it := t.touch("subagent:"+id, itemSubagent, p.Subagent)
+		var it *item
+		if u.SessionUpdate == "subagent_state_update" {
+			it = t.known("subagent:"+id, itemSubagent, p.Subagent)
+		} else {
+			it = t.touch("subagent:"+id, itemSubagent, p.Subagent)
+			it.startless = false
+		}
 		switch {
 		case u.Title != nil && *u.Title != "":
 			it.title = *u.Title
@@ -408,12 +461,45 @@ func (t *transcript) update(p sessionNews) {
 	case "_trestle_too_large":
 		t.note(p, fmt.Sprintf("An update (%s) of %s was too large to show.", clean(u.Kind).line(), fileSize(u.Size)), "warning")
 
-	// These describe the composer or what runs between turns, not the conversation.
-	case "available_commands_update", "prompt_suggestions_update", "cursor_update", "plan_removed", "usage_update",
-		"async_task_spawned", "async_task_progress", "async_task_state_update":
 	default:
 		t.addUnknown(p, clean(u.SessionUpdate), p.Update)
 	}
+}
+
+// subagentOptions says whose options they are, and nothing once the subagent has finished: the
+// Claude adapter sends a finished one's again after the session's next prompt.
+func (t *transcript) subagentOptions(p sessionNews, options []configOption) {
+	agent := t.byID["subagent:"+p.Subagent]
+	if agent != nil && agent.hasFinished() {
+		return
+	}
+	var changed []string
+	for _, o := range options {
+		// One value can have two names, such as an alias, so what shows is what's compared.
+		key, value := p.Subagent+":"+o.ID, o.currentName()
+		if t.agentOptions[key] != value {
+			t.agentOptions[key] = value
+			changed = append(changed, strings.ToLower(o.Name.line())+": "+value)
+		}
+	}
+	if len(changed) == 0 {
+		return
+	}
+	name := ""
+	if agent != nil && agent.title != "" {
+		name = " “" + agent.title.line() + "”"
+	}
+	t.note(p, "Subagent"+name+" "+strings.Join(changed, " · "), "info")
+	// Whether it had finished may lie in what hasn't loaded.
+	t.byID["at:"+p.Position].startless = agent == nil
+}
+
+func (it *item) hasFinished() bool {
+	switch it.status {
+	case "", "running", "pending", "in_progress":
+		return false
+	}
+	return true
 }
 
 // subagentState reads a state sent as a word, or as an object holding one.
@@ -497,7 +583,7 @@ func (t *transcript) addUnknown(p sessionNews, kind cleanText, raw json.RawMessa
 // hidden is whether an item has nothing to show: its start hasn't loaded, or another item already
 // tells it.
 func (t *transcript) hidden(it *item) bool {
-	if it.startless && (t.earlier != nil || it.kind == itemPermission || it.kind == itemForm) {
+	if it.startless && (!t.isWhole() || it.kind == itemPermission || it.kind == itemForm) {
 		return true
 	}
 	if it.kind == itemForm {

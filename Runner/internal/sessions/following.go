@@ -100,6 +100,7 @@ func (s *Session) openedLocked(f Follower, fo *following) (int, map[string]any) 
 	}
 	start := s.stream.startOfPiece(0, len(s.stream.events), fo.tail)
 	opened["earlier"] = s.stream.earlier(start, 0)
+	opened["earlierSize"] = sizeOf(s.stream.events[:start])
 	opened["standing"] = s.standingLocked(f, start)
 	return start, opened
 }

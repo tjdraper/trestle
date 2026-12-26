@@ -246,6 +246,7 @@ private slots:
         // Assert
         QVERIFY(waited);
         QCOMPARE(page.types(), QStringList({QStringLiteral("clear"), QStringLiteral("events")}));
+        QCOMPARE(page.messages.constFirst().value(u"title").toString(), QStringLiteral("long"));
         QCOMPARE(Page::numbers(page.messages.constLast()), LongSession::range(91, 100));
     }
 

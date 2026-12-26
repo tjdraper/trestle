@@ -20,8 +20,9 @@ import { sessionLinkChanged } from "./sessionLinks.ts";
 // - `{type: "events", messages: [{method, params}]}`: the protocol's session notifications, as the
 //   runner sent them (`session/event`, `session/reset`, `permission/requested`, and so on).
 //   With `hold: true`, they're applied without being drawn yet.
-// - `{type: "clear", more?, hold?}`: a new session, or a full replay after reconnecting. `more` is
-//   whether the session has something before the events that follow. With `hold: true`, the list
+// - `{type: "clear", more?, title?, hold?}`: a new session, or a full replay after reconnecting.
+//   `more` is whether the session has something before the events that follow, and `title` the one it
+//   had when it was opened. With `hold: true`, the list
 //   keeps showing what it had until something is drawn, which replaces it.
 // - `{type: "earlier", messages, before: "newest" | "jumpedTo", more, hold?}`: what comes just before
 //   what's drawn, or before the part jumped to. It goes in once nobody's scroll is moving the list.
@@ -50,8 +51,8 @@ let clearListAtCommit = false;
 let waitingAbove: (() => void)[] = [];
 let heldMessages: unknown[] = [];
 
-function clear(more: boolean): void {
-    pieces.reset(more);
+function clear(more: boolean, title: string | undefined): void {
+    pieces.reset(more, title);
     waitingAbove = [];
     heldMessages = [];
     releaseImages();
@@ -59,7 +60,7 @@ function clear(more: boolean): void {
 
 function apply(method: string, params: unknown): void {
     if (method === "session/reset") {
-        clear(false);
+        clear(false, asString(asRecord(asRecord(params)?.session)?.title));
         list?.clear();
         return;
     }
@@ -158,7 +159,7 @@ function receive(raw: unknown): void {
             }
             break;
         case "clear":
-            clear(message?.more === true);
+            clear(message?.more === true, asString(message?.title));
             if (message?.hold === true) {
                 clearListAtCommit = true;
                 break;

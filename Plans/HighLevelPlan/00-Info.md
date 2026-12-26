@@ -142,7 +142,7 @@ Phase G can start once E5 is done, in parallel with Phase F.
   - `Protocol/`: the Trestle protocol's spec, and the JSON fixtures every client tests against (§7).
   - `Lines/`: the manifests of the lines Trestle ships with (§5).
   - `Scripts/`, `Plans/`, `Architecture/`, and `docs/`, as in Hive.
-- **Go for the runner, CLI, and TUI.** The runner has no interface, so its language matters only for the TUI, and Go has the best terminal UI tools: Bubble Tea for the interface, and Glamour to render Markdown in a terminal. Its performance is far beyond what a runner needs: the time a session takes is the harness's and the model's.
+- **Go for the runner, CLI, and TUI.** The runner has no interface, so its language matters only for the TUI, and Go has the best terminal UI tools: Bubble Tea for the interface, and Goldmark to read Markdown. Its performance is far beyond what a runner needs: the time a session takes is the harness's and the model's.
 - **The Linux binary is static,** with a pure-Go SQLite driver and no cgo. **The Mac binary uses cgo** for the Keychain and LocalAuthentication, which is fine, since it ships inside `Trestle.app`.
 - **Three clients implement the protocol:** TrestleKit in Swift, the Linux app in C++, and the CLI and TUI in Go. They stay in step through the spec and its shared fixtures, which every client's tests run against.
 - **The runner's store is SQLite,** holding Trestle's own data: projects and favorites, folders, pins, read state, archive, devices, the search index, and imported sessions. It never holds a copy of a harness's transcripts or anything else the harness keeps (§6).
@@ -267,7 +267,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 
 - **The CLI** does what the app does, for scripts and for agents: list runners, projects, and sessions; start a session, send a prompt, follow a session's output, search, and pair. Answering permission requests needs a person (§8). Every command takes `--runner <name>` to act on another runner, and `--json` for machine-readable output.
 - **Agents can use it too,** so a Claude session on Clu can start a session on Ivy with `trestle --runner ivy new …`, as Clu reaches to Ivy for ARM builds today, without SSH.
-- **The TUI is the app with a different interface:** the dashboard and the chat view in a terminal, built with Bubble Tea and Glamour, with the same keyboard-first feel. It uses the pairings of the app on the same computer, so both have the same runners, sessions, and permissions, and pairing in either one pairs both. To a runner they’re one device.
+- **The TUI is the app with a different interface:** the dashboard and the chat view in a terminal, built with Bubble Tea, with the same keyboard-first feel. It uses the pairings of the app on the same computer, so both have the same runners, sessions, and permissions, and pairing in either one pairs both. To a runner they’re one device.
 - **The CLI’s commands don’t use the app’s pairings,** since agents run them. An agent still reaches another computer only through its runner, which the other one refuses what needs a person (§8).
 
 ## §14. Imports

@@ -39,8 +39,9 @@ void SessionTranscript::leaveJump() {
     }
 }
 
-void SessionTranscript::startOver(const QString& earlier) {
+void SessionTranscript::startOver(const QString& earlier, const QString& openedTitle) {
     ++m_arrangement;
+    m_openedTitle = openedTitle;
     m_newest = Part{.events = {}, .earlier = earlier};
     m_jumpedTo.reset();
 }

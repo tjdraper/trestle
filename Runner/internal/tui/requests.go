@@ -19,7 +19,7 @@ type request interface {
 	id() string
 	key(c *client.Client, msg tea.KeyPressMsg) tea.Cmd
 	paste(text string)
-	view(width, height int) string
+	view(width, height int) block
 	hints() string
 }
 
@@ -94,8 +94,8 @@ type permissionRequest struct {
 	chosen     int
 	confirming bool
 	sent       bool
-	// scrolled is how many rows of the details are above what shows.
-	scrolled int
+	// scrolled is how far what it asks about is scrolled, and overflow how many rows don't show.
+	scrolled scroller
 	overflow int
 }
 
@@ -129,9 +129,9 @@ func (r *permissionRequest) key(c *client.Client, msg tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		r.confirming = true
 	case "pgdown", "space":
-		r.scrolled = min(r.scrolled+5, r.overflow)
+		r.scrolled.top += 5
 	case "pgup":
-		r.scrolled = max(r.scrolled-5, 0)
+		r.scrolled.top -= 5
 	default:
 		if n, err := strconv.Atoi(key); err == nil && n >= 1 && n <= len(options) {
 			r.chosen, r.confirming = n-1, true
@@ -149,12 +149,12 @@ func (r *permissionRequest) hints() string {
 
 // describe is what's asked, in full. The title and the options' names are the agent's words, so the
 // command and the paths show beside them.
-func (r *permissionRequest) describe(width int) []string {
-	out := []string{bold.Render(wrapped(r.details.title(), width))}
+func (r *permissionRequest) describe(width int) []row {
+	out := words(bold, r.details.title(), width)
 	call := r.details.ToolCall
 	command := commandOf(call.RawInput)
 	if command != "" && command != string(call.Title) {
-		out = append(out, yellow.Render(wrapped("$ "+command, width)))
+		out = append(out, drawCommand(command, width)...)
 	}
 	// The Claude adapter leaves an edit's diff out of the request, and sends it with the tool call.
 	if len(call.Content) == 0 {
@@ -162,12 +162,12 @@ func (r *permissionRequest) describe(width int) []string {
 	}
 	for _, c := range call.Content {
 		if c.Type == "diff" {
-			text, _, _ := drawDiff(c, width)
-			out = append(out, text)
+			rows, _, _ := drawDiff(c, width, "")
+			out = append(out, rows...)
 		}
 	}
 	if rest := otherInput(call.RawInput, command); rest != "" {
-		out = append(out, faint.Render(wrapped(rest, width)))
+		out = append(out, words(dim, rest, width)...)
 	}
 	if len(call.Locations) == 0 {
 		call.Locations = r.toolCall.locations
@@ -176,9 +176,9 @@ func (r *permissionRequest) describe(width int) []string {
 		if l.Path == call.Title || strings.Contains(string(call.RawInput), strconv.Quote(string(l.Path))) {
 			continue
 		}
-		out = append(out, faint.Render(wrapped("Path: "+l.Path.line(), width)))
+		out = append(out, words(dim, "Path: "+l.Path.line(), width)...)
 	}
-	return strings.Split(strings.Join(out, "\n"), "\n")
+	return out
 }
 
 // otherInput is a tool's input besides its command, as JSON.
@@ -200,37 +200,45 @@ func otherInput(raw json.RawMessage, command string) string {
 	return string(clean(prettyJSON(rest)))
 }
 
-func (r *permissionRequest) view(width, height int) string {
+func (r *permissionRequest) view(width, height int) block {
 	var choices []string
 	switch {
 	case r.sent:
-		choices = []string{faint.Render("Sending your answer…")}
+		choices = []string{dim.Render("Sending your answer…")}
 	case r.confirming:
 		name := r.details.Options[r.chosen].Name.line()
-		choices = []string{"Answer " + bold.Render("“"+cut(name, width-30)+"”") + "?  " + chosenButton.Render("y  Yes") + " " + button.Render("n  No")}
+		choices = []string{confirm("Answer " + bold.Render("“"+cut(name, width-30)+"”") + "?")}
 	default:
 		for i, o := range r.details.Options {
-			style := button
-			if i == r.chosen {
-				style = chosenButton
-			}
-			choices = append(choices, style.Render(strconv.Itoa(i+1)+"  "+cut(o.Name.line(), width-8)))
+			choices = append(choices, buttonFor(strconv.Itoa(i+1)+"  "+cut(o.Name.line(), width-8), i == r.chosen))
 		}
 	}
-	details := r.describe(width)
+	details := r.describe(width - barWidth)
 	room := max(height-len(choices)-1, 1)
-	if r.overflow = max(len(details)-room, 0); r.overflow > 0 {
+	if len(details) > room {
 		room = max(room-1, 1)
-		r.overflow = len(details) - room
-		r.scrolled = min(r.scrolled, r.overflow)
+	}
+	r.overflow = max(len(details)-room, 0)
+	out := r.scrolled.fitting("request", details, width, room)
+	if r.overflow > 0 {
+		// The bar alone is easy to miss, and what's approved should have been seen.
 		more := "PgUp and PgDn show the rest"
-		if below := r.overflow - r.scrolled; below > 0 {
+		if below := r.overflow - r.scrolled.top; below > 0 {
 			more = "↓ " + counted(below, "more line", "more lines") + ", PgDn"
 		}
-		details = append(slices.Clone(details[r.scrolled:r.scrolled+room]), yellow.Render(more))
+		out.add(yellow.Render(more))
 	}
-	return strings.Join(details, "\n") + "\n\n" + strings.Join(choices, "\n")
+	out.add("")
+	out.add(choices...)
+	return out
 }
+
+// confirm asks a question only y and n answer.
+func confirm(question string) string {
+	return question + "  " + yesOrNo()
+}
+
+func yesOrNo() string { return chosenButton("y  Yes") + " " + button("n  No") }
 
 // formRequestPanel asks a form's questions one at a time.
 type formRequestPanel struct {
@@ -245,6 +253,8 @@ type formRequestPanel struct {
 	action string
 	sent   bool
 	notice string
+	// scrolled follows the cursor through a question's choices.
+	scrolled scroller
 }
 
 func newFormPanel(id string, raw json.RawMessage) *formRequestPanel {
@@ -425,7 +435,7 @@ func (f *formRequestPanel) next(q question) {
 }
 
 func (f *formRequestPanel) move(at int) {
-	f.at, f.cursor = at, 0
+	f.at, f.cursor, f.scrolled = at, 0, scroller{}
 }
 
 // value is a question's answer as the form takes it, or nil when it has none. It reports false for
@@ -491,46 +501,45 @@ func (f *formRequestPanel) hints() string {
 	return "↑↓ choose · ⏎ next · ⇧Tab back · Ctrl+D decline"
 }
 
-func (f *formRequestPanel) view(width, height int) string {
-	out := []string{}
+func (f *formRequestPanel) view(width, height int) block {
 	if f.sent {
-		return faint.Render("Sending your answer…")
+		return blockOf(dim.Render("Sending your answer…"))
 	}
-	confirm := func(asked string) string {
-		return asked + "  " + chosenButton.Render("y  Yes") + " " + button.Render("n  No")
+	inside := width - barWidth
+	// over is a pane of rows with what's asked for under it.
+	over := func(rows []row, under ...string) block {
+		out := f.scrolled.fitting("form", rows, width, height-len(under))
+		out.add(under...)
+		return out
 	}
 	switch {
 	case f.action == "decline":
-		return wrapped(string(f.request.Message), width) + "\n\n" + confirm("Decline to answer?")
+		return over(words(plain, string(f.request.Message), inside), "", confirm("Decline to answer?"))
 	case len(f.questions) == 0:
-		out = append(out, bold.Render(wrapped(string(f.request.Message), width)))
+		rows := words(bold, string(f.request.Message), inside)
 		if f.request.URL != "" {
 			// The whole URL shows, and nothing opens it but the person.
-			out = append(out, "It asks you to open this in your browser:", cyan.Render(wrapped(string(f.request.URL), width)))
+			rows = append(rows, textRow("It asks you to open this in your browser:"))
+			rows = append(rows, words(plain.Underline(true), string(f.request.URL), inside)...)
 		}
 		if f.action == "accept" {
-			return strings.Join(out, "\n") + "\n\n" + confirm("Accept?")
+			return over(rows, "", confirm("Accept?"))
 		}
-		accept, decline := chosenButton, button
-		if f.cursor == 1 {
-			accept, decline = button, chosenButton
-		}
-		return strings.Join(out, "\n") + "\n\n" + accept.Render("Accept") + " " + decline.Render("Decline")
+		return over(rows, "", buttonFor("Accept", f.cursor == 0)+" "+buttonFor("Decline", f.cursor == 1))
 	case f.action == "accept":
 		content := map[string]any{}
 		data, _ := json.Marshal(f.content())
 		_ = json.Unmarshal(data, &content)
+		var rows []row
 		for _, q := range f.questions {
 			answer := q.answer(content)
 			if answer == "" {
 				answer = "No answer"
 			}
-			out = append(out, faint.Render(cut(q.text.line(), width)), "  "+cut(answer, width-2))
+			rows = append(rows, words(dim, q.text.line(), inside)...)
+			rows = append(rows, marked("  ", words(plain, answer, inside-2))...)
 		}
-		if len(out) > height-2 && height > 3 {
-			out = append(out[:height-3], faint.Render("…"))
-		}
-		return strings.Join(out, "\n") + "\n\n" + confirm("Send these answers?")
+		return over(rows, "", confirm("Send these answers?"))
 	}
 
 	q := f.questions[f.at]
@@ -541,59 +550,53 @@ func (f *formRequestPanel) view(width, height int) string {
 	if q.header != "" && q.header != q.text.line() {
 		head = strings.TrimPrefix(head+" · "+q.header, " · ")
 	}
+	var rows []row
 	if head != "" {
-		out = append(out, faint.Render(cut(head, width)))
+		rows = append(rows, textRow(dim.Render(cut(head, inside))))
 	}
-	out = append(out, bold.Render(wrapped(string(q.text), width)), "")
+	rows = append(rows, words(bold, string(q.text), inside)...)
+	rows = append(rows, row{})
 
-	at := len(out)
-	focus := at
+	choose := func(i int, text string, more ...row) {
+		start := len(rows)
+		rows = append(append(rows, textRow(text)), more...)
+		if i == f.cursor {
+			// The question stays in view with its first choice.
+			if i == 0 {
+				start = 0
+			}
+			f.scrolled.reveal(start, len(rows))
+		}
+	}
 	for i, c := range q.choices {
 		mark := ""
 		if q.multiple {
-			mark = "[ ] "
+			mark = "☐ "
 			if slices.Contains(f.picked[q.id], c.value) {
-				mark = "[✓] "
+				mark = "☑ "
 			}
 		}
-		style := button
-		if i == f.cursor {
-			style, focus = chosenButton, len(out)
-		}
-		row := style.Render(strconv.Itoa(i+1) + "  " + mark + cut(c.title, width-12))
-		out = append(out, row)
+		var detail []row
 		if c.detail != "" {
-			out = append(out, indented(faint.Render(wrapped(c.detail, width-4)), "    "))
+			detail = marked("    ", words(dim, c.detail, inside-4))
 		}
+		choose(i, buttonFor(strconv.Itoa(i+1)+"  "+mark+cut(c.title, inside-12), i == f.cursor), detail...)
 	}
 	switch {
 	case q.kind == "boolean" && len(q.choices) == 0:
 		for i, name := range []string{"Yes", "No"} {
-			style := button
-			if i == f.cursor {
-				style, focus = chosenButton, len(out)
-			}
-			out = append(out, style.Render(strconv.Itoa(i+1)+"  "+name))
+			choose(i, buttonFor(strconv.Itoa(i+1)+"  "+name, i == f.cursor))
 		}
 	case q.otherID != "":
-		style := button
-		if f.cursor == len(q.choices) {
-			style, focus = chosenButton, len(out)
-		}
-		out = append(out, style.Render(strconv.Itoa(len(q.choices)+1)+"  Other")+" "+f.field(f.typed[q.otherID], width-14, f.cursor == len(q.choices)))
+		i := len(q.choices)
+		choose(i, buttonFor(strconv.Itoa(i+1)+"  Other", i == f.cursor)+" "+f.field(f.typed[q.otherID], inside-14, i == f.cursor))
 	case len(q.choices) == 0:
-		out = append(out, f.field(f.typed[q.id], width-2, true))
+		choose(0, f.field(f.typed[q.id], inside-2, true))
 	}
 	if f.notice != "" {
-		out = append(out, yellow.Render(f.notice))
+		return over(rows, yellow.Render(f.notice))
 	}
-	rows := strings.Split(strings.Join(out, "\n"), "\n")
-	focus = strings.Count(strings.Join(out[:focus], "\n"), "\n") + 1
-	if len(rows) > height {
-		start := min(max(focus-height+3, 0), len(rows)-height)
-		rows = rows[start : start+height]
-	}
-	return strings.Join(rows, "\n")
+	return over(rows)
 }
 
 func (f *formRequestPanel) field(input *textinput.Model, width int, focused bool) string {

@@ -237,7 +237,7 @@ func (m *Coordinator) Earlier(f Follower, p PieceParams, answer Answer) {
 	start := s.stream.startOfPiece(first, end, min(p.Limit, maxPiece))
 	events, bytes := notificationsFor(f, s.stream.events[start:end])
 	earlier := s.stream.earlier(start, first)
-	answer(map[string]any{"events": events, "earlier": earlier}, nil)
+	answer(map[string]any{"events": events, "earlier": earlier, "earlierSize": sizeOf(s.stream.events[first:start])}, nil)
 	fo.pieces++
 	fo.pieceBytes += bytes
 	if earlier == nil {
@@ -281,7 +281,9 @@ func (m *Coordinator) Part(f Follower, p PieceParams, answer Answer) {
 		start, end = wholeStart, wholeEnd
 	}
 	events, bytes := notificationsFor(f, s.stream.events[start:end])
-	answer(map[string]any{"events": events, "earlier": s.stream.earlier(start, 0), "reachesBefore": end == last}, nil)
+	answer(map[string]any{
+		"events": events, "earlier": s.stream.earlier(start, 0), "earlierSize": sizeOf(s.stream.events[:start]), "reachesBefore": end == last,
+	}, nil)
 	fo.pieces++
 	fo.pieceBytes += bytes
 }

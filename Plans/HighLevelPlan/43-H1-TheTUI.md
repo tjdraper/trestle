@@ -6,7 +6,7 @@ References like §13 point to [00-Info.md](00-Info.md).
 
 - **`trestle` with no command** opens the TUI, built with Bubble Tea (§13).
 - **The dashboard:** every runner's sessions, what needs you first, narrowing, and search across runners.
-- **A session:** its transcript rendered with Glamour, streaming, tool calls and diffs in a compact form, and the fallback for unknown elements.
+- **A session:** its transcript’s Markdown rendered, streaming, tool calls and diffs in a compact form, and the fallback for unknown elements.
 - **The composer:** multi-line input, slash commands, attachments by path, and the model and mode pickers.
 - **Permission requests and forms,** answered in place after a confirmation, since the TUI only runs in an interactive terminal (§8).
 - **Switching between open sessions** from the keyboard.
@@ -16,7 +16,24 @@ References like §13 point to [00-Info.md](00-Info.md).
 
 **Session 1 (2026-12-23):** built the TUI, in `Runner/internal/tui`. Checked by hand on Ivy with a real session in a scratch project: starting it, its model and mode, its first prompt, requests answered from another device, reopening it through search, and its tool calls and diffs. On Clu, only that the dashboard opens and lists Clu’s sessions.
 
-**Decisions:**
+**Session 2 (2026-12-23):** built the polish and the fix for subagents and titles, both below, and looked at them with a fake runner and made-up sessions, at 80 to 200 columns, in light and dark, and with 16, 256, and all colors.
+
+**Decisions in session 2:**
+
+- **Goldmark in place of Glamour.** Glamour can’t size a table to its content, and loses where a line was broken to fit, which copying needs. Goldmark is what Glamour itself used, and nine dependencies went with Glamour.
+- **The runner says how much comes before what it sent,** in bytes, as `earlierSize` (`Protocol/spec.md` §9), since a position says nothing about it. With an older runner, the bar guesses that as much again is above.
+- **Styles name what a color is for,** and the theme turns that into a color as each screen is printed. Colors are asked for every 3 seconds and when the window is chosen, so a changed theme shows without a restart.
+- **With only 16 colors,** buttons are in brackets, inline code in backticks, and prompts you sent have a bar beside them.
+- **The wheel and the bar scroll the list of sessions** without moving its cursor. The next arrow key brings the cursor back into view.
+- **A click acts when the button is let go,** so a drag that starts on a tab or a session doesn’t open it. The filters can be clicked too.
+- **Copying over SSH says “Sent to the terminal’s clipboard”,** not “Copied”, since a terminal can refuse without saying so.
+- **Apple’s Terminal prints a question about colors it doesn’t know** rather than ignoring it, so only a terminal that has given its version is asked.
+
+**From TJ’s pass (2026-12-25):** more room at the sides of tabs, filters, and list rows; attachments on a row each, with their count and a scroll bar; “31% of context used”; and the runners at the top right as a button for showing only one runner or project. The mouse pointer is a hand over what can be clicked and a text cursor over text, where the terminal can change it. Background tasks no longer show as unknown content.
+
+**Spacing, the same everywhere and at any size:** tabs, filters, and list rows are one row tall with the same space at their sides; one blank row separates groups; no box has blank rows inside its top and bottom, since the border’s own row already leaves half of one; and one blank row is above the tabs, with none under the hints. Taller tabs, gaps between sessions, and blank rows inside boxes were tried, and were too much.
+
+**Decisions in session 1:**
 
 - **`trestle` opens the TUI only in a terminal.** Without one it prints the version, as before, and `trestle --version` always does.
 - **Its runners** are the app’s, through the app’s own pairings (below).
@@ -45,8 +62,8 @@ References like §13 point to [00-Info.md](00-Info.md).
 **Left to do,** in this order. What the TUI still lacks beside the app is in H2 to H5.
 
 1. The checks above that need a person, and answering a real permission request in the TUI, on Ivy over SSH and on Clu.
-2. The polish below.
-3. The fix for subagents and titles, below.
+2. Looking at the polish in foot on Clu and in iTerm, and dragging, selecting, and copying by hand there, in Apple’s Terminal, and over SSH. Only how it looks in Apple’s Terminal has been checked.
+3. The done-when of the fix for subagents and titles, in the Mac app, the Linux app, and the TUI, on a real session.
 4. TJ uses the TUI and makes a pass of their own. What comes of it is done here, before H2 builds on the style.
 
 ## Polish

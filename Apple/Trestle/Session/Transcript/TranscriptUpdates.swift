@@ -176,7 +176,10 @@ final class TranscriptUpdates {
         let start = drawsEndFirst ? Self.lastTurnStart(in: newest.events) : 0
         aboveEnd = start > 0 ? (newest.events[..<start], newest.earlier != nil) : nil
 
-        send(.object(["type": .string("clear"), "more": .bool(start > 0 || newest.earlier != nil), "hold": .bool(true)]))
+        send(.object([
+            "type": .string("clear"), "more": .bool(start > 0 || newest.earlier != nil),
+            "title": .string(follower.transcript.openedTitle ?? ""), "hold": .bool(true),
+        ]))
         let jumpedTo = follower.transcript.jumpedTo
         send("events", newest.events[start...], hold: jumpedTo != nil)
         if let jumpedTo {
