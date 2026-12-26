@@ -496,6 +496,11 @@ func TestPromptThatMissesTheTurnItWouldSteerGoesOnItsOwn(t *testing.T) {
 	if _, err := call(func(a Answer) { m.Prompt(ctx, mac, first, a) }); err != nil {
 		t.Fatal(err)
 	}
+	// Until the agent has the first prompt, the second could reach it first.
+	mac.waitFor(t, "the first turn under way", func(m message) bool {
+		u, _ := m.Params["update"].(map[string]any)
+		return u["sessionUpdate"] == "tool_call"
+	})
 
 	// Act
 	_, err := call(func(a Answer) { m.Prompt(ctx, mac, second, a) })

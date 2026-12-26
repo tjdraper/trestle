@@ -44,6 +44,15 @@ type Config struct {
 // Run runs the runner until ctx is cancelled. It refuses to start while another runner uses the
 // same data directory.
 func Run(ctx context.Context, cfg Config) error {
+	err := run(ctx, cfg)
+	// Stopping a runner that's still starting cuts short whatever it was doing, which is no failure.
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
+func run(ctx context.Context, cfg Config) error {
 	started := time.Now()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()

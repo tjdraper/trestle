@@ -98,6 +98,22 @@
     }
    },
    {
+    "from": "agent",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "session/update",
+     "params": {
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "update": {
+       "sessionUpdate": "tool_call",
+       "toolCallId": "t1",
+       "title": "Cleaning up",
+       "status": "in_progress"
+      }
+     }
+    }
+   },
+   {
     "from": "client",
     "message": {
      "jsonrpc": "2.0",

@@ -121,6 +121,24 @@ func TestRunnerStartsAfterOneThatStoppedAndLeftItsSocket(t *testing.T) {
 	}
 }
 
+func TestStoppingARunnerThatIsStillStartingIsNoFailure(t *testing.T) {
+	// Arrange
+	dataDir := shortTempDir(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// Act
+	err := Run(ctx, Config{
+		DataDir: dataDir, Version: "test", Log: slog.New(slog.DiscardHandler),
+		IdentityStore: tlsidentity.FileStore{Path: filepath.Join(filepath.Dir(dataDir), "identity.key")},
+	})
+
+	// Assert
+	if err != nil {
+		t.Errorf("Run returned %v", err)
+	}
+}
+
 func TestTheCarryingAppIsTheBundleAroundContentsHelpers(t *testing.T) {
 	for exe, want := range map[string]string{
 		"/Applications/Trestle.app/Contents/Helpers/trestle":              "/Applications/Trestle.app",
