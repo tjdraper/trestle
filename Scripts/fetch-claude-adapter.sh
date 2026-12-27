@@ -2,8 +2,8 @@
 #
 # Fetches the standalone build of claude-agent-acp pinned in Lines/claude/adapter.env, checks the
 # archive against its pinned SHA-256, and puts only claude-agent-acp, never the claude binary the
-# archive also holds, in the folder given, next to a copy of the Claude line's manifest. The
-# runner finds lines in the lines folder next to its binary.
+# archive also holds, in the folder given, next to a copy of the Claude line's manifest and
+# of the adapter's license notices. The runner finds lines in the lines folder next to its binary.
 #
 # Archives are cached under build/claude-adapter, so a second run downloads nothing.
 #
@@ -54,6 +54,6 @@ case "$archive" in
     *.tar.gz) tar -xzf "$cache/$archive" -C "$dest" claude-agent-acp ;;
 esac
 chmod 755 "$dest/claude-agent-acp"
-cp Lines/claude/manifest.json "$dest/manifest.json"
+cp Lines/claude/manifest.json Lines/claude/ThirdPartyNotices.txt "$dest/"
 rm -rf "$dest/plugin"
 cp -R Lines/claude/plugin "$dest/plugin"

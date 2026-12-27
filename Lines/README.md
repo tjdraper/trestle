@@ -1,6 +1,6 @@
 # Lines
 
-A line connects Trestle to one harness: an ACP agent the runner starts, plus the manifest in this folder that says how (§5 of the plan). Each line has a folder named for its ID, holding `manifest.json` and, when it has one, its icon.
+A line connects Trestle to one harness: an ACP agent the runner starts, plus the manifest in this folder that says how (§5 of the plan). Each line has a folder named for its ID, holding `manifest.json` and, when it has one, its icon. [docs/writing-a-line.md](../docs/writing-a-line.md) is a guide to writing one, and this file is the reference.
 
 ## Where the runner finds lines
 
@@ -46,7 +46,7 @@ Every line's agent runs with the folder holding the runner's `trestle` binary at
 
 ## The Claude line
 
-`claude/adapter.env` pins the standalone build of `claude-agent-acp`, with each archive's SHA-256. To move to a new release, change `VERSION` and the checksums, which GitHub lists for each asset on the release page. The archive also holds a `claude` binary, which Trestle never ships: the line runs your installed `claude` through `CLAUDE_CODE_EXECUTABLE`.
+`claude/adapter.env` pins the standalone build of `claude-agent-acp`, with each archive's SHA-256. To move to a new release, change `VERSION` and the checksums, which GitHub lists for each asset on the release page, then run `Scripts/write-third-party-notices.py adapter`, which rewrites `claude/ThirdPartyNotices.txt`, the licenses that go with the adapter in every copy. The archive also holds a `claude` binary, which Trestle never ships: the line runs your installed `claude` through `CLAUDE_CODE_EXECUTABLE`.
 
 `BROWSER=/usr/bin/false` stops `claude auth login` opening a browser on the runner's computer, which may be on the other side of the room from you. The link goes to the client that started the login instead.
 

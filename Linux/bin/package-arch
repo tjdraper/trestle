@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds a Release of the app, without its tests, and packs what it installs, with the runner and the
 # Claude line's folder, into the tarball the Arch package is made from: usr/ as it lands on the
-# computer, and LICENSE for the PKGBUILD to install.
+# computer, and LICENSE for the PKGBUILD to install, which holds the license notices too, since
+# that's the one file bin/install's installer takes for them.
 #
 #   bin/package-arch <tarball.tar.zst>
 #
@@ -30,7 +31,13 @@ DESTDIR="$STAGE" cmake --install "$BUILD_DIR" --strip >/dev/null
 # After the install, which strips: the adapter is a Bun executable whose appended code a strip would cut off.
 mkdir -p "$STAGE/usr/lib/trestle"
 cp -a "$RUNNER_DIR/." "$STAGE/usr/lib/trestle/"
-cp "$ROOT/../LICENSE" "$STAGE/LICENSE"
+{
+    cat "$ROOT/../LICENSE"
+    printf '\n--\n\n'
+    cat "$ROOT/packaging/ThirdPartyNotices.txt"
+    printf '\n--\n\nThe trestle command prints its own with: trestle licenses\n'
+    printf 'The Claude adapter has its own in /usr/lib/trestle/lines/claude/ThirdPartyNotices.txt\n'
+} >"$STAGE/LICENSE"
 
 mkdir -p "$(dirname -- "$OUT")"
 tar --create --zstd --file "$OUT" --directory "$STAGE" \

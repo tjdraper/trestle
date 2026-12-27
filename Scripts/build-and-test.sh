@@ -48,12 +48,12 @@ if [[ $platform == mac && ! -f Apple/Configuration/Signing.local.xcconfig ]]; th
     exit 1
 fi
 
-tools=(go golangci-lint npm)
+tools=(go golangci-lint npm python3)
 if [[ $platform == mac ]]; then
     install_hint="brew install go golangci-lint node"
 else
     tools+=(cmake ninja docker)
-    install_hint="sudo pacman -S --needed go golangci-lint nodejs npm cmake ninja docker, and Qt as Linux/AGENTS.md lists"
+    install_hint="sudo pacman -S --needed go golangci-lint nodejs npm python cmake ninja docker, and Qt as Linux/AGENTS.md lists"
 fi
 for tool in "${tools[@]}"; do
     if ! command -v "$tool" > /dev/null; then
@@ -126,6 +126,7 @@ run_xcode_step() {
 runner_out="$PWD/$build_dir/runner"
 
 test_runner() {
+    run_step runner-notices . Scripts/write-third-party-notices.py --check runner
     run_step go-test Runner go test -race ./...
     run_step go-lint-linux Runner env GOOS=linux golangci-lint run ./...
 
@@ -149,6 +150,8 @@ test_transcript() {
 test_apple() {
     run_xcode_step trestle-macos -scheme Trestle -destination "platform=macOS" -configuration Debug build
     run_xcode_step trestle-ios -scheme Trestle -destination "generic/platform=iOS Simulator" -configuration Debug build
+    # After a build, which fetches the packages whose notices these are.
+    run_step apple-notices . Scripts/write-third-party-notices.py --check apple adapter
     run_xcode_step trestle-tests -scheme Trestle -destination "platform=macOS" test
     run_xcode_step trestlekit-ios -scheme TrestleKit -destination "generic/platform=iOS Simulator" -configuration Debug build
     run_xcode_step trestlekit-tests -scheme TrestleKit -destination "platform=macOS" test
@@ -158,6 +161,8 @@ test_linux() {
     # Warnings are errors in the Linux app's own build, so sharing its build folders with bin/build
     # can't let a warning pass once its file is cached.
     run_step linux-test Linux bin/test
+    # After a build, which installs the transcript's packages whose notices these are.
+    run_step linux-notices . Scripts/write-third-party-notices.py --check linux
     run_step linux-ubuntu Linux bin/test --ubuntu
 }
 

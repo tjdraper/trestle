@@ -33,6 +33,15 @@ Release builds run no tests. Instead, `Scripts/build-and-test.sh` keeps a record
 
 The version numbers a release writes into the project are left out of the hash, so the release commit needs no new test run. A new version of Xcode, Go, or Qt doesn't change the hash either, so run `--again` after one.
 
+## License notices
+
+The licenses of what Trestle includes ask to go with every copy. `Scripts/write-third-party-notices.py` writes them, after a dependency or the Claude adapter's version changes, and `Scripts/build-and-test.sh` fails when they're out of date.
+
+- **The `trestle` command's** are built into it, and `trestle licenses` prints them.
+- **The Claude adapter's** go beside it, in `lines/claude/ThirdPartyNotices.txt`.
+- **The Mac app** shows both in its About panel, with its own.
+- **The Linux app's** are in `Linux/packaging/ThirdPartyNotices.txt`. The Arch package installs them in `/usr/share/licenses/trestle/LICENSE`, after Trestle's own. The AppImage has them in `usr/share/trestle/`, with `QtNotices.txt`, which `Linux/bin/qt-notices` makes from what Qt says is in the copy being bundled, and `BundledLibraries.txt`, for the system libraries.
+
 ## The Mac app
 
 ### How an update reaches the runner

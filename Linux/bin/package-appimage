@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds a Release of the app, without its tests, and makes the AppImage from what it
 # installs, with the Qt it was built against and the runner bundled. Writes the notices
-# of every library it bundled into the AppImage for the About window, and puts Qt's
-# configure options beside the AppImage for the release. bin/check-appimage then checks
+# of everything it bundled into the AppImage's usr/share/trestle, and puts where to get Qt's
+# source and its configure options beside the AppImage for the release. bin/check-appimage then checks
 # that it starts.
 #
 #   bin/package-appimage <file.AppImage>
@@ -110,8 +110,7 @@ if find "$APPDIR" -name 'libglib-2.0.so*' -o -name 'libgio-2.0.so*' -o -name 'li
     exit 1
 fi
 
-# The notices for what was bundled: Qt's own libraries and plugins are covered by the
-# app's Qt notice, ICU came with Qt's binaries, and the rest came from Ubuntu packages,
+# The notices for what was bundled: the app's own, and Qt's from what Qt says is in it. ICU came with Qt's binaries, and the rest came from Ubuntu packages,
 # whose copyright files hold their licenses.
 . /etc/os-release
 ICU_VERSION="$(find "$APPDIR/usr/lib" -maxdepth 1 -name 'libicuuc.so.*' -printf '%f\n' | head -1 | sed 's/^libicuuc\.so\.//; s/\..*//')"
@@ -121,6 +120,8 @@ if [ -n "$ICU_VERSION" ] && [ "$ICU_VERSION" != 73 ]; then
 fi
 NOTICES="$APPDIR/usr/share/trestle/BundledLibraries.txt"
 mkdir -p "$(dirname -- "$NOTICES")"
+cp "$ROOT/packaging/ThirdPartyNotices.txt" "$APPDIR/usr/share/trestle/ThirdPartyNotices.txt"
+"$ROOT/bin/qt-notices" "$QT_PREFIX" >"$APPDIR/usr/share/trestle/QtNotices.txt"
 {
     echo "The AppImage of Trestle also bundles these libraries, besides Qt:"
     packages=""
@@ -136,6 +137,13 @@ mkdir -p "$(dirname -- "$NOTICES")"
                 ;;
         esac
     done
+    echo
+    echo "--"
+    echo
+    echo "The AppImage runtime"
+    echo "https://github.com/AppImage/type2-runtime"
+    echo
+    cat "$ROOT/packaging/appimage/licenses/AppImage-runtime.txt"
     echo
     echo "--"
     echo
@@ -163,9 +171,11 @@ ARCH="$ARCH" "$TOOLS/appimagetool" --no-appstream --runtime-file "$TOOLS/runtime
 
 # The LGPL asks that the exact Qt source and how it was configured go with the release.
 QT_VERSION="$("$QMAKE" -query QT_VERSION)"
+WEBENGINE_VERSION="$(basename -- "$QT_PREFIX"/sbom/qtwebengine-[0-9]*.spdx.json .spdx.json | sed 's/^qtwebengine-//')"
 {
     echo "Qt $QT_VERSION, as bundled in the $ARCH AppImage of Trestle"
     echo "Source: https://download.qt.io/archive/qt/${QT_VERSION%.*}/$QT_VERSION/single/qt-everywhere-src-$QT_VERSION.tar.xz"
+    echo "Qt WebEngine $WEBENGINE_VERSION's source: https://download.qt.io/official_releases/qtwebengine/${WEBENGINE_VERSION%.*}/$WEBENGINE_VERSION/src/qtwebengine-everywhere-src-$WEBENGINE_VERSION.tar.xz"
     for options in "$QT_PREFIX"/config_*.opt; do
         [ -e "$options" ] || continue
         echo

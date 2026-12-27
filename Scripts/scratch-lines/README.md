@@ -2,6 +2,10 @@
 
 Lines for checking something by hand that the shipped lines can't make happen on demand. None of them ship.
 
+## Echo
+
+`echo/` is a small ACP agent to copy when writing a line, and [docs/writing-a-line.md](../../docs/writing-a-line.md) walks through it. It repeats each prompt back a word at a time, then asks permission for a tool that only pretends to run. A prompt containing "unknown" also sends an update no app knows. It keeps its sessions in `sessions/` in the line's folder. Install it as below, then start one with `trestle new --line echo hello`.
+
 ## Form Asker
 
 `form-asker/` is an ACP agent that only asks forms outside any session (`Protocol/spec.md` §10), as an MCP server's login would. The Claude line can't stand in for it: its adapter sends every form it asks, an MCP server's login included, with the session that asked.

@@ -177,7 +177,7 @@ install_runner_linux() {
     step "Installing the runner"
     mkdir -p "$dest/lines/claude"
     local file
-    for file in trestle lines/claude/claude-agent-acp lines/claude/manifest.json; do
+    for file in trestle lines/claude/claude-agent-acp lines/claude/manifest.json lines/claude/ThirdPartyNotices.txt; do
         cp "$built/$file" "$dest/$file.new"
         mv -f "$dest/$file.new" "$dest/$file"
     done

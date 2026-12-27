@@ -53,7 +53,10 @@ done
 
 lipo -create -output "$binary" "${slices[@]}"
 lipo -create -output "$line/claude-agent-acp" "${adapters[@]}"
-cp "$repo/Lines/claude/manifest.json" "$line/manifest.json"
+cp "$repo/Lines/claude/manifest.json" "$repo/Lines/claude/ThirdPartyNotices.txt" "$line/"
+# The About panel shows the trestle command's notices with the app's own.
+cp "$repo/Runner/internal/licenses/ThirdPartyNotices.txt" \
+    "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/RunnerThirdPartyNotices.txt"
 rm -rf "$line/plugin"
 cp -R "$repo/Lines/claude/plugin" "$line/plugin"
 

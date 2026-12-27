@@ -116,6 +116,7 @@ func commandList() []command {
 		{name: "listen", usage: "[--port <port>] [--json] [<address>... | all | none]", summary: "Show or set the addresses the runner serves paired devices on", run: runListen, help: "  --port <port>  the port to serve on\nGive addresses to listen on, all for every address, or none for the Unix socket alone."},
 		{name: "self", usage: "[--json]", summary: "Name the session this runs in and its runner, so another runner's session can report back", run: runSelf},
 		{name: "update", usage: "[--check] [--json]", summary: "Update trestle and its lines to the newest release, on Linux, and restart the runner", run: runUpdate, help: "  --check  only say whether there's a newer release\nThe runner restarts once the turns under way end, for up to 10 minutes."},
+		{name: "licenses", summary: "Print the licenses of the software trestle includes", run: runLicenses},
 		{name: "completion", usage: "bash|zsh|fish", summary: "Print a shell completion script", run: runCompletion, choices: []string{"bash", "zsh", "fish"}},
 	}
 }

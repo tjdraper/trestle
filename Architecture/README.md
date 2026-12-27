@@ -38,6 +38,7 @@ In the runner (`Runner/internal/`):
 - `appkeys/`
 - `notifications/`
 - `remote/`
+- `licenses/`
 - `cli/`
 - `tui/`
 

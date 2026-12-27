@@ -38,19 +38,20 @@ part_title() {
 # packaging, which only a release runs.
 set_part_paths() {
     case "$1" in
-        runner) part_paths=(Runner Protocol) ;;
+        runner) part_paths=(Runner Protocol Scripts/write-third-party-notices.py) ;;
         transcript) part_paths=(Transcript Protocol) ;;
         apple)
             part_paths=(Apple Transcript Protocol Lines
-                Scripts/bundle-runner.sh Scripts/bundle-transcript.sh Scripts/fetch-claude-adapter.sh)
+                Scripts/bundle-runner.sh Scripts/bundle-transcript.sh Scripts/fetch-claude-adapter.sh
+                Scripts/write-third-party-notices.py)
             ;;
         linux)
-            part_paths=(Linux Transcript Protocol
+            part_paths=(Linux Transcript Protocol Scripts/write-third-party-notices.py
                 ':(exclude)Linux/packaging/arch' ':(exclude)Linux/packaging/appimage'
                 ':(exclude)Linux/packaging/libraries' ':(exclude)Linux/packaging/ubuntu-24.04-arm64'
                 ':(exclude)Linux/bin/install' ':(exclude)Linux/bin/run'
                 ':(exclude)Linux/bin/package-appimage' ':(exclude)Linux/bin/package-arch'
-                ':(exclude)Linux/bin/check-appimage' ':(exclude)Linux/bin/check-appimage-keyring')
+                ':(exclude)Linux/bin/qt-notices' ':(exclude)Linux/bin/check-appimage' ':(exclude)Linux/bin/check-appimage-keyring')
             ;;
         *) echo "error: no part named $1" >&2; return 1 ;;
     esac

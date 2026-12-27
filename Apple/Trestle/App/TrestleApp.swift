@@ -45,6 +45,7 @@ struct TrestleApp: App {
                 DashboardMenus(tabs: tabs)
                 TabMenus(tabs: tabs)
                 CommandPaletteMenu(palette: palette, runners: runners, tabs: tabs)
+                AboutMenu()
                 SettingsMenu()
                 UpdateMenu(updater: updater)
                 TranscriptWidthMenu()

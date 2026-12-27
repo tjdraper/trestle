@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Prints the license notices for the Qt an AppImage bundles: Qt's own, and those of the software
+Qt's libraries include, Chromium in Qt WebEngine above all. They come from the software bills of
+materials Qt installs with its binaries (sbom/), so they match the Qt that's bundled.
+
+  bin/qt-notices <Qt's folder>
+
+The texts of the standard licenses Qt names are in packaging/appimage/licenses, from qtbase's own
+LICENSES folder. A new Qt that names another fails here until its text is added.
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+LICENSES = Path(__file__).resolve().parent.parent / "packaging/appimage/licenses"
+# Those the AppImage bundles. A module it doesn't have, such as qttools, only builds or documents.
+MODULES = ["qtbase", "qtdeclarative", "qtpositioning", "qtsvg", "qttasktree", "qtwayland", "qtwebchannel", "qtwebengine"]
+SEPARATOR = "\n\n--\n\n"
+
+
+def fail(message):
+    sys.exit("error: " + message)
+
+
+def bill(folder, module):
+    """The module's version and its bill of materials."""
+    found = [file for file in folder.glob(module + "-*.spdx.json") if re.match(r"[\d.]+\.spdx\.json$", file.name[len(module) + 1:])]
+    if len(found) != 1:
+        fail("Qt has no single bill of materials for " + module)
+    return found[0].name[len(module) + 1:-len(".spdx.json")], json.loads(found[0].read_text(encoding="utf-8"))
+
+
+def extracted(document):
+    return {info["licenseId"]: info["extractedText"].strip() for info in document.get("hasExtractedLicensingInfos", [])}
+
+
+def chosen(expression, texts):
+    """The licenses to print for an expression: every one of the first alternative there's a text for."""
+    for alternative in re.split(r"\s+OR\s+", expression):
+        names = [re.sub(r"\s+WITH\s+.*", "", name).strip("() ") for name in re.split(r"\s+AND\s+", alternative)]
+        if all(name in texts for name in names):
+            return names
+    return fail("no text for the license " + expression + " in packaging/appimage/licenses")
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: bin/qt-notices <Qt's folder>")
+    folder = Path(sys.argv[1]) / "sbom"
+    texts = {file.stem: file.read_text(encoding="utf-8").strip() for file in LICENSES.glob("*.txt")}
+
+    included, used, versions = {}, set(), {}
+    for module in MODULES:
+        versions[module], document = bill(folder, module)
+        texts.update(extracted(document))
+        for package in document["packages"]:
+            license_name = package.get("licenseConcluded", "NOASSERTION")
+            name = package["name"]
+            if license_name == "NOASSERTION" or "LicenseRef-Qt-Commercial" in license_name:
+                continue
+            # What only Qt's build and tests use, and the system's own libraries.
+            if re.match(r"(Test|Bootstrap)", name) or "-system-" in package["SPDXID"]:
+                continue
+            title = re.sub(r"^(\w+_Attribution_|Bundled)", "", name).lstrip("_")
+            copyright_text = package.get("copyrightText", "NOASSERTION").strip()
+            version = package.get("versionInfo", "unknown")
+            lines = [title + ("" if version == "unknown" else " " + version), "License: " + license_name]
+            if copyright_text != "NOASSERTION":
+                lines.append(copyright_text)
+            included[(title.lower(), license_name)] = "\n".join(lines)
+            used.update(chosen(license_name, texts))
+
+    print("Trestle uses Qt " + versions["qtbase"] + " and Qt WebEngine " + versions["qtwebengine"] + " under the GNU Lesser General Public License")
+    print("version 3. Qt is Copyright (C) The Qt Company Ltd. and other contributors, https://www.qt.io")
+    print()
+    print("Qt is in this AppImage as shared libraries, in usr/lib, which you may replace with your own build.")
+    print("Extract it with --appimage-extract. The release this came from says where to get Qt’s source and how")
+    print("Qt was configured, in the file ending in .qt-source.txt:")
+    print("https://github.com/tjdraper/trestle/releases", end=SEPARATOR)
+    print(texts["LGPL-3.0-only"], end=SEPARATOR)
+    print(texts["GPL-3.0-only"], end=SEPARATOR)
+    print("Qt includes the following software. The licenses named follow the list.", end="\n\n")
+    print("\n\n".join(included[key] for key in sorted(included)), end=SEPARATOR)
+    for name in sorted(used):
+        print(name + "\n\n" + texts[name], end=SEPARATOR)
+
+    _, chromium = bill(folder, "qtwebengine-chromium-webengine")
+    names = {}
+    for package in chromium["packages"]:
+        title = package["name"].replace("QtWebEngine-Chromium-WebEngine-", "")
+        names.setdefault(package.get("licenseConcluded"), set()).add(title + (" " + package["homepage"] if package.get("homepage") else ""))
+    print("Qt WebEngine includes Chromium, which includes the following software.", end=SEPARATOR)
+    by_text = {}
+    for license_name, text in extracted(chromium).items():
+        by_text.setdefault(text, set()).update(names.get(license_name, set()))
+    for license_name in set(names) - set(extracted(chromium)) - {"NOASSERTION", None}:
+        for chosen_name in chosen(license_name, texts):
+            by_text.setdefault(texts[chosen_name], set()).update(names[license_name])
+    sections = ["\n".join(sorted(titles, key=str.lower)) + "\n\n" + text for text, titles in by_text.items()]
+    print(SEPARATOR.join(sorted(sections, key=str.lower)))
+
+
+if __name__ == "__main__":
+    main()
