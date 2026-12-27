@@ -64,6 +64,7 @@ func Run(ctx context.Context, env Env) error {
 	a := newApp(ctx, env)
 	defer a.tabs.close()
 	_, err := tea.NewProgram(a, tea.WithContext(ctx), tea.WithInput(env.Stdin), tea.WithOutput(env.Stdout)).Run()
+	a.closePairingWindow()
 	a.keepTabs()
 	_, _ = io.WriteString(env.Stdout, ansi.SetPointerShape("default"))
 	if err != nil && ctx.Err() == nil {

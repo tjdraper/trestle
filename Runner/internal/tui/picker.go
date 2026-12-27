@@ -228,6 +228,8 @@ type textPrompt struct {
 	title string
 	input textinput.Model
 	enter func(text string) tea.Cmd
+	// allowsEmpty is for an answer that can be nothing at all.
+	allowsEmpty bool
 }
 
 func (t *textPrompt) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
@@ -236,7 +238,7 @@ func (t *textPrompt) key(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, nil
 	case "enter":
 		text := strings.TrimSpace(t.input.Value())
-		if text == "" {
+		if text == "" && !t.allowsEmpty {
 			return false, nil
 		}
 		return true, t.enter(text)

@@ -48,15 +48,14 @@ type runnerLink struct {
 	// pairingFailures are nil without any, and dismissedFailure is the latest a person dismissed.
 	pairingFailures  *pairingFailures
 	dismissedFailure time.Time
-}
-
-// loginCommand is what logs one of the runner's lines in. The command doesn't have the app's
-// pairings, so another runner's is run on its own computer.
-func (l *runnerLink) loginCommand(lineID string) string {
-	if l.isLocal {
-		return "trestle login " + lineID
-	}
-	return "trestle login " + lineID + " on " + l.name
+	// details are what its settings show, kept from the last time they loaded, and detailsErr is why
+	// they didn't.
+	details    *runnerDetails
+	detailsErr error
+	// updates are the harness updates started here, by line.
+	updates map[string]*harnessUpdate
+	// restarting is from when a person restarts it here until its connection closes.
+	restarting bool
 }
 
 // start connects, until stop. What an earlier start sent is told apart by its run.

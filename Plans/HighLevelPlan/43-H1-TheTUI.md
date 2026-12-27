@@ -59,14 +59,7 @@ References like §13 point to [00-Info.md](00-Info.md).
 
 **Checked by hand:** the lock screen and a wrong password in Debug and Developer ID builds on Ivy and on Clu, the helper refusing a `trestle` it didn’t sign, and the keyring code on Clu with a throwaway item.
 
-**Still to check,** which needs a person: opening it with the right password, on Ivy at the Mac and over SSH, and on Clu, with the app’s real pairings; the app and the TUI connected at once; and Clu’s keyring after a restart with nobody logged in.
-
-**Left to do,** in this order. What the TUI still lacks beside the app is in H2 to H5.
-
-1. The checks above that need a person, and answering a real permission request in the TUI, on Ivy over SSH and on Clu.
-2. Looking at the polish in foot on Clu and in iTerm, and dragging, selecting, and copying by hand there, in Apple’s Terminal, and over SSH. Only how it looks in Apple’s Terminal has been checked.
-3. The done-when of the fix for subagents and titles, in the Mac app, the Linux app, and the TUI, on a real session.
-4. TJ uses the TUI and makes a pass of their own. What comes of it is done here, before H2 builds on the style.
+**Checked off (2026-12-26)** after TJ said daily use has covered what was left: opening it with the right password and the app’s real pairings, answering real permission requests on Clu and over SSH, how it looks and copies in each terminal, and the fix for subagents and titles. What the TUI still lacked beside the app went into H2 to H5.
 
 ## Polish
 

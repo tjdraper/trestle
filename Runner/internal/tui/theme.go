@@ -285,6 +285,15 @@ func (p *pen) take(parameters string) {
 
 func (t *theme) sequence(p pen) string {
 	out := "\x1b[0"
+	if p.back == fillPaper {
+		switch t.profile {
+		case colorprofile.TrueColor:
+			return out + ";38;2;0;0;0;48;2;255;255;255m"
+		case colorprofile.ANSI256:
+			return out + ";38;5;16;48;5;231m"
+		}
+		return out + ";30;107m"
+	}
 	if t.mixed == nil && (p.back == fillChosen || p.back == fillSelected || p.text == fillChosen) {
 		// Without fills, what's chosen or selected is the only thing reversed, and in one color, so
 		// it's one block however its text is styled.

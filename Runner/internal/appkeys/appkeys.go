@@ -33,6 +33,12 @@ type Keys interface {
 	Runners(ctx context.Context) ([]pairedrunners.Runner, error)
 	// Signer signs in to a runner as the app.
 	Signer(r pairedrunners.Runner) crypto.Signer
+	// Presence signs what opens a pairing window on a runner, and proves a person is there again each
+	// time: in the system's own dialog on the Mac, which takes no password, and with the account
+	// password on Linux.
+	Presence(r pairedrunners.Runner, password string) crypto.Signer
+	// Forget deletes the app's keys for a runner.
+	Forget(ctx context.Context, r pairedrunners.Runner) error
 	// NewDevice makes the keys for pairing with another runner.
 	NewDevice(ctx context.Context) (NewDevice, error)
 }

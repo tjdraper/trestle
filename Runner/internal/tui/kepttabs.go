@@ -99,6 +99,8 @@ func (k *tabKeeper) save(state keptState) error {
 
 func (k *tabKeeper) close() {
 	if k.held != nil {
+		// Closing it isn't enough while a program being started still has a copy.
+		_ = syscall.Flock(int(k.held.Fd()), syscall.LOCK_UN) //nolint:gosec // G115: a file descriptor fits in an int.
 		_ = k.held.Close()
 		k.held = nil
 	}

@@ -408,6 +408,8 @@ func (d *dashboard) key(msg tea.KeyPressMsg) tea.Cmd {
 		d.pickNarrowing()
 	case "t":
 		d.pickDays()
+	case "s", ",":
+		return msgCmd(settingsWanted{link: d.runner})
 	case "w":
 		d.panel = &noticeList{of: d}
 	case "n":
@@ -578,7 +580,11 @@ type pairWith struct{ code string }
 
 // askForCode pairs the app, and so this, with another runner.
 func (d *dashboard) askForCode() {
-	d.panel = &textPrompt{
+	d.panel = newCodePrompt()
+}
+
+func newCodePrompt() *textPrompt {
+	return &textPrompt{
 		title: "Pair with another computer’s runner. Paste the code it shows after trestle pair, or from the app there.",
 		input: newInput("trestle-pair-1.…"),
 		enter: func(text string) tea.Cmd { return msgCmd(pairWith{text}) },
@@ -626,7 +632,7 @@ func (d *dashboard) hints() string {
 	if len(d.notices(time.Now())) > 0 {
 		hints += "w notices · "
 	}
-	return hints + "? help"
+	return hints + "s settings · ? help"
 }
 
 // widestList keeps a session's details near its title in a wide terminal.

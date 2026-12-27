@@ -72,6 +72,7 @@ type line struct {
 		Version          cleanText `json:"version"`
 		Minimum          cleanText `json:"minimum"`
 		Latest           cleanText `json:"latest"`
+		Updatable        bool      `json:"updatable"`
 		LoginShell       cleanText `json:"loginShell"`
 		LoginShellFailed bool      `json:"loginShellFailed"`
 	} `json:"harness"`

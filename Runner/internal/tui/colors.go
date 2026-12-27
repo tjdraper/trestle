@@ -30,6 +30,8 @@ const (
 	fillChosen
 	fillSelected
 	lastRole = fillSelected
+	// fillPaper is white behind black text, whatever the theme, so it's never mixed.
+	fillPaper = lastRole + 1
 )
 
 func (r role) isFill() bool { return r >= fillPrompt && r <= lastRole }

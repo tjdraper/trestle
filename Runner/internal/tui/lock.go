@@ -25,6 +25,8 @@ type lockScreen struct {
 	busy     bool
 	asking   bool
 	problem  string
+	// locked is closed once the keys are, or nil for keys that never were unlocked.
+	locked <-chan struct{}
 }
 
 // unlocked is what came of trying to unlock, with the runners the app paired with.
@@ -75,6 +77,9 @@ func (l *lockScreen) try() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 		defer cancel()
+		if l.locked != nil {
+			<-l.locked
+		}
 		if err := l.keys.Unlock(ctx, password); err != nil {
 			return unlocked{lock: l, err: err}
 		}
@@ -112,12 +117,23 @@ func (l *lockScreen) view(width, height int) string {
 
 // lockNow hides everything and closes every connection. What's typed in the prompt boxes stays.
 func (a *app) lockNow() {
+	a.closePairingWindow()
+	if a.settings != nil {
+		a.settings.dismiss()
+	}
 	a.lock = newLockScreen(a.env.Keys)
 	a.deselect()
 	a.panes, a.presses, a.pointer, a.said = nil, nil, pointer{}, ""
-	a.env.Keys.Lock()
+	// The app's helper can be waiting on a person, and nothing here can wait with it.
+	locked := make(chan struct{})
+	a.lock.locked = locked
+	go func() {
+		a.env.Keys.Lock()
+		close(locked)
+	}()
 	for _, l := range a.links {
 		l.stop()
+		l.restarting = false
 	}
 	for _, s := range a.open {
 		s.disconnected()
@@ -190,6 +206,9 @@ func (a *app) setLinks(links []*runnerLink) {
 		a.dashboard.narrow(nil, project{})
 	}
 	a.links, a.dashboard.links = links, links
+	if a.settings != nil {
+		a.settings.linksChanged()
+	}
 }
 
 type paired struct {
@@ -250,5 +269,8 @@ func (a *app) tookPairing(msg paired) tea.Cmd {
 	})
 	a.setLinks(append(links, l))
 	l.start(a.ctx)
+	if a.settings != nil {
+		return a.settings.show(l)
+	}
 	return nil
 }

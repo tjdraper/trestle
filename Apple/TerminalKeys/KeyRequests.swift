@@ -10,6 +10,9 @@ protocol PersonCheck {
     func askOnScreen() async -> Bool
     /// Nil when the password is right.
     func problem(withPassword password: String) async -> KeyRequests.Problem?
+    /// Signs with a runner's presence key once the person answers the system's dialog, or returns nil
+    /// when they don't.
+    func signature(for message: Data, with credential: DeviceCredential) async -> Data?
 }
 
 /// The app's pairings, as `DeviceKeychain` keeps them.
@@ -23,7 +26,8 @@ protocol CredentialStore {
 extension DeviceKeychain: CredentialStore {}
 
 /// Answers the TUI's requests for the app's pairings (`Runner/internal/appkeys/helper.go`). It signs
-/// for the TUI and never hands out a key, and does nothing until a person proves they're there.
+/// for the TUI, only to sign in to a runner or to open a pairing window, and never hands out a key. It
+/// does nothing until a person proves they're there.
 @MainActor
 final class KeyRequests {
     enum Problem: Error, Equatable {
@@ -120,6 +124,11 @@ final class KeyRequests {
             return Answer(runners: try store.all().map(Self.runner))
         case "sign":
             return Answer(signature: try await sign(request.message ?? Data(), for: request.keyHash ?? ""))
+        case "prove":
+            return Answer(signature: try await prove(request.message ?? Data(), for: request.keyHash ?? ""))
+        case "forget":
+            try store.delete(try credential(for: request.keyHash ?? ""))
+            return Answer()
         case "makeKeys":
             let keys = try DeviceCredential.makeKeys()
             newKeys = keys
@@ -153,10 +162,30 @@ final class KeyRequests {
         guard message.starts(with: Data("trestle-sign-in-v1\n\(keyHash)\n".utf8)) else {
             throw Problem.other("The app's key signs only to sign in.")
         }
+        return try await credential(for: keyHash).signingKey.sign(message)
+    }
+
+    /// Signs only what opens a pairing window on that runner as this device (spec §5), and only once a
+    /// person answers the system's dialog, however lately they unlocked the TUI.
+    private func prove(_ message: Data, for keyHash: String) async throws -> Data {
+        let credential = try credential(for: keyHash)
+        let lines = String(bytes: message, encoding: .utf8)?.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) ?? []
+        guard lines.count == 5, lines[0] == "trestle-presence-v1", lines[1] == keyHash, lines[2] == credential.runner.deviceId,
+              !lines[3].isEmpty, lines[4] == "pairing/open"
+        else {
+            throw Problem.other("The app's presence key signs only to open a pairing window.")
+        }
+        guard person.canAskOnScreen, let signature = await person.signature(for: message, with: credential) else {
+            throw Problem.notConfirmed
+        }
+        return signature
+    }
+
+    private func credential(for keyHash: String) throws -> DeviceCredential {
         guard let credential = try store.all().first(where: { $0.runner.pin.base64EncodedString() == keyHash }) else {
             throw Problem.other("The app is no longer paired with that runner.")
         }
-        return try await credential.signingKey.sign(message)
+        return credential
     }
 
     private func keep(_ runner: Runner?, replacing old: [Runner]) throws {

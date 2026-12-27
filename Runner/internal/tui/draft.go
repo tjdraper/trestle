@@ -3,7 +3,6 @@ package tui
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -433,5 +432,5 @@ func (s *session) loginHint(err error) string {
 	if !isCode(err, codeLoginRequired) {
 		return ""
 	}
-	return " Log in with: " + strings.TrimSpace(s.link.loginCommand(s.summary.LineID))
+	return " To log in, press Ctrl+O, then s, and choose " + s.link.name + "."
 }

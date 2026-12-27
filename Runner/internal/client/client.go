@@ -233,25 +233,41 @@ func (c *Client) SignIn(ctx context.Context, deviceID string, key crypto.Signer)
 	return nil
 }
 
-func (c *Client) signIn(ctx context.Context, deviceID string, key crypto.Signer) (time.Time, error) {
+// sign answers a challenge, with a key that belongs to the device.
+func (c *Client) sign(ctx context.Context, deviceID, purpose, first string, key crypto.Signer, last ...string) (challengeID, signature string, err error) {
 	var challenge struct {
 		ChallengeID string `json:"challengeId"`
 		Nonce       string `json:"nonce"`
 	}
-	if err := c.Call(ctx, "auth/challenge", map[string]string{"deviceId": deviceID, "purpose": "signIn"}, &challenge); err != nil {
-		return time.Time{}, err
+	if err := c.Call(ctx, "auth/challenge", map[string]string{"deviceId": deviceID, "purpose": purpose}, &challenge); err != nil {
+		return "", "", err
 	}
-	message := authentication.SignedMessage("trestle-sign-in-v1", tlsidentity.EncodeKeyHash(c.pin), deviceID, challenge.Nonce)
-	signature, err := crypto.SignMessage(key, rand.Reader, message, crypto.SHA256)
+	message := authentication.SignedMessage(first, tlsidentity.EncodeKeyHash(c.pin), append([]string{deviceID, challenge.Nonce}, last...)...)
+	signed, err := crypto.SignMessage(key, rand.Reader, message, crypto.SHA256)
+	return challenge.ChallengeID, base64.StdEncoding.EncodeToString(signed), err
+}
+
+// Presence is the proof that a person is there to open a pairing window, signed with the device's
+// presence key (spec §5).
+func (c *Client) Presence(ctx context.Context, deviceID string, key crypto.Signer) (map[string]string, error) {
+	challengeID, signature, err := c.sign(ctx, deviceID, authentication.PurposePresence, "trestle-presence-v1", key, "pairing/open")
 	if err != nil {
-		return time.Time{}, fmt.Errorf("client: signing in: %w", err)
+		return nil, err
+	}
+	return map[string]string{"kind": "deviceKey", "challengeId": challengeID, "signature": signature}, nil
+}
+
+func (c *Client) signIn(ctx context.Context, deviceID string, key crypto.Signer) (time.Time, error) {
+	challengeID, signature, err := c.sign(ctx, deviceID, authentication.PurposeSignIn, "trestle-sign-in-v1", key)
+	if err != nil {
+		return time.Time{}, err
 	}
 	var answer struct {
 		ExpiresAt time.Time `json:"expiresAt"`
 		Runner    Runner    `json:"runner"`
 	}
 	params := map[string]any{
-		"deviceId": deviceID, "challengeId": challenge.ChallengeID, "signature": base64.StdEncoding.EncodeToString(signature),
+		"deviceId": deviceID, "challengeId": challengeID, "signature": signature,
 	}
 	if c.app != nil {
 		params["app"] = c.app

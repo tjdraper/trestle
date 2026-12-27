@@ -70,7 +70,7 @@ func (l *runnerLink) notices(now time.Time) []notice {
 		out = append(out, notice{
 			id: id + "/pairing", title: title,
 			detail: "The latest was " + moment(f.Latest, now) + ". A pairing code works once, for about 5 minutes, so an old code tried again " +
-				"fails. If it wasn’t you, check the devices paired with " + l.name + " in the Trestle app’s settings.",
+				"fails. If it wasn’t you, check the devices paired with " + l.name + " in its settings, with s.",
 			does: "Dismiss", do: func() tea.Cmd { l.dismissedFailure = f.Latest; return nil },
 		})
 	}
@@ -123,12 +123,12 @@ func (l *runnerLink) lineNotices(ln line, id string, now time.Time) []notice {
 		}
 		return []notice{n}
 	case "harnessTooOld":
-		return []notice{{
+		n := notice{
 			id: id + "/tooOld", title: name + " on " + l.name + " is too old",
-			detail: "Trestle needs version " + cmp.Or(h.Minimum.line(), "?") + " or later, and it’s " + cmp.Or(h.Version.line(), "an older one") +
-				". " + l.howToUpdate(name),
-			does: "Check again", do: l.recheck,
-		}}
+			detail: "Trestle needs version " + cmp.Or(h.Minimum.line(), "?") + " or later, and it’s " + cmp.Or(h.Version.line(), "an older one") + ".",
+			does:   "Check again", do: l.recheck,
+		}
+		return []notice{l.offerUpdate(n, ln)}
 	case "crashed":
 		return []notice{{
 			id: id + "/crashed", title: name + " on " + l.name + " keeps crashing",
@@ -142,14 +142,15 @@ func (l *runnerLink) lineNotices(ln line, id string, now time.Time) []notice {
 	if ln.Login.State == "unauthenticated" {
 		out = append(out, notice{
 			id: id + "/login", title: name + " on " + l.name + " isn’t logged in",
-			detail: "Sessions there can’t start until someone logs in, with: " + l.loginCommand(ln.LineID),
+			detail: "Sessions there can’t start until someone logs in.",
+			does:   "Log in", do: l.inSettings(func(p *settingsPage) tea.Cmd { return p.logIn(ln) }),
 		})
 	}
 	if latest := h.Latest.line(); latest != "" {
-		out = append(out, notice{
+		out = append(out, l.offerUpdate(notice{
 			id: id + "/update", title: name + " " + latest + " is available on " + l.name,
-			detail: "It has " + cmp.Or(h.Version.line(), "an older version") + ". " + l.howToUpdate(name),
-		})
+			detail: "It has " + cmp.Or(h.Version.line(), "an older version") + ".",
+		}, ln))
 	}
 	for _, p := range ln.Quota.Pools {
 		if n, ok := p.notice(name+" on "+l.name, now); ok {
@@ -160,8 +161,27 @@ func (l *runnerLink) lineNotices(ln line, id string, now time.Time) []notice {
 	return out
 }
 
-func (l *runnerLink) howToUpdate(name string) string {
-	return "Update " + name + " with its own command on " + l.isHere(l.name) + ", or from the Trestle app’s notices."
+// inSettings does something in the runner's settings, where it shows how it goes.
+func (l *runnerLink) inSettings(next func(p *settingsPage) tea.Cmd) func() tea.Cmd {
+	return func() tea.Cmd { return msgCmd(settingsWanted{l, next}) }
+}
+
+// offerUpdate has a notice update a line's harness, where the runner can.
+func (l *runnerLink) offerUpdate(n notice, ln line) notice {
+	name := ln.Name.line()
+	switch u := l.updates[ln.LineID]; {
+	case u != nil && u.failure == "":
+		n.detail += " It’s updating now."
+		n.does, n.do = "", nil
+	case ln.canUpdate():
+		if u != nil {
+			n.detail += " " + u.failure
+		}
+		n.does, n.do = "Update", l.inSettings(func(p *settingsPage) tea.Cmd { return p.askToUpdate(ln) })
+	default:
+		n.detail += " Update " + name + " with its own command on " + l.isHere(l.name) + "."
+	}
+	return n
 }
 
 // notice is for a usage limit that's reached. The line reports it again only when something changes,

@@ -20,7 +20,9 @@ type app struct {
 
 	links     []*runnerLink
 	dashboard *dashboard
-	open      []*session
+	// settings are in place of the list of sessions while they're open, or nil.
+	settings *settingsPage
+	open     []*session
 	// showing is the open session on screen, or nil for the dashboard.
 	showing *session
 
@@ -107,6 +109,10 @@ func everySecond() tea.Cmd {
 // colorsEvery is how many seconds pass before the terminal is asked for its colors again.
 const colorsEvery = 3
 
+// settingsEvery is how many seconds pass before the settings on screen are asked for again, since a
+// runner says nothing when a device is seen or revoked elsewhere.
+const settingsEvery = 15
+
 func (a *app) flash(text string) { a.said, a.saidUntil = text, time.Now().Add(3*time.Second) }
 
 func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -153,6 +159,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.keepTabs()
 		cmd = tea.Batch(cmd, a.tellInUse())
+		if a.settings != nil && a.showing == nil && a.lock == nil && a.ticks%settingsEvery == 0 {
+			cmd = tea.Batch(cmd, a.settings.reload())
+		}
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
 		a.deselect()
@@ -174,6 +183,8 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case a.help:
 		case a.showing != nil:
 			cmd = a.showing.paste(msg.Content)
+		case a.settings != nil:
+			cmd = a.settings.paste(msg.Content)
 		case len(a.lineForms) > 0:
 			a.lineForms[0].form.paste(msg.Content)
 		default:
@@ -250,6 +261,9 @@ func (a *app) fromRunner(msg tea.Msg) tea.Cmd {
 		}
 		a.openWaiting(l, true)
 		cmds := []tea.Cmd{a.tellInUse()}
+		if a.settings != nil && a.settings.link == l {
+			cmds = append(cmds, a.settings.reload())
+		}
 		for _, s := range a.open {
 			if s.link == l {
 				cmds = append(cmds, s.open())
@@ -260,7 +274,10 @@ func (a *app) fromRunner(msg tea.Msg) tea.Cmd {
 		if msg.run != msg.link.run {
 			return nil
 		}
-		msg.link.client, msg.link.err, msg.link.gaveUp = nil, msg.err, msg.gaveUp
+		msg.link.client, msg.link.err, msg.link.gaveUp, msg.link.restarting = nil, msg.err, msg.gaveUp, false
+		if a.settings != nil {
+			a.settings.disconnected(msg.link)
+		}
 		for _, s := range a.open {
 			if s.link == msg.link {
 				s.disconnected()
@@ -279,6 +296,7 @@ func (a *app) linkNews(msg linkNews) tea.Cmd {
 	bySession := map[string][]client.Notification{}
 	before := msg.link.statusesBefore(msg.list)
 	var cmds []tea.Cmd
+	var forSettings []runnerNews
 	for _, n := range msg.list {
 		switch n.Method {
 		case "sessions/changed", "projects/changed", "line/changed":
@@ -286,6 +304,9 @@ func (a *app) linkNews(msg linkNews) tea.Cmd {
 			continue
 		case "runner/changed":
 			msg.link.pairingFailures = readRunnerStatus(n).Runner.PairingFailures
+			continue
+		case "settings/changed", "line/login/prompt", "line/login/finished", "pairing/completed":
+			forSettings = append(forSettings, runnerNews{n.Method, n.Params})
 			continue
 		}
 		p := readNews(n)
@@ -310,6 +331,9 @@ func (a *app) linkNews(msg linkNews) tea.Cmd {
 			s.summary = known
 		}
 	}
+	if a.settings != nil && len(forSettings) > 0 {
+		cmds = append(cmds, a.settings.heard(msg.link, forSettings))
+	}
 	cmds = append(cmds, a.openLate(msg.link))
 	return tea.Batch(append(cmds, a.alertsAfter(msg.link, before))...)
 }
@@ -331,6 +355,14 @@ func (a *app) result(msg tea.Msg) tea.Cmd {
 		return a.copy(msg.text)
 	case copied:
 		return a.wasCopied(msg)
+	case then:
+		return msg()
+	case settingsWanted:
+		cmd := a.openSettings(msg.link)
+		if msg.next != nil {
+			cmd = tea.Batch(cmd, msg.next(a.settings))
+		}
+		return cmd
 	case pairWith:
 		return a.pair(msg.code)
 	case paired:
@@ -524,7 +556,7 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 			a.flash("Cleared. Ctrl+Y brings it back.")
 			return nil
 		}
-		if a.showing != nil && a.showing.panel != nil || a.showing == nil && a.dashboard.panel != nil {
+		if a.panelOnScreen() != nil {
 			return a.key(tea.KeyPressMsg{Code: tea.KeyEscape})
 		}
 		a.flash("Ctrl+Q quits. Sessions go on running.")
@@ -569,6 +601,22 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 		return s.key(msg)
 	}
 
+	if a.settings != nil {
+		if a.settings.panel == nil {
+			switch {
+			case name == "ctrl+pgdown":
+				a.step(1)
+				return nil
+			case name == "ctrl+pgup":
+				a.step(-1)
+				return nil
+			case name == "ctrl+o" && len(a.open) > 0:
+				a.showing = a.open[len(a.open)-1]
+				return nil
+			}
+		}
+		return a.settings.key(msg)
+	}
 	if len(a.lineForms) > 0 && a.dashboard.panel == nil {
 		f := a.lineForms[0]
 		return f.form.key(f.link.client, msg)
@@ -595,6 +643,16 @@ func (a *app) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	return a.dashboard.key(msg)
+}
+
+func (a *app) panelOnScreen() panel {
+	switch {
+	case a.showing != nil:
+		return a.showing.panel
+	case a.settings != nil:
+		return a.settings.panel
+	}
+	return a.dashboard.panel
 }
 
 // wheelRows is how far one step of the mouse wheel scrolls.
@@ -671,6 +729,8 @@ func (a *app) draw() []string {
 		hints = "↑↓ scroll · Esc close"
 	case a.showing != nil:
 		body, hints = a.showing.draw(a.width, height), a.showing.hints()
+	case a.settings != nil:
+		body, hints = a.settings.draw(a.width, height, time.Now()), a.settings.hints()
 	case len(a.lineForms) > 0:
 		f := a.lineForms[0]
 		column := min(a.width, widestList+boxWidth)

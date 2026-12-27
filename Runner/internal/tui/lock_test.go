@@ -6,7 +6,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,9 +30,12 @@ type testKeys struct {
 	unlocked bool
 	runners  []pairedrunners.Runner
 	keys     map[string]*ecdsa.PrivateKey
+	// asks is whether the system's dialog can show, and confirms whether someone answers it.
+	asks, confirms bool
+	proofs         int
 }
 
-func (k *testKeys) SystemAsks() bool { return false }
+func (k *testKeys) SystemAsks() bool { return k.asks }
 
 func (k *testKeys) Unlock(_ context.Context, password string) error {
 	if password != testPassword {
@@ -61,6 +66,32 @@ func (k *testKeys) Signer(r pairedrunners.Runner) crypto.Signer {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.keys[r.KeyHash]
+}
+
+func (k *testKeys) Presence(r pairedrunners.Runner, password string) crypto.Signer {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.proofs++
+	switch {
+	case !k.asks && password != testPassword:
+		return refusingSigner{appkeys.ErrWrongPassword}
+	case k.asks && !k.confirms:
+		return refusingSigner{appkeys.ErrNotConfirmed}
+	}
+	return k.keys[r.KeyHash]
+}
+
+type refusingSigner struct{ err error }
+
+func (s refusingSigner) Public() crypto.PublicKey { return nil }
+
+func (s refusingSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) { return nil, s.err }
+
+func (k *testKeys) Forget(_ context.Context, r pairedrunners.Runner) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.runners = slices.DeleteFunc(k.runners, func(old pairedrunners.Runner) bool { return old.KeyHash == r.KeyHash })
+	return nil
 }
 
 func (k *testKeys) NewDevice(context.Context) (appkeys.NewDevice, error) {

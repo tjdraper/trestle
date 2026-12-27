@@ -40,5 +40,6 @@ A runner can pair with another runner as a device, so a session on one computer 
 
 - **Your account on a runner's computer.** Anything running as you there can use the runner's socket, its sessions, and, when it has paired with other runners, theirs.
 - **Agents driving a terminal.** The CLI's terminal check stops an agent that runs `trestle` as a command, but not one that drives it through a pseudo-terminal and types the confirmation itself.
+- **Agents typing into an open TUI.** The TUI asks for Touch ID or your password when it opens and after 15 minutes without a key pressed, but until it locks, a program running as you could type into one left open in tmux. It could change a runner's settings, but not open a pairing window, which asks for you again each time.
 - **Guessing your Linux password.** The Linux app keeps each presence key in your keyring, encrypted with your account password through scrypt. A program running as you that reads your unlocked keyring can try passwords against it as fast as its hardware allows, so a weak password can be found that way.
 - **A modified client.** The runner can't tell that a device's presence key needs Face ID or Touch ID. Trestle's own apps keep it in the Secure Enclave behind your presence, or on Linux encrypted with your account password, and a modified client could register an ordinary key when it pairs.

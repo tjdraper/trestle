@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -12,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/tjdraper/trestle/Runner/internal/pairedrunners"
@@ -47,13 +49,15 @@ func TestKeyringGivesNothingUntilUnlocked(t *testing.T) {
 	wrong := k.Unlock(t.Context(), "wrong")
 	_, listed := k.Runners(t.Context())
 	_, signed := crypto.SignMessage(k.Signer(pairedrunners.Runner{KeyHash: "pin"}), rand.Reader, []byte("m"), crypto.SHA256)
+	_, proved := crypto.SignMessage(k.Presence(pairedrunners.Runner{KeyHash: "pin"}, "right"), rand.Reader, []byte("m"), crypto.SHA256)
+	forgot := k.Forget(t.Context(), pairedrunners.Runner{KeyHash: "pin"})
 	_, made := k.NewDevice(t.Context())
 
 	// Assert
 	if !errors.Is(wrong, ErrWrongPassword) {
 		t.Errorf("a wrong password got %v", wrong)
 	}
-	for name, err := range map[string]error{"listing": listed, "signing": signed, "making keys": made} {
+	for name, err := range map[string]error{"listing": listed, "signing": signed, "proving": proved, "forgetting": forgot, "making keys": made} {
 		if !errors.Is(err, ErrLocked) {
 			t.Errorf("%s while locked got %v", name, err)
 		}
@@ -110,12 +114,7 @@ func TestKeyringKeepsAPairingAsTheLinuxAppDoes(t *testing.T) {
 		t.Error("the signature isn't the kept key's")
 	}
 	sealed, _ := base64.StdEncoding.DecodeString(raw[1].Sealed)
-	aead, err := gcm("right", sealed[:saltSize])
-	if err != nil {
-		t.Fatal(err)
-	}
-	header := saltSize + nonceSize + tagSize
-	plain, err := aead.Open(nil, sealed[saltSize:saltSize+nonceSize], append(sealed[header:len(sealed):len(sealed)], sealed[saltSize+nonceSize:header]...), nil)
+	plain, err := unseal(sealed, "right")
 	if err != nil {
 		t.Fatalf("the presence key doesn't open with the password: %v", err)
 	}
@@ -156,5 +155,73 @@ func TestHelperPassesOnItsAnswersAndItsEnd(t *testing.T) {
 	case <-h.Done():
 	default:
 		t.Error("the helper is gone, and Done doesn't say so")
+	}
+}
+
+func TestProvingAPersonIsThereNeedsThePasswordEachTime(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	k, _ := newKeyring()
+	if err := k.Unlock(t.Context(), "right"); err != nil {
+		t.Fatal(err)
+	}
+	device, err := k.NewDevice(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := pairedrunners.Runner{Name: "Clu", KeyHash: "pin", DeviceID: "d1"}
+	if err := device.Keep(t.Context(), r, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, point := device.Points()
+	presence, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prove := func(password string) ([]byte, error) {
+		return crypto.SignMessage(k.Presence(r, password), rand.Reader, []byte("message"), crypto.SHA256)
+	}
+
+	// Act
+	_, without := prove("")
+	signature, err := prove("right")
+	k.check = func(context.Context, string) error { return nil }
+	_, changed := prove("new")
+
+	// Assert
+	if !errors.Is(without, ErrWrongPassword) {
+		t.Errorf("unlocked, and without a password, got %v", without)
+	}
+	digest := sha256.Sum256([]byte("message"))
+	if err != nil || !ecdsa.VerifyASN1(presence, digest[:], signature) {
+		t.Errorf("the right password's signature isn't the presence key's: %v", err)
+	}
+	if changed == nil || !strings.Contains(changed.Error(), "password changed") {
+		t.Errorf("a password changed since pairing got %v", changed)
+	}
+}
+
+func TestForgettingARunnerKeepsTheOthers(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	k, kept := newKeyring()
+	kept.secret = []byte(`[{"name":"Ivy","pin":"i","deviceId":"d1"},{"name":"Clu","pin":"c","deviceId":"d2"}]`)
+	if err := k.Unlock(t.Context(), "right"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	err := k.Forget(t.Context(), pairedrunners.Runner{KeyHash: "i"})
+	left, listErr := k.Runners(t.Context())
+	lastErr := k.Forget(t.Context(), pairedrunners.Runner{KeyHash: "c"})
+
+	// Assert
+	if err != nil || listErr != nil || len(left) != 1 || left[0].Name != "Clu" {
+		t.Errorf("it keeps %+v, %v, %v", left, err, listErr)
+	}
+	if lastErr != nil || string(kept.secret) != "[]" {
+		t.Errorf("with none left it keeps %q, %v", kept.secret, lastErr)
 	}
 }

@@ -76,11 +76,11 @@ Check off a slice here when its "done when" is true.
 
 ### Phase H: The TUI
 
-- [ ] [H1. The TUI](43-H1-TheTUI.md): UI, 3 sessions, needs you
+- [x] [H1. The TUI](43-H1-TheTUI.md): UI, 3 sessions, needs you
 - [x] [H2. Writing prompts in the TUI](44-H2-WritingPromptsInTheTUI.md): UI, 1–2 sessions
 - [x] [H3. Images, files, and links in the TUI](45-H3-ImagesFilesAndLinksInTheTUI.md): UI, 1–2 sessions
 - [x] [H4. Alerts, notices, and the list in the TUI](46-H4-AlertsNoticesAndTheListInTheTUI.md): UI, 1 session
-- [ ] [H5. Setup and settings in the TUI](47-H5-SetupAndSettingsInTheTUI.md): Mixed, 1–2 sessions, needs you
+- [x] [H5. Setup and settings in the TUI](47-H5-SetupAndSettingsInTheTUI.md): Mixed, 1–2 sessions, needs you
 
 ### Phase I: Imports and open source
 
@@ -203,7 +203,7 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 - **Listen addresses:** none by default, beyond the Unix socket. A setting adds the Tailscale address, a LAN address, or all of them.
 - **Unauthenticated requests reach only** the challenge endpoint, the pairing endpoint while a pairing window is open, and a minimal health check. Everything else is refused before routing, with no more parsed than the JSON-RPC envelope of a small message (`Protocol/spec.md` §4).
 - **Pairing:** a paired client opens a pairing window, which shows a QR code and a long code to paste. Both carry the runner's addresses, its key hash, and a one-time token, and expire in about 5 minutes. A short code to type would mean trusting the network for the key, so there isn't one. The new device makes its own key and the runner records it. Every paired device has full access.
-- **Opening a pairing window needs you there:** Touch ID or your password on Apple devices and in the CLI on a Mac, through LocalAuthentication, and your account password on Linux (C1). An agent running as you can't open one.
+- **Opening a pairing window needs you there:** Touch ID or your password on Apple devices and in the CLI on a Mac, through LocalAuthentication, and your account password on Linux (C1). An agent running as you can't open one. The password that opened the TUI doesn’t count: it asks again each time (H5).
 - **A person answers permission requests and forms,** and only a person switches a session to a more permissive mode. Apps answer from their own native interface, never from the transcript's web view (§10). The CLI and TUI answer only in an interactive terminal, after a confirmation at a prompt. Without a terminal, or with `--json`, they refuse. An agent can still start, prompt, follow, and cancel sessions, which is a deliberate choice: it's how runners drive each other (§13).
 - **The TUI has the app’s access, so it opens only for you.** Any program running as you can start a terminal program and type into it, so the TUI asks for Touch ID or your account password when it opens, and again after 15 minutes without a key pressed. Until then it shows no sessions and connects to nothing.
 - **Signing in:** the runner sends a challenge, the device signs it, and the runner returns a short-lived session token.

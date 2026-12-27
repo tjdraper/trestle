@@ -114,6 +114,18 @@ func (h *helper) Signer(r pairedrunners.Runner) crypto.Signer {
 	}}
 }
 
+func (h *helper) Presence(r pairedrunners.Runner, _ string) crypto.Signer {
+	return signer{sign: func(message []byte) ([]byte, error) {
+		answer, err := h.ask(helperRequest{Action: "prove", KeyHash: r.KeyHash, Message: message})
+		return answer.Signature, err
+	}}
+}
+
+func (h *helper) Forget(_ context.Context, r pairedrunners.Runner) error {
+	_, err := h.ask(helperRequest{Action: "forget", KeyHash: r.KeyHash})
+	return err
+}
+
 func (h *helper) NewDevice(context.Context) (NewDevice, error) {
 	made, err := h.ask(helperRequest{Action: "makeKeys"})
 	if err != nil {

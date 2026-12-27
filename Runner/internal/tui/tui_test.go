@@ -98,7 +98,7 @@ var keyCodes = map[string]tea.Key{
 	"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}, "space": {Code: tea.KeySpace, Text: " "}, "ctrl+o": {Code: 'o', Mod: tea.ModCtrl},
 	"ctrl+j": {Code: 'j', Mod: tea.ModCtrl}, "up": {Code: tea.KeyUp}, "ctrl+x": {Code: 'x', Mod: tea.ModCtrl},
 	"ctrl+l": {Code: 'l', Mod: tea.ModCtrl}, "ctrl+r": {Code: 'r', Mod: tea.ModCtrl}, "ctrl+v": {Code: 'v', Mod: tea.ModCtrl},
-	"backspace": {Code: tea.KeyBackspace}, "right": {Code: tea.KeyRight},
+	"backspace": {Code: tea.KeyBackspace}, "right": {Code: tea.KeyRight}, "ctrl+q": {Code: 'q', Mod: tea.ModCtrl},
 }
 
 func pressed(name string) tea.KeyPressMsg {

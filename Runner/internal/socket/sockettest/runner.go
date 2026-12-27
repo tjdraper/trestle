@@ -20,6 +20,9 @@ import (
 	"github.com/tjdraper/trestle/Runner/internal/store"
 )
 
+// fakeLogin prints a link, then waits for a code, as `claude auth login` does.
+const fakeLogin = `echo "To log in, visit: https://example.com/oauth?code=true"; printf "Paste code: "; read code; test "$code" = good`
+
 // Start serves a runner whose one line, claude, plays the recording at a path, and returns its
 // socket's path. Its data directory is the socket's folder.
 func Start(t *testing.T, name, recording string, configure ...func(*socket.Server, *store.Store)) string {
@@ -30,6 +33,7 @@ func Start(t *testing.T, name, recording string, configure ...func(*socket.Serve
 		"id": "claude", "name": "Claude",
 		"agent":     map[string]any{"command": agent.Command, "env": agent.Env},
 		"oversight": map[string]any{"modes": []string{"plan", "default", "bypassPermissions"}},
+		"login":     map[string]any{"command": "/bin/sh", "args": []string{"-c", fakeLogin}},
 	})
 	if err := os.WriteFile(filepath.Join(lineDir, "manifest.json"), manifest, 0o600); err != nil {
 		t.Fatal(err)
