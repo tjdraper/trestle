@@ -13,9 +13,11 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/tjdraper/trestle/Runner/internal/client"
 	"github.com/tjdraper/trestle/Runner/internal/devicekeys"
+	"github.com/tjdraper/trestle/Runner/internal/imports"
 	"github.com/tjdraper/trestle/Runner/internal/pairedrunners"
 )
 
@@ -49,6 +51,10 @@ type Env struct {
 	UpdatesKey  string
 	// HTTP fetches the feed and the update, or is nil for the default client.
 	HTTP *http.Client
+	// RunHarness runs a harness's own command for an import, or is nil to run the installed one.
+	RunHarness imports.Run
+	// HarnessRetry is how long an import waits before asking a harness again, or zero for the usual.
+	HarnessRetry time.Duration
 	// LoginProgram is the binary systemd starts the runner from, or empty.
 	LoginProgram func(context.Context) string
 }
@@ -102,6 +108,7 @@ func commandList() []command {
 		{name: "mark", usage: "[--json] <session> read|unread|pinned|unpinned|archived|unarchived", summary: "Mark a session read or unread, pin it, or archive it", run: runMark},
 		{name: "cancel", usage: "[--json] <session>", summary: "Cancel a session's turn", run: runCancel},
 		{name: "delete", usage: "[--yes] [--json] <session>", summary: "Delete a session in its harness", run: runDelete, help: "  --yes  delete without asking first"},
+		{name: "import", usage: "[--from <computer>]... [--map <from>=<to>]... [--again] [--json] amp|openclaw", summary: "Import another harness's sessions into this computer's runner, to read and search", run: runImport, choices: []string{"amp", "openclaw"}, help: "  --from <computer>  only the Amp threads that ran on this computer, such as Ivy, or unknown for those that\n                     don't say; repeat for more\n  --map <from>=<to>  a folder on another computer, and where it is on this one; repeat for more\n  --again            read every session again, not just those that are new or changed\nSessions you deleted in Trestle stay deleted."},
 		{name: "login", usage: "[<line>]", summary: "Log a line in to its harness", run: runLogin},
 		{name: "pair", usage: "[--for-runner | --as-runner] [--json] [<code>]", summary: "Pair with a runner by its code, or open a pairing window here", run: runPair, help: "  --for-runner  open a pairing window for another runner rather than an app or CLI\n  --as-runner   pair this computer's runner, rather than this CLI, with the code's runner"},
 		{name: "runners", usage: "[--json] [forget <runner> | allow | disallow]", summary: "List the runners this computer paired with, forget one, or let runners drive this one", run: runRunners, choices: []string{"forget", "allow", "disallow"}},

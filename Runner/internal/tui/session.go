@@ -128,6 +128,10 @@ func (s *session) disconnected() {
 	s.opening, s.held, s.loading, s.seeking = false, nil, false, nil
 }
 
+// isImported is whether the session came from a harness Trestle has no line for, so it has no prompt
+// box, and the keyboard stays on the transcript.
+func (s *session) isImported() bool { return s.summary.ImportedFrom != "" }
+
 func (s *session) busy() bool { return s.state == "running" || s.state == "waitingOnPerson" }
 
 // open follows the session, from where it left off when it already has some of it.
@@ -326,6 +330,8 @@ func (s *session) suggested() string {
 // never taken as an answer, and off one that's gone.
 func (s *session) settleFocus() {
 	switch {
+	case s.isImported():
+		s.focus = onTranscript
 	case len(s.requests) == 0 && s.focus == onRequest:
 		s.focus = onComposer
 	case s.newRequest && s.panel == nil:
@@ -451,6 +457,13 @@ func (s *session) key(msg tea.KeyPressMsg) tea.Cmd {
 			s.settleFocus()
 		}
 		return cmd
+	}
+	if s.isImported() {
+		switch name {
+		case "ctrl+s", "ctrl+f", "ctrl+t", "ctrl+v", "shift+tab", "tab", "i":
+			return nil
+		}
+		defer s.settleFocus()
 	}
 	switch name {
 	case "ctrl+s":
@@ -711,6 +724,9 @@ func (s *session) paste(text string) tea.Cmd {
 		return s.panel.paste(text)
 	case s.focus == onRequest && len(s.requests) > 0:
 		s.requests[0].paste(text)
+		return nil
+	}
+	if s.isImported() {
 		return nil
 	}
 	s.focus = onComposer

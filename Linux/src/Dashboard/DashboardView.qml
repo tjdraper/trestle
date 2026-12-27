@@ -28,9 +28,10 @@ FocusScope {
     Connections {
         target: view.session.commands
 
-        function onDeletionAsked(question: string) {
+        function onDeletionAsked(question: string, warning: string) {
             view.window.present(deletionSheet, {
-                message: question
+                message: question,
+                informative: warning
             });
         }
 
@@ -46,7 +47,6 @@ FocusScope {
         id: deletionSheet
 
         Alert {
-            informative: qsTr("This deletes it in its harness too, and can’t be undone.")
             confirm: qsTr("Delete")
             onConfirmed: view.session.commands.confirmDeletion()
         }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tjdraper/trestle/Runner/internal/downloads"
+	"github.com/tjdraper/trestle/Runner/internal/lines"
 )
 
 var unreadableMessages = map[string]string{
@@ -49,7 +50,8 @@ func (s *Server) startRead(c *conn, m request) {
 		return
 	}
 	lineID, _, _ := strings.Cut(p.SessionID, ":")
-	if s.Lines == nil || s.Lines.Line(lineID) == nil {
+	// What an imported session names is on this computer too.
+	if !strings.HasPrefix(lineID, lines.ImportedPrefix) && (s.Lines == nil || s.Lines.Line(lineID) == nil) {
 		c.fail(m.ID, 1010, "There's no such session.", map[string]string{"kind": "session"})
 		return
 	}

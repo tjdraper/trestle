@@ -195,7 +195,7 @@ Item {
 
         text: qsTr("Rename")
         shortcut: "Ctrl+Shift+R"
-        enabled: actions.canAct && actions.commands.count === 1
+        enabled: actions.canAct && actions.commands.canRename
         onTriggered: actions.commands.rename()
     }
 

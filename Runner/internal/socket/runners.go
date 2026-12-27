@@ -26,7 +26,7 @@ func (s *Server) refuseByPlace(c *conn, m request) bool {
 	case !ok:
 		return false
 	case message.LocalOnly && c.address != "":
-		c.fail(m.ID, -32600, "Only clients on the runner's own computer can reach the runners it paired with.", nil)
+		c.fail(m.ID, -32600, "Only clients on the runner's own computer can do this.", nil)
 		return true
 	case c.isRunner() && (message.NotForRunners || message.Person == protocol.NeedsPerson):
 		s.log.Warn("refused a runner acting as a device", "method", m.Method)

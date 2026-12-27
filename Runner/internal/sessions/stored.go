@@ -25,7 +25,7 @@ type Stored struct {
 	Open bool
 }
 
-// StoredSessions lists the sessions of every line that can read a session without opening it,
+// StoredSessions lists the imported sessions, and those of every line that can read a session without opening it,
 // starting the lines that aren't running, and returns the IDs of the lines it listed.
 func (m *Coordinator) StoredSessions(ctx context.Context) ([]Stored, []string) {
 	var stored []Stored
@@ -52,6 +52,17 @@ func (m *Coordinator) StoredSessions(ctx context.Context) ([]Stored, []string) {
 		// A session started here shows in the line's list only once its transcript has a message.
 		for id := range open {
 			stored = append(stored, Stored{SessionID: id, Open: true})
+		}
+	}
+	imported, err := m.store.ImportedSessions(ctx)
+	if err != nil {
+		m.log.Warn("couldn't list the imported sessions to index them", "error", err)
+		return stored, listed
+	}
+	for _, i := range imported {
+		if !i.Deleted {
+			// The revision changes whenever the content does, which updatedAt may not.
+			stored = append(stored, Stored{SessionID: i.SessionID, UpdatedAt: i.Revision})
 		}
 	}
 	return stored, listed
@@ -82,9 +93,12 @@ func (m *Coordinator) openIn(l *lines.Line) map[string]bool {
 // start when cursor is "", handing each update about it to sink, and returns the cursor to read
 // on from next time, which is "" when the line gave none.
 func (m *Coordinator) ReadStored(ctx context.Context, id, cursor string, sink func(kind string, update json.RawMessage)) (string, error) {
-	s, e := m.session(id)
+	s, e := m.anySession(ctx, id)
 	if e != nil {
 		return "", e
+	}
+	if s.line == nil {
+		return "", m.store.ImportedUpdates(ctx, id, func(update json.RawMessage) { sink(kindOf(update), update) })
 	}
 	s.op.Lock()
 	defer s.op.Unlock()

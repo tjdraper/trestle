@@ -41,6 +41,8 @@ type summary struct {
 	Pinned        bool       `json:"pinned"`
 	Unread        bool       `json:"unread"`
 	Archived      bool       `json:"archived"`
+	// ImportedFrom is where an imported session came from, such as Amp, or empty for a line's.
+	ImportedFrom cleanText `json:"importedFrom"`
 }
 
 func (s summary) title() string {

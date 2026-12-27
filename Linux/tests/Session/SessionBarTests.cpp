@@ -93,6 +93,20 @@ private slots:
         QVERIFY(session.runner.paramsOf(QStringLiteral("permission/answer")).isEmpty());
     }
 
+    void anImportedSessionSaysItCantGoOn() {
+        // Arrange
+        LongSession session;
+        session.runner.lists({FakeRunner::session(QStringLiteral("long"), {{QStringLiteral("importedFrom"), QStringLiteral("Amp")}})});
+        QVERIFY(session.open());
+
+        // Act
+        const SessionBar bar(*session.follower);
+
+        // Assert
+        QTRY_COMPARE(bar.shows(), SessionBar::Shows::Imported);
+        QCOMPARE(bar.importedFrom(), QStringLiteral("Amp"));
+    }
+
     void aFormAsksItsQuestionsInOrderAndSubmitsOnceTheyreAnswered() {
         // Arrange
         LongSession session;

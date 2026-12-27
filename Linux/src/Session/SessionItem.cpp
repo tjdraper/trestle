@@ -16,7 +16,12 @@ QString quoted(const QString& path) {
 
 QString SessionItem::location() const {
     const std::optional<Project> project = link->sessions().project(summary.projectId);
-    return link->name() + QStringLiteral(" · ") + (project ? project->name : summary.cwd);
+    QStringList parts{link->name(), project ? project->name : summary.cwd};
+    if (!summary.importedFrom.isEmpty()) {
+        parts.append(QCoreApplication::translate("SessionItem", "Imported from %1").arg(summary.importedFrom));
+    }
+    parts.removeAll(QString());
+    return parts.join(QStringLiteral(" · "));
 }
 
 QString SessionItem::resumeCommand() const {

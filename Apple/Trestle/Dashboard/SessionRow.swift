@@ -63,7 +63,8 @@ struct SessionRow: View {
     }
 
     private var location: String {
-        "\(item.link.name) · \(item.project?.name ?? item.summary.cwd)"
+        [item.link.name, item.project?.name ?? item.summary.cwd, item.summary.importedFrom.map { "Imported from \($0)" }]
+            .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func highlighted(_ parts: [SearchHit.Part]) -> AttributedString {

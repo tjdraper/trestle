@@ -44,6 +44,7 @@ class SessionBar : public QObject {
     Q_PROPERTY(QString runnerName READ runnerName NOTIFY changed)
     Q_PROPERTY(QString lineName READ lineName NOTIFY changed)
     Q_PROPERTY(RunnerLink* link READ link NOTIFY changed)
+    Q_PROPERTY(QString importedFrom READ importedFrom NOTIFY changed)
     Q_PROPERTY(bool canTakeOver READ canTakeOver NOTIFY changed)
     Q_PROPERTY(QString note READ note NOTIFY changed)
 
@@ -63,7 +64,7 @@ class SessionBar : public QObject {
     Q_PROPERTY(QString url READ url NOTIFY requestChanged)
 
 public:
-    enum class Shows : quint8 { Nothing, Terminal, Login, LoginNeeded, Permission, Form, UrlForm, AnsweredElsewhere };
+    enum class Shows : quint8 { Nothing, Terminal, Login, LoginNeeded, Permission, Form, UrlForm, AnsweredElsewhere, Imported };
     Q_ENUM(Shows)
 
     explicit SessionBar(SessionFollower& follower, QObject* parent = nullptr);
@@ -72,6 +73,8 @@ public:
     [[nodiscard]] QString failure() const { return m_failure; }
     [[nodiscard]] QString runnerName() const;
     [[nodiscard]] QString lineName() const;
+    // Where an imported session came from, such as Amp, or empty for a line's.
+    [[nodiscard]] QString importedFrom() const;
     [[nodiscard]] RunnerLink* link() const { return m_follower.link(); }
     [[nodiscard]] bool canTakeOver() const { return m_follower.canTakeOver(); }
     [[nodiscard]] QString note() const { return m_follower.answeredElsewhere(); }

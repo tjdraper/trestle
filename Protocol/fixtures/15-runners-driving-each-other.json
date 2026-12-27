@@ -113,7 +113,7 @@
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "auth/token", "params": {"deviceId": "d_2kq7", "token": "t_exampleToken0001"}}},
     {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"expiresAt": "2026-12-14T16:40:00Z", "runner": {"name": "Ivy", "version": "0.1.0"}}}},
     {"connection": "phone", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "runners/relay", "params": {"name": "clu"}}},
-    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32600, "message": "Only clients on the runner's own computer can reach the runners it paired with."}}},
+    {"connection": "phone", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32600, "message": "Only clients on the runner's own computer can do this."}}},
 
     {"connection": "ivyMac", "from": "client", "message": {"jsonrpc": "2.0", "id": 6, "method": "settings/update", "params": {"settings": {"allowRunners": false}}}},
     {"connection": "cluRelay", "from": "runner", "message": {"jsonrpc": "2.0", "method": "connection/closing", "params": {"reason": "runnersNotAllowed"}}},

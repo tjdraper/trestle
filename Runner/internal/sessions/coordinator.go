@@ -79,6 +79,7 @@ func notFound(kind string) *Error {
 var (
 	errHeld        = &Error{Code: codeHeldByTerminal, Message: "A terminal has this session open."}
 	errNeedsPerson = &Error{Code: codeNeedsPerson, Message: "A person has to choose this, at a client that can ask one."}
+	errImported    = &Error{Code: codeInvalidParams, Message: "This session was imported, so it can only be read."}
 	errInternal    = &Error{Code: codeInternal, Message: "The runner failed."}
 )
 
@@ -170,6 +171,8 @@ type Coordinator struct {
 	// refreshing the session each line has open to refresh it, which no client sees.
 	offersTried map[*lines.Line]string
 	refreshing  map[*lines.Line]*offerRefresh
+	// importing holds the imports under way, by their IDs.
+	importing map[string]store.Imported
 	// keepingOffers lets one line's offer be stored at a time.
 	keepingOffers sync.Mutex
 }
@@ -197,6 +200,10 @@ func New(ctx context.Context, registry *lines.Registry, db *store.Store, keeper 
 		subscribers: map[Follower]*subscription{},
 		offersTried: map[*lines.Line]string{},
 		refreshing:  map[*lines.Line]*offerRefresh{},
+		importing:   map[string]store.Imported{},
+	}
+	if err := db.DropStagedImports(ctx); err != nil {
+		log.Warn("couldn't drop unfinished imports", "error", err)
 	}
 	m.accessEvery = accessChecksEvery
 	m.access = newFolderAccess(m.folderAccessChanged)
@@ -211,10 +218,16 @@ func (m *Coordinator) Wait() {
 	m.wg.Wait()
 }
 
-// session returns the session with the protocol's ID, such as claude:<harness ID>, making it
-// when the runner hasn't had it yet.
+// session returns the line's session with the protocol's ID, such as claude:<harness ID>, making it
+// when the runner hasn't had it yet. It refuses an imported session, which has no line.
 func (m *Coordinator) session(id string) (*Session, *Error) {
 	lineID, harnessID, ok := strings.Cut(id, ":")
+	if strings.HasPrefix(lineID, lines.ImportedPrefix) {
+		if _, e := m.anySession(m.ctx, id); e != nil {
+			return nil, e
+		}
+		return nil, errImported
+	}
 	if !ok || harnessID == "" {
 		return nil, notFound("session")
 	}
@@ -233,7 +246,7 @@ func (m *Coordinator) sessionOf(l *lines.Line, harnessID string) *Session {
 		return s
 	}
 	s := &Session{
-		m: m, id: id, line: l, harnessID: harnessID,
+		m: m, id: id, line: l, lineID: l.ID(), harnessID: harnessID,
 		state: StateClosed, followers: map[Follower]*following{}, pending: map[string]*request{},
 	}
 	m.sessions[id] = s

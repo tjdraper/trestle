@@ -1,5 +1,6 @@
 // Package store is the runner's SQLite database, holding Trestle's own data and never a copy of
-// anything a harness keeps (§3 and §6 of the plan).
+// anything a line's harness keeps (§3 and §6 of the plan). Imported sessions are the exception,
+// since nothing else keeps them for Trestle (§14).
 package store
 
 import (
@@ -158,6 +159,32 @@ var migrations = []string{
 		what TEXT NOT NULL,
 		finished_at INTEGER NOT NULL
 	);`,
+	// Sessions imported from harnesses Trestle has no line for, whose content no harness keeps for
+	// it. An import is staged until it's whole, so one that's interrupted never shows. body is an
+	// ACP update, compressed.
+	`CREATE TABLE imported_sessions (
+		session_id TEXT PRIMARY KEY,
+		source TEXT NOT NULL,
+		source_name TEXT NOT NULL,
+		source_id TEXT NOT NULL,
+		revision TEXT NOT NULL,
+		title TEXT NOT NULL,
+		cwd TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		deleted INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE imported_updates (
+		id INTEGER PRIMARY KEY,
+		session_id TEXT NOT NULL,
+		body BLOB NOT NULL
+	);
+	CREATE INDEX imported_updates_session ON imported_updates (session_id);
+	CREATE TABLE import_staging (
+		id INTEGER PRIMARY KEY,
+		import_id TEXT NOT NULL,
+		body BLOB NOT NULL
+	);
+	CREATE INDEX import_staging_import ON import_staging (import_id);`,
 }
 
 // Store is the open database.

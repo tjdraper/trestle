@@ -160,3 +160,48 @@ func TestIndexFindsStoredSessionsAndReadsOnlyWhatChangedAfterARestart(t *testing
 		t.Errorf("an empty query answered %v, want -32602", empty)
 	}
 }
+
+func TestImportedSessionsAreFoundUntilTheyreDeleted(t *testing.T) {
+	// Arrange
+	agent := acptest.New(t, filepath.Join("testdata", "index.json"))
+	x, stop := startIndex(t, agent, filepath.Join(t.TempDir(), "trestle.db"))
+	defer stop()
+	ctx := t.Context()
+	const imported = "imported-amp:T-1"
+	bringIn := func(revision, text string) {
+		var id string
+		x.sessions.StartImport(ctx, sessions.ImportParams{
+			Source: "amp", SourceName: "Amp", SourceID: "T-1", Revision: revision, UpdatedAt: "2026-11-20T09:30:00Z",
+		}, func(r any, _ *sessions.Error) { id = r.(map[string]any)["importId"].(string) })
+		update, _ := json.Marshal(map[string]any{
+			"sessionUpdate": "agent_message_chunk", "messageId": "m1", "content": map[string]string{"type": "text", "text": text},
+		})
+		x.sessions.AppendImport(ctx, sessions.AppendParams{ImportID: id, Updates: []json.RawMessage{update}}, func(any, *sessions.Error) {})
+		x.sessions.FinishImport(ctx, sessions.FinishParams{ImportID: id}, func(_ any, e *sessions.Error) {
+			if e != nil {
+				t.Fatal(e)
+			}
+		})
+		x.indexStored(ctx)
+	}
+
+	// Act
+	bringIn("1", "Use a hexagonal grid.")
+	first := search(t, x, Params{Query: "hexagonal"})
+	bringIn("2", "Use a triangular grid.")
+	replaced, second := search(t, x, Params{Query: "hexagonal"}), search(t, x, Params{Query: "triangular"})
+	x.sessions.Delete(ctx, imported, func(any, *sessions.Error) {})
+	x.indexStored(ctx)
+	deleted := search(t, x, Params{Query: "triangular"})
+
+	// Assert
+	if !slices.Equal(ids(first), []string{imported}) || *first[0].MessageID != "m1" {
+		t.Errorf("the import is found as %+v", first)
+	}
+	if len(replaced) != 0 || !slices.Equal(ids(second), []string{imported}) {
+		t.Errorf("after importing again, the old text finds %v and the new %v", ids(replaced), ids(second))
+	}
+	if len(deleted) != 0 {
+		t.Errorf("once deleted, it's still found: %v", ids(deleted))
+	}
+}

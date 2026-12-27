@@ -35,7 +35,7 @@ void SessionCommands::open() {
 }
 
 void SessionCommands::rename() {
-    if (m_items.size() == 1) {
+    if (canRename()) {
         m_model.setRenamingKey(m_items.constFirst().key());
     }
 }
@@ -97,8 +97,16 @@ void SessionCommands::askToDelete() {
         return;
     }
     m_deleting = m_items;
+    const auto imported = std::ranges::count_if(m_deleting, [](const SessionItem& item) { return !item.summary.importedFrom.isEmpty(); });
+    QString warning = tr("This deletes it in its harness too, and can’t be undone.");
+    if (imported == m_deleting.size()) {
+        warning = tr("This deletes the copy Trestle imported, and nothing where it came from.");
+    } else if (imported > 0) {
+        warning = tr("This deletes each one in its harness too, and the copies Trestle imported, and can’t be undone.");
+    }
     emit deletionAsked(m_deleting.size() == 1 ? tr("Delete “%1”?").arg(m_deleting.constFirst().title())
-                                              : tr("Delete %1 Sessions?").arg(m_deleting.size()));
+                                              : tr("Delete %1 Sessions?").arg(m_deleting.size()),
+                       warning);
 }
 
 void SessionCommands::confirmDeletion() {

@@ -22,18 +22,22 @@ const (
 	StateHeldByTerminal  = "heldByTerminal"
 )
 
-// Session is one session of a line, as the runner has it.
+// Session is one session of a line, or an imported one, as the runner has it.
 type Session struct {
 	m         *Coordinator
 	id        string
-	line      *lines.Line
+	lineID    string
 	harnessID string
+	// line is nil for an imported session, which only what reads a session is ever given.
+	line *lines.Line
 
 	// op orders what changes where the session is open: loading it in its line, reading it
 	// outside it, closing it, and deleting it. Only one runs at a time.
 	op sync.Mutex
 
-	mu        sync.Mutex
+	mu sync.Mutex
+	// imported is what the store keeps of an imported session, and nil for a line's.
+	imported  *store.Imported
 	cwd       string
 	title     string
 	updatedAt string
@@ -132,7 +136,8 @@ func (s *Session) emitLocked(method string, params map[string]any) {
 	e := newEvent(position, method, body, params)
 	s.stream.events = append(s.stream.events, e)
 	s.stream.size += len(body)
-	for s.stream.size > s.m.heldLimit && len(s.stream.events) > 1 {
+	// An imported session has no harness where a person could still see the oldest.
+	for s.imported == nil && s.stream.size > s.m.heldLimit && len(s.stream.events) > 1 {
 		s.stream.size -= len(s.stream.events[0].params)
 		s.stream.events = s.stream.events[1:]
 		s.stream.dropped = true
@@ -332,7 +337,7 @@ func (s *Session) inTurnLocked() bool {
 
 // summaryLocked is the session as a list has it (Protocol/spec.md §8).
 func (s *Session) summaryLocked(ctx context.Context) map[string]any {
-	return s.m.summarize(ctx, s.line, s.entryLocked())
+	return s.summarizeLocked(ctx)
 }
 
 // acpLocked is the line's answer to opening the session, with the mode and options as they are

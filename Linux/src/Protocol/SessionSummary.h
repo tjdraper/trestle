@@ -46,6 +46,8 @@ struct SessionSummary {
     bool unread = false;
     // A person archived it, and nothing has happened in it since.
     bool archived = false;
+    // Where an imported session came from, for a person, such as Amp, or empty for a line's session.
+    QString importedFrom;
 
     [[nodiscard]] static std::optional<SessionSummary> read(const QJsonObject& json);
 

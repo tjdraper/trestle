@@ -114,7 +114,27 @@ bool DashboardModel::isInPlace(const SessionItem& item) const {
     return true;
 }
 
+void DashboardModel::findImportedSources() {
+    QMap<QString, QString> names;
+    for (RunnerLink* link : m_runners.links()) {
+        for (const SessionSummary& summary : link->sessions().byId()) {
+            if (!summary.importedFrom.isEmpty()) {
+                names.insert(summary.lineId, tr("%1 (Imported)").arg(summary.importedFrom));
+            }
+        }
+    }
+    QVariantList sources;
+    for (const auto& [lineId, name] : names.asKeyValueRange()) {
+        sources.append(QVariantMap{{QStringLiteral("lineId"), lineId}, {QStringLiteral("name"), name}});
+    }
+    if (sources != m_importedSources) {
+        m_importedSources = sources;
+        emit importedSourcesChanged();
+    }
+}
+
 void DashboardModel::list(bool startsOver) {
+    findImportedSources();
     m_items.clear();
     m_matches.clear();
     const QList<KeyedRows::Row> rows = isSearching() ? searchRows() : sessionRows();

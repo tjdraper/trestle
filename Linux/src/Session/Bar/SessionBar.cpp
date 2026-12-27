@@ -70,6 +70,9 @@ SessionBar::Shows SessionBar::shows() const {
     if (m_follower.state() == SessionState::HeldByTerminal) {
         return Shows::Terminal;
     }
+    if (!importedFrom().isEmpty()) {
+        return Shows::Imported;
+    }
     if (isLoggingIn()) {
         return Shows::Login;
     }
@@ -90,6 +93,10 @@ SessionBar::Shows SessionBar::shows() const {
 
 QString SessionBar::runnerName() const {
     return m_follower.link() == nullptr ? QString() : m_follower.link()->name();
+}
+
+QString SessionBar::importedFrom() const {
+    return m_follower.summary().value_or(SessionSummary()).importedFrom;
 }
 
 QString SessionBar::lineName() const {

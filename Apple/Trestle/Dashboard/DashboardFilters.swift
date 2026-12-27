@@ -42,10 +42,19 @@ struct DashboardFilters: View {
         }
     }
 
-    /// Each line once, by ID, from every runner.
-    private var lines: [Line] {
+    private struct Agent {
+        let lineId: String
+        let name: String
+    }
+
+    /// Each line once, by ID, from every runner, then what sessions were imported from.
+    private var lines: [Agent] {
         var seen = Set<String>()
-        return runners.links.flatMap(\.lines).filter { seen.insert($0.lineId).inserted }
+        let lines = runners.links.flatMap(\.lines).map { Agent(lineId: $0.lineId, name: $0.name) }
+        let imported = runners.links.flatMap(\.sessions.byID.values).compactMap { summary in
+            summary.importedFrom.map { Agent(lineId: summary.lineId, name: "\($0) (Imported)") }
+        }
+        return (lines + imported.sorted { $0.name < $1.name }).filter { seen.insert($0.lineId).inserted }
     }
 
     private var summary: String {

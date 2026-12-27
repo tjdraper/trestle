@@ -544,13 +544,17 @@ func (m *Coordinator) SetTitle(ctx context.Context, id, title string, answer Ans
 
 // Delete deletes the session in its harness, and what the runner keeps about it.
 func (m *Coordinator) Delete(ctx context.Context, id string, answer Answer) {
-	s, e := m.session(id)
+	s, e := m.anySession(ctx, id)
 	if e != nil {
 		answer(nil, e)
 		return
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
+	if s.line == nil {
+		m.deleteImported(ctx, s, answer)
+		return
+	}
 	s.mu.Lock()
 	held := s.held
 	s.mu.Unlock()

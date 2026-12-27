@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 private struct TabFileDrop: ViewModifier {
     @Binding var attachments: [PromptAttachment]
     let editor: EditorProxy
+    let isOn: Bool
     @State private var target: FileDropTarget?
     @State private var size = CGSize.zero
 
@@ -15,7 +16,10 @@ private struct TabFileDrop: ViewModifier {
         // A file from another app on iPad comes as file data, not a URL, and its path would be the
         // app's own copy, which means nothing to a person or a runner, so it only attaches.
         content
-            .onDrop(of: [.item], isTargeted: Binding(get: { target != nil }, set: { target = $0 ? .attach : nil })) { providers in
+            .onDrop(
+                of: isOn ? [.item] : [],
+                isTargeted: Binding(get: { target != nil }, set: { target = $0 ? .attach : nil })
+            ) { providers in
                 Task {
                     let files = await DroppedFiles.copies(of: providers)
                     attachments += files
@@ -29,7 +33,7 @@ private struct TabFileDrop: ViewModifier {
         content
             .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
             .onDrop(
-                of: [.fileURL],
+                of: isOn ? [.fileURL] : [],
                 delegate: FileDropDelegate(target: $target, layout: layout) { chosen, urls in
                     switch chosen {
                     case .attach: attachments += urls.compactMap(PromptAttachment.init(file:))
@@ -189,8 +193,10 @@ private struct FileDropOverlay: View {
 
 extension View {
     /// Files dropped anywhere on the tab attach to the prompt, or on the Mac can put their paths in
-    /// it instead.
-    func takesDroppedFiles(attachingTo attachments: Binding<[PromptAttachment]>, editor: EditorProxy) -> some View {
-        modifier(TabFileDrop(attachments: attachments, editor: editor))
+    /// it instead. `isOn` is false for a tab with no prompt.
+    func takesDroppedFiles(
+        attachingTo attachments: Binding<[PromptAttachment]>, editor: EditorProxy, isOn: Bool = true
+    ) -> some View {
+        modifier(TabFileDrop(attachments: attachments, editor: editor, isOn: isOn))
     }
 }

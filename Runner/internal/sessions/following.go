@@ -33,7 +33,7 @@ func (s *Session) keepsUpLocked(f Follower, fo *following) bool {
 		return true
 	}
 	fo.behind = true
-	s.m.log.Info("a client fell behind a session", "lineId", s.line.ID())
+	s.m.log.Info("a client fell behind a session", "lineId", s.lineID)
 	f.AfterSent(func() { s.catchUp(f) })
 	return false
 }
@@ -71,7 +71,7 @@ func (s *Session) catchUp(f Follower) {
 		}
 	}
 	f.Notify("session/state", state)
-	s.m.log.Info("a client caught up with a session", "lineId", s.line.ID(), "events", len(missed), "reset", !ok)
+	s.m.log.Info("a client caught up with a session", "lineId", s.lineID, "events", len(missed), "reset", !ok)
 }
 
 // missedLocked returns the events after position, and whether a follower can go on from there:
@@ -116,7 +116,7 @@ func (s *Session) sendLocked(f Follower, fo *following, events []event) {
 		fo.position = last
 	}
 	f.Notify("session/caughtUp", map[string]any{"sessionId": s.id, "position": s.stream.last()})
-	log, lineID, count, part, started := s.m.log, s.line.ID(), len(events), fo.tail > 0, time.Now()
+	log, lineID, count, part, started := s.m.log, s.lineID, len(events), fo.tail > 0, time.Now()
 	f.AfterSent(func() {
 		log.Info("sent a session", "lineId", lineID, "events", count, "bytes", bytes, "end", part,
 			"duration", time.Since(started).Round(time.Millisecond))
@@ -159,7 +159,7 @@ func (s *Session) logPiecesLocked(fo *following) {
 	if fo.pieces == 0 {
 		return
 	}
-	s.m.log.Info("sent a session's earlier pieces", "lineId", s.line.ID(), "pieces", fo.pieces, "bytes", fo.pieceBytes,
+	s.m.log.Info("sent a session's earlier pieces", "lineId", s.lineID, "pieces", fo.pieces, "bytes", fo.pieceBytes,
 		"duration", time.Since(fo.openedAt).Round(time.Millisecond))
 	fo.pieces, fo.pieceBytes = 0, 0
 }

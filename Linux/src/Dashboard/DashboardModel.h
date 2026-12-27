@@ -26,6 +26,7 @@ class DashboardModel : public QObject {
     Q_PROPERTY(DashboardFilters* filters READ filters CONSTANT)
     Q_PROPERTY(KeyedRows* sessions READ sessions CONSTANT)
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
+    Q_PROPERTY(QVariantList importedSources READ importedSources NOTIFY importedSourcesChanged)
     Q_PROPERTY(QString emptyTitle READ emptyTitle NOTIFY listed)
     Q_PROPERTY(QStringList selection READ selection NOTIFY selectionChanged)
     Q_PROPERTY(int cursorRow READ cursorRow NOTIFY selectionChanged)
@@ -44,6 +45,8 @@ public:
     [[nodiscard]] QString query() const { return m_query; }
     void setQuery(const QString& query);
     [[nodiscard]] bool isSearching() const { return !m_query.trimmed().isEmpty(); }
+    // What sessions were imported from, each a `lineId` and a `name`, for the agent filter.
+    [[nodiscard]] QVariantList importedSources() const { return m_importedSources; }
     // What the list says in its place while it has nothing to show, or empty.
     [[nodiscard]] QString emptyTitle() const;
 
@@ -74,6 +77,7 @@ public:
 signals:
     void queryChanged();
     void listed();
+    void importedSourcesChanged();
     void selectionChanged();
     void renamingChanged();
     void sidebarShownChanged();
@@ -88,6 +92,7 @@ private:
     void narrowed();
     void searchAgain();
     void list(bool startsOver);
+    void findImportedSources();
     [[nodiscard]] QList<KeyedRows::Row> sessionRows();
     [[nodiscard]] QList<KeyedRows::Row> searchRows();
     [[nodiscard]] bool isInPlace(const SessionItem& item) const;
@@ -104,6 +109,7 @@ private:
     QHash<QString, SessionItem> m_items;
     QHash<QString, QString> m_matches;
     DashboardSelection m_selection;
+    QVariantList m_importedSources;
     QString m_query;
     QString m_renamingKey;
     QTimer m_refresh;

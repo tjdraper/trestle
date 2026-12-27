@@ -82,6 +82,9 @@ const manifestFile = "manifest.json"
 
 const maxIconSize = 256 << 10
 
+// ImportedPrefix starts what an imported session has in place of a line's ID, so no line's can.
+const ImportedPrefix = "imported-"
+
 var lineID = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // variables are what a manifest's commands, arguments, and environment can name.
@@ -152,6 +155,9 @@ func ReadManifest(dir string) (Manifest, error) {
 func (m Manifest) check() error {
 	if !lineID.MatchString(m.ID) {
 		return errors.New("its id must be lowercase letters, digits, and -")
+	}
+	if strings.HasPrefix(m.ID, ImportedPrefix) {
+		return errors.New("its id can't start with " + ImportedPrefix + ", which names imported sessions")
 	}
 	if m.Name == "" {
 		return errors.New("it has no name")

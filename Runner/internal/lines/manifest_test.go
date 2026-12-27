@@ -76,3 +76,20 @@ func TestAManifestWithoutSessionMetaAddsNone(t *testing.T) {
 		t.Errorf("ReadManifest gave session meta %v and error %v, want neither", m.SessionMeta(), err)
 	}
 }
+
+func TestNoLineTakesAnImportedSessionsID(t *testing.T) {
+	// Arrange
+	dir := writeManifest(t, nil)
+	path := filepath.Join(dir, manifestFile)
+	if err := os.WriteFile(path, []byte(`{"id":"imported-amp","name":"Amp","agent":{"command":"agent"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := ReadManifest(dir)
+
+	// Assert
+	if err == nil {
+		t.Error("a line whose ID starts with imported- was accepted")
+	}
+}

@@ -101,7 +101,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: view.shows === SessionBar.Terminal || view.shows === SessionBar.LoginNeeded || view.shows === SessionBar.AnsweredElsewhere
+            visible: view.shows === SessionBar.Terminal || view.shows === SessionBar.LoginNeeded || view.shows === SessionBar.AnsweredElsewhere || view.shows === SessionBar.Imported
             spacing: 10
 
             SymbolIcon {
@@ -117,6 +117,8 @@ Rectangle {
                         return qsTr("Open in a terminal on %1. Following without sending.").arg(view.bar.runnerName);
                     case SessionBar.LoginNeeded:
                         return qsTr("%1 on %2 needs you to log in.").arg(view.bar.lineName).arg(view.bar.runnerName);
+                    case SessionBar.Imported:
+                        return qsTr("Imported from %1, to read and search. It can’t go on here.").arg(view.bar.importedFrom);
                     case SessionBar.AnsweredElsewhere:
                         return view.bar.note;
                     default:
@@ -124,7 +126,7 @@ Rectangle {
                     }
                 }
                 textFormat: Text.PlainText
-                color: view.shows === SessionBar.AnsweredElsewhere ? Theme.secondaryText : Theme.text
+                color: view.shows === SessionBar.AnsweredElsewhere || view.shows === SessionBar.Imported ? Theme.secondaryText : Theme.text
                 wrapMode: Text.Wrap
             }
 

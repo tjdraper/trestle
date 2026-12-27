@@ -27,6 +27,8 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable {
     /// A person archived it, and nothing has happened in it since.
     public let archived: Bool?
     public let imported: Bool?
+    /// Where an imported session came from, for a person, such as Amp. Nil for a line's session.
+    public let importedFrom: String?
     /// What the agent started that goes on after its turn and will wake it. Nil when there's none,
     /// and from a runner older than this.
     public let background: [BackgroundWork]?

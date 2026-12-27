@@ -29,7 +29,7 @@ A shipped line wins over an added one with the same ID. A broken manifest is ski
 }
 ```
 
-- **`id`** is lowercase letters, digits, and `-`. It names the line's sessions (`Protocol/spec.md` §1).
+- **`id`** is lowercase letters, digits, and `-`, and doesn't start with `imported-`, which names imported sessions. It names the line's sessions (`Protocol/spec.md` §1).
 - **`icon`** is an SVG or PNG file in the line's folder, at most 256 KiB.
 - **`agent`** starts the ACP agent. It runs in your home folder, with the environment your login shell sets up, plus `env`.
 - **`harness`** is the program the agent drives. The runner finds `command` on your login shell's PATH and checks that `versionArgs` prints a version at least `minimum`. Leave it out for an agent that needs nothing else.

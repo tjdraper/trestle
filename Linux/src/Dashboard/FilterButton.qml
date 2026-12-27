@@ -12,7 +12,7 @@ SymbolButton {
 
     required property DashboardModel model
     readonly property DashboardFilters filters: model.filters
-    // Each line once, by ID, from every runner.
+    // Each line once, by ID, from every runner, then what sessions were imported from.
     readonly property var lines: {
         const found = [];
         for (const link of model.runners.links) {
@@ -25,7 +25,7 @@ SymbolButton {
                 }
             }
         }
-        return found;
+        return found.concat(model.importedSources);
     }
 
     signal daysRequested

@@ -19,6 +19,7 @@ class SessionCommands : public QObject {
     Q_PROPERTY(bool pins READ pins NOTIFY changed)
     Q_PROPERTY(bool marksUnread READ marksUnread NOTIFY changed)
     Q_PROPERTY(bool archives READ archives NOTIFY changed)
+    Q_PROPERTY(bool canRename READ canRename NOTIFY changed)
     Q_PROPERTY(bool canCopyResume READ canCopyResume NOTIFY changed)
     Q_PROPERTY(bool canCopyLinks READ canCopyLinks NOTIFY changed)
     Q_PROPERTY(bool hasProject READ hasProject NOTIFY changed)
@@ -35,6 +36,8 @@ public:
     [[nodiscard]] bool pins() const;
     [[nodiscard]] bool marksUnread() const;
     [[nodiscard]] bool archives() const;
+    // An imported session is only read, so it keeps the title it came with.
+    [[nodiscard]] bool canRename() const { return m_items.size() == 1 && m_items.constFirst().summary.importedFrom.isEmpty(); }
     [[nodiscard]] bool canCopyResume() const { return !resumeCommands().isEmpty(); }
     [[nodiscard]] bool canCopyLinks() const { return !sessionLinks().isEmpty(); }
     [[nodiscard]] bool hasProject() const { return project(m_model.sidebar()->place()).has_value(); }
@@ -64,7 +67,7 @@ public:
 signals:
     void changed();
     void openRequested(const SessionReference& reference);
-    void deletionAsked(const QString& question);
+    void deletionAsked(const QString& question, const QString& warning);
     void failed(const QString& reason);
 
 private:

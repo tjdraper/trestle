@@ -17,6 +17,7 @@ FocusScope {
     readonly property int pixels: session.sessionSettings.pixels(conversationWidth)
     // The tab in front of a window in front, with no sheet over it.
     readonly property bool isFront: tab.isSeen && window.sheetCount === 0
+    readonly property bool isImported: (tab.bar?.importedFrom ?? "") !== ""
 
     onActiveFocusChanged: {
         if (activeFocus && window.activeFocusItem === view) {
@@ -102,6 +103,7 @@ FocusScope {
             id: composerView
 
             Layout.fillWidth: true
+            visible: !view.isImported
             composer: view.tab.composer
             settings: view.session.sessionSettings
             window: view.window
@@ -112,6 +114,7 @@ FocusScope {
 
     FileDropOverlay {
         anchors.fill: parent
+        enabled: !view.isImported
         composer: view.tab.composer
         editor: composerView.promptEditor
     }

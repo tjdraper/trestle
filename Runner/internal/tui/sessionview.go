@@ -40,6 +40,8 @@ func (s *session) status(width int) block {
 		state = yellow.Render("◆ Needs you") + dim.Render(elapsed(s.turnStartedAt))
 	case s.state == "heldByTerminal":
 		state = dim.Render("In a terminal." + s.takeOverHint())
+	case s.isImported():
+		state = dim.Render("Imported from " + s.summary.ImportedFrom.line() + ", to read and search. It can’t go on here.")
 	case s.failure != nil:
 		state = red.Render("✗ The turn failed: " + s.failure.Message.line())
 	}
@@ -123,6 +125,8 @@ func (s *session) hints() string {
 	switch {
 	case s.panel != nil:
 		return s.panel.hints()
+	case s.isImported():
+		return strings.Replace(s.transcriptHints(), "Tab prompt · ", "", 1)
 	case s.focus == onRequest && len(s.requests) > 0:
 		return s.requests[0].hints() + " · Tab transcript"
 	case s.focus == onTranscript && s.draft != nil:
@@ -178,7 +182,7 @@ func (s *session) draw(width, height int) block {
 		if len(s.requests) > 0 {
 			bottom = s.drawRequest(column, height)
 		}
-		if s.focus != onRequest || len(s.requests) == 0 {
+		if !s.isImported() && (s.focus != onRequest || len(s.requests) == 0) {
 			bottom.stack(s.prompt.view(column, s.focus == onComposer))
 		}
 	}

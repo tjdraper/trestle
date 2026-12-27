@@ -161,6 +161,14 @@ func (m *Coordinator) summarize(ctx context.Context, l *lines.Line, e entry) map
 	return m.summaries(ctx, l, []entry{e})[0]
 }
 
+// summarizeLocked is the session's summary, whether a line has it or it was imported.
+func (s *Session) summarizeLocked(ctx context.Context) map[string]any {
+	if s.imported != nil {
+		return s.m.importedSummaries(ctx, []store.Imported{*s.imported})[0]
+	}
+	return s.m.summarize(ctx, s.line, s.entryLocked())
+}
+
 // summaries are sessions as a list has them (Protocol/spec.md §8), with Trestle's own data.
 func (m *Coordinator) summaries(ctx context.Context, l *lines.Line, entries []entry) []map[string]any {
 	ids := make([]string, len(entries))
@@ -268,7 +276,7 @@ type ListParams struct {
 // listPageSize is how many sessions one answer to sessions/list holds.
 const listPageSize = 100
 
-// all returns every session of every line that can run, newest first. Each line lists all its
+// all returns every session of every line that can run, and every imported one, newest first. Each line lists all its
 // sessions, which the Claude adapter does from its own index in milliseconds, so the runner keeps
 // no copy of the list.
 func (m *Coordinator) all(ctx context.Context, lineID string) []map[string]any {
@@ -309,6 +317,7 @@ func (m *Coordinator) all(ctx context.Context, lineID string) []map[string]any {
 		}
 		all = append(all, m.summaries(ctx, l, entries)...)
 	}
+	all = append(all, m.importedSummaries(ctx, m.importedOf(ctx, lineID))...)
 	slices.SortStableFunc(all, func(a, b map[string]any) int {
 		return strings.Compare(updated(b), updated(a))
 	})
@@ -464,7 +473,7 @@ func (sub *subscription) flush() {
 	changed := []map[string]any{}
 	for _, s := range sessions {
 		s.mu.Lock()
-		unknown := s.cwd == ""
+		unknown := s.cwd == "" && s.imported == nil
 		s.mu.Unlock()
 		if unknown {
 			// A session organized before the runner read anything about it.
@@ -475,12 +484,10 @@ func (sub *subscription) flush() {
 			}
 		}
 		s.mu.Lock()
-		e := s.entryLocked()
-		deleted := s.deleted
-		s.mu.Unlock()
-		if !deleted {
-			changed = append(changed, m.summarize(m.ctx, s.line, e))
+		if !s.deleted {
+			changed = append(changed, s.summarizeLocked(m.ctx))
 		}
+		s.mu.Unlock()
 	}
 	removed := []string{}
 	for id := range removedIDs {
@@ -725,7 +732,7 @@ type OrganizeParams struct {
 
 // Organize answers session/organize.
 func (m *Coordinator) Organize(ctx context.Context, p OrganizeParams, answer Answer) {
-	s, e := m.session(p.SessionID)
+	s, e := m.anySession(ctx, p.SessionID)
 	if e != nil {
 		answer(nil, e)
 		return

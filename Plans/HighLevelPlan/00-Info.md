@@ -274,9 +274,9 @@ Hive's security design is the model, from `../hive/Plans/HighLevelPlan/00-Info.m
 ## §14. Imports
 
 - **Amp and OpenClaw sessions are imported once, read only.** You plan to stop using both, and Claude can't continue an Amp or OpenClaw conversation, so there's nothing to keep in sync.
-- **Amp** threads come from `amp threads export`. They belong to your Amp account rather than a computer, so they're imported on one runner, Ivy.
-- **OpenClaw** sessions are listed with `openclaw sessions --json --limit all --all-agents`. Its only export, `export-trajectory`, is redacted and size-limited, so I1 first finds where the full transcripts are.
-- **Imported sessions** are stored by the runner, shown and searched with the rest, and marked as imported.
+- **Amp** threads come from `amp threads export`, and their images from `amp files get`, both through Amp's own login. They belong to your Amp account, but each says which computer it ran on, so `trestle import amp --from <computer>` on each runner imports its own.
+- **OpenClaw** sessions are listed with `openclaw sessions --json --limit all --all-agents` and read from its databases, read only (§17), since its only export, `export-trajectory`, is redacted and size-limited. Its images come from its media folder.
+- **Imported sessions** are stored by the runner, shown and searched with the rest, and marked as imported. They can be pinned, archived, and deleted, and nothing can be sent to them (`Protocol/spec.md` §8). One you delete isn't imported again.
 
 ## §15. Open source
 
@@ -307,7 +307,7 @@ Each gets its own plan once this one is done. Until then, features not in Part 1
 - [x] How the Linux app and CLI ask for your account password before opening a pairing window: they ask for it themselves, at the terminal or in the app's dialog, and send it over the Unix socket. The runner checks it with PAM's `unix_chkpwd`, which keeps the binary static and needs no polkit policy or agent, so it works on a headless server too (C1)
 - [x] How a session learns its own runner and ID, so a session it starts on another runner can report back to it: from the harness. Claude Code sets `CLAUDE_CODE_SESSION_ID` in its tools' environment, a line's manifest names that variable in `sessionEnv`, and the runner starts the line with `TRESTLE_LINE` and `TRESTLE_SESSION_ENV`, so `trestle self` prints the runner and the session. The Claude adapter runs every session in one process and picks each session's ID itself, so the runner can't set a variable per session (C2, `Lines/README.md`)
 - [x] The transcript renderer's Markdown and highlighting libraries: markdown-it for Markdown, highlight.js for code, and diff for diffs. Shiki was 5× slower to highlight and 1.4 MB against highlight.js's 51 KB. highlight.js's output is built as elements, never as its HTML string (D1, `Transcript/README.md`)
-- [ ] Where OpenClaw keeps its full transcripts (I1)
+- [x] Where OpenClaw keeps its full transcripts: in a SQLite database for each agent, `~/.openclaw/agents/<agent>/agent/openclaw-agent.sqlite`, whose path `openclaw sessions --json --all-agents` gives. `transcript_events` has every message whole and unredacted, some compressed with zstd. It holds messages only: when OpenClaw runs Claude Code, the tool calls are in Claude’s own transcripts, which Trestle shows as Claude sessions (I1)
 - [x] Whether Claude's transcript keeps an image sent in a prompt: yes, as base64 in the user message, and the Claude adapter replays it as an image in `user_message_chunk`, so a reloaded session still shows it (B6)
 - [x] Whether `claude --resume`'s picker shows sessions Trestle starts: no, it lists only sessions an interactive `claude` started, hiding every one an SDK started. `claude --resume <id>` continues them (B3)
 - [x] How the runner tells that a terminal has a session open: the Claude adapter's writer guard refuses `session/load` of a session another Claude Code process holds, and its session index says whether that process is in a turn. Between turns the index can't tell a held session from a free one, so taking over can still be refused until the terminal quits Claude (B3, `Protocol/spec.md` §9)

@@ -22,9 +22,11 @@ struct PhoneSessionLayout: View {
                 WorkingLine(state: follower.state, work: follower.background, width: width, since: follower.turnStartedAt)
                     // Over the transcript's text, which would show through it.
                     .background(TranscriptBackground.color.opacity(0.92))
-                PhoneComposer(
-                    link: link, target: .session(follower), prompt: prompt, onSend: { bridge.scroll("end") }
-                )
+                if follower.summary?.importedFrom == nil {
+                    PhoneComposer(
+                        link: link, target: .session(follower), prompt: prompt, onSend: { bridge.scroll("end") }
+                    )
+                }
             }
         }
     }

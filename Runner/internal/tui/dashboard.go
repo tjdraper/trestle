@@ -607,14 +607,22 @@ func (d *dashboard) organize(key string, e entry) tea.Cmd {
 	case "a":
 		return send("session/organize", map[string]any{"archived": !e.session.Archived})
 	case "r":
+		if e.session.ImportedFrom != "" {
+			d.notice = "An imported session keeps the title it came with."
+			return nil
+		}
 		prompt := &textPrompt{title: "Rename " + title, input: newInput(""), enter: func(text string) tea.Cmd {
 			return send("session/setTitle", map[string]any{"title": text})
 		}}
 		prompt.input.SetValue(e.session.Title.line())
 		d.panel = prompt
 	case "d", "delete":
+		warning := "This deletes the harness’s own transcript, and can’t be undone."
+		if e.session.ImportedFrom != "" {
+			warning = "This deletes the copy Trestle imported, and nothing where it came from."
+		}
 		d.panel = &confirmation{
-			question: "Delete " + title + "? This deletes the harness’s own transcript, and can’t be undone.",
+			question: "Delete " + title + "? " + warning,
 			yes:      func() tea.Cmd { return send("session/delete", map[string]any{}) },
 		}
 	}
@@ -829,6 +837,9 @@ func (d *dashboard) row(e entry, chosen bool, width int, now time.Time) []row {
 	}
 	if e.session.Archived && d.place != placeArchived {
 		facts = append(facts, "Archived")
+	}
+	if e.session.ImportedFrom != "" {
+		facts = append(facts, "Imported from "+e.session.ImportedFrom.line())
 	}
 	where := path.Base(e.session.Cwd.line())
 	if len(d.links) > 1 {

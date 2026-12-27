@@ -83,7 +83,7 @@ func (m *Coordinator) New(ctx context.Context, f Follower, lineID, cwd string, a
 // Open has f follow a session, loading it in its line, or reading it outside the line when it's
 // read only or a terminal has it.
 func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer Answer) {
-	s, e := m.session(p.SessionID)
+	s, e := m.anySession(ctx, p.SessionID)
 	if e != nil {
 		answer(nil, e)
 		return
@@ -92,6 +92,7 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 	defer s.op.Unlock()
 
 	s.mu.Lock()
+	imported, followed := s.imported != nil, len(s.followers) > 0
 	// Polling goes on for a moment after the last follower left, when what it read was freed.
 	inLine, attached, held := s.inLine, s.inLine || s.polling && len(s.followers) > 0, s.held
 	before := s.followers[f]
@@ -100,6 +101,9 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 
 	fresh := false
 	switch {
+	case imported && followed:
+	case imported:
+		e, fresh = m.loadImported(ctx, s), true
 	case inLine, attached && (p.ReadOnly || held):
 	case p.ReadOnly:
 		e, fresh = m.startReading(ctx, s, false), true
@@ -117,7 +121,7 @@ func (m *Coordinator) Open(ctx context.Context, f Follower, p OpenParams, answer
 		}
 	}
 
-	if e == nil {
+	if e == nil && !imported {
 		m.showKeptOptions(ctx, s)
 	}
 
@@ -302,7 +306,7 @@ func (m *Coordinator) read(ctx context.Context, s *Session, fromStart bool) erro
 }
 
 func (s *Session) startPollingLocked() {
-	if s.polling || s.inLine || len(s.followers) == 0 {
+	if s.imported != nil || s.polling || s.inLine || len(s.followers) == 0 {
 		return
 	}
 	s.polling = true

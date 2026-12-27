@@ -12,6 +12,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/creack/pty v1.1.24
 	github.com/godbus/dbus/v5 v5.2.4
+	github.com/klauspost/compress v1.21.0
 	github.com/yuin/goldmark v1.8.5
 	golang.org/x/crypto v0.53.0
 	golang.org/x/image v0.45.0

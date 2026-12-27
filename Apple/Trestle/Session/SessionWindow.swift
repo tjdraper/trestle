@@ -47,7 +47,9 @@ struct SessionWindow: View {
                 .background(TranscriptScrollKeys(bridge: bridge))
                 // Down to the window's edge, below the composer.
                 .background(TranscriptBackground.color)
-                .takesDroppedFiles(attachingTo: $prompt.attachments, editor: prompt.editor)
+                .takesDroppedFiles(
+                    attachingTo: $prompt.attachments, editor: prompt.editor, isOn: follower.summary?.importedFrom == nil
+                )
             } else if link == nil {
                 ContentUnavailableView("Runner Not Found", systemImage: "server.rack")
             } else {
@@ -127,9 +129,11 @@ struct SessionWindow: View {
             FileDownloadsBar(downloads: downloads, sessionId: follower.sessionId, width: width)
             SessionBar(link: link, follower: follower, width: width)
             WorkingLine(state: follower.state, work: follower.background, width: width, since: follower.turnStartedAt)
-            Composer(
-                link: link, target: .session(follower), width: width, prompt: prompt, onSend: { bridge.scroll("end") }
-            )
+            if follower.summary?.importedFrom == nil {
+                Composer(
+                    link: link, target: .session(follower), width: width, prompt: prompt, onSend: { bridge.scroll("end") }
+                )
+            }
         }
     }
 

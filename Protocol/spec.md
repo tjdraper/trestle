@@ -275,7 +275,7 @@ A session in a list is a summary:
 }
 ```
 
-`state` is the session's state (§9), `background` is what the agent started that goes on after its turn, as `session/state` carries it, left out when there's none, `turnStartedAt` is when the turn under way started, as `session/state` carries it, or `null` between turns, `stopReason` is how its last turn ended, if it's ended one since it was opened, `error` is `{"code", "message"}` when that turn failed instead, as `session/state` carries it, and `title` is the harness's title (§6 of the plan). `folderId` is `null` outside a folder.
+`state` is the session's state (§9), `background` is what the agent started that goes on after its turn, as `session/state` carries it, left out when there's none, `turnStartedAt` is when the turn under way started, as `session/state` carries it, or `null` between turns, `stopReason` is how its last turn ended, if it's ended one since it was opened, `error` is `{"code", "message"}` when that turn failed instead, as `session/state` carries it, and `title` is the harness's title (§6 of the plan). `folderId` is `null` outside a folder. An imported session (below) has `imported` `true` and `importedFrom`, the name of where it came from for a person, such as `Amp`, which is left out otherwise.
 
 **Read state and archive are Trestle's own,** kept on the runner so every device sees the same (§6 of the plan):
 
@@ -311,6 +311,23 @@ It answers with `hits`, one for each session with a matching message, best match
 
 - **`messageId`** is the ACP `messageId` of the session's best matching message, so a client can open the session at it, or `null` when the line gave the message none, such as a prompt the runner echoed (§9). `role` is `user` or `agent`.
 - **`snippet`** is the matching part of that message, up to about 24 words, in parts, with `"match": true` on each part that matched, so a client highlights them without parsing any markup. It starts or ends with `…` where the message goes on.
+
+### Imported sessions
+
+`trestle import` brings in sessions from a harness Trestle has no line for, such as Amp, to read and search (§14 of the plan). Nothing else keeps them for Trestle, so the runner keeps their content in its store, as the ACP updates it was given, and sends them as it sends any session's.
+
+- **An imported session is only read.** It's listed, searched, opened, followed, organized, and deleted as any other, and its state is always `closed`. `session/prompt`, `cancel`, `setMode`, `setOption`, `setTitle`, and `takeOver` are refused with `-32602`. `session/delete` deletes the runner's copy, and nothing where it came from.
+- **Its `sessionId`** is `imported-<source>:<the source's ID>`, such as `imported-amp:T-0123`, and its `lineId` is `imported-<source>`, which `lines/list` never has. No line's ID starts with `imported-`.
+- **It's unread** only once a person marks it so, since no turn of it ends here.
+
+An importer runs on the runner's own computer, so only a client on the Unix socket can send these, and any other is refused with `-32600`:
+
+1. `imports/list` with `source`, such as `amp`, answers with `imports`, each `{"sourceId", "revision", "deleted"}`, so an importer sends only what's new or changed. `revision` is the importer's own, compared only by it. `deleted` is `true` for one a person deleted here, which an importer leaves alone.
+2. `import/start` with `source`, in lowercase letters, digits, and `-`, `sourceName`, `sourceId`, `revision`, `title`, `cwd`, an absolute path or empty, and `updatedAt` answers with an `importId`.
+3. `import/append` with `importId` and `updates`, ACP updates as `session/event` carries them, adds them after those it has, and answers `{}`. An update is never checked beyond having a `sessionUpdate`.
+4. `import/finish` with `importId`, and `archived` to archive the session, answers with the `session`. What was sent becomes the whole of the session, in place of what an earlier import gave it, and its followers get `session/reset` with the reason `rewritten`.
+
+Nothing shows until `import/finish`. An import whose connection closes first is dropped. At most 16 are under way at once.
 
 ## 9. A session
 
@@ -551,7 +568,7 @@ An error is a JSON-RPC error, with `code`, `message`, a short sentence for a per
 | 1004 | needsPerson | The request needs a person, and the client didn't say one chose it, or can't (§5). |
 | 1005 | pairingRefused | No pairing window is open, or the token is wrong, used, or expired. |
 | 1006 | restarting | The runner is restarting once the turns under way end, and starts no new turn until it's back (§6). |
-| 1010 | notFound | A session, project, line, folder, permission request, form, login, attachment, file read, or device doesn't exist. `data.kind` says which. |
+| 1010 | notFound | A session, project, line, folder, permission request, form, login, attachment, file read, import, or device doesn't exist. `data.kind` says which. |
 | 1011 | sessionBusy | The session is in a turn. |
 | 1012 | heldByTerminal | A terminal has the session open. |
 | 1013 | alreadyAnswered | Another device answered first. `data.answeredBy` names it. |
@@ -599,6 +616,10 @@ From is who sends it: client requests and runner notifications. Before sign-in m
 | `files/readChunk` | client | | | §7 |
 | `sessions/list` | client | | | §8 |
 | `sessions/search` | client | | | §8 |
+| `imports/list` | client | | | §8 |
+| `import/start` | client | | | §8 |
+| `import/append` | client | | | §8 |
+| `import/finish` | client | | | §8 |
 | `sessionFolders/list` | client | | | §8 |
 | `sessionFolders/save` | client | | | §8 |
 | `sessionFolders/delete` | client | | | §8 |

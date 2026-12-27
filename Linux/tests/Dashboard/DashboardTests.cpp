@@ -312,6 +312,36 @@ private slots:
                  QStringLiteral("claude:one"));
     }
 
+    void anImportedSessionSaysWhereItsFromAndKeepsItsTitle() {
+        // Arrange
+        FakeRunner runner;
+        const QJsonObject imported{{QStringLiteral("lineId"), QStringLiteral("imported-amp")},
+                                   {QStringLiteral("importedFrom"), QStringLiteral("Amp")}};
+        runner.lists({FakeRunner::session(QStringLiteral("one"), imported), FakeRunner::session(QStringLiteral("two"))});
+        Shown shown(runner);
+        QVERIFY(shown.connect());
+        QSignalSpy asked(&shown.commands, &SessionCommands::deletionAsked);
+
+        // Act
+        shown.model.click(Shown::key(QStringLiteral("two")), false, false);
+        const bool renamesALinesSession = shown.commands.canRename();
+        shown.commands.askToDelete();
+        shown.model.click(Shown::key(QStringLiteral("one")), false, false);
+        const bool renamesAnImportedOne = shown.commands.canRename();
+        shown.commands.askToDelete();
+        const QString location = shown.model.selectedItems().constFirst().location();
+
+        // Assert
+        QVERIFY(renamesALinesSession);
+        QVERIFY(!renamesAnImportedOne);
+        QVERIFY(location.endsWith(QStringLiteral("Imported from Amp")));
+        QVERIFY(asked.at(0).at(1).toString().contains(QStringLiteral("in its harness too")));
+        QVERIFY(asked.at(1).at(1).toString().contains(QStringLiteral("nothing where it came from")));
+        const QVariantMap source{{QStringLiteral("lineId"), QStringLiteral("imported-amp")},
+                                 {QStringLiteral("name"), QStringLiteral("Amp (Imported)")}};
+        QCOMPARE(shown.model.importedSources(), QVariantList{source});
+    }
+
     void renamingSetsTheHarnesssTitleOnlyWhenItChanged() {
         // Arrange
         FakeRunner runner;

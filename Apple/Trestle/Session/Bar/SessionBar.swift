@@ -40,7 +40,7 @@ struct SessionBar: View {
     }
 
     private var isShown: Bool {
-        follower.state == .heldByTerminal || loginShown || !follower.waiting.isEmpty
+        follower.state == .heldByTerminal || follower.summary?.importedFrom != nil || loginShown || !follower.waiting.isEmpty
             || follower.answeredElsewhere != nil || failure != nil
     }
 
@@ -53,6 +53,9 @@ struct SessionBar: View {
     private var content: some View {
         if follower.state == .heldByTerminal {
             terminal
+        } else if let source = follower.summary?.importedFrom {
+            Label("Imported from \(source), to read and search. It can’t go on here.", systemImage: "square.and.arrow.down")
+                .foregroundStyle(.secondary)
         } else if let line, let login = link.login, login.lineName == line.name {
             LineLoginSteps(link: link, login: login)
                 .onChange(of: login.outcome) { _, outcome in

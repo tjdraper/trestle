@@ -1,0 +1,35 @@
+{
+  "description": "The CLI imports an Amp thread into the runner on its own computer: it asks what the runner has, sends the thread's content as ACP updates, and finishes, and the Mac app's list gets it, marked as imported. The app opens and reads it, a prompt to it is refused, and deleting it deletes the runner's copy.",
+  "connections": {
+    "cli": {"transport": "local", "interactive": false},
+    "mac": {"transport": "local", "interactive": true}
+  },
+  "exchange": [
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "trestle CLI", "version": "2026.10", "platform": "macOS"}, "interactive": false}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "2026.10"}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 1, "method": "hello", "params": {"protocolVersion": 1, "features": [], "client": {"name": "Trestle", "version": "2026.10", "platform": "macOS"}, "interactive": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "features": [], "signedIn": true, "runner": {"name": "Ivy", "version": "2026.10"}}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "sessions/list", "params": {"subscribe": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"sessions": [], "nextCursor": null}}},
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 2, "method": "imports/list", "params": {"source": "amp"}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 2, "result": {"imports": [{"sourceId": "T-0a1b2c3d-0000-7000-8000-000000000002", "revision": "1:2026-11-19T01:47:21Z", "deleted": true}]}}},
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "import/start", "params": {"source": "amp", "sourceName": "Amp", "sourceId": "T-0a1b2c3d-0000-7000-8000-000000000001", "revision": "1:2026-11-20T09:30:00Z", "title": "Plan the notes app", "cwd": "/Users/example/Scratch/notes-app", "updatedAt": "2026-11-20T09:30:00Z"}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"importId": "i_1"}}},
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "import/append", "params": {"importId": "i_1", "updates": [{"sessionUpdate": "user_message_chunk", "messageId": "M-1", "content": {"type": "text", "text": "What should the notes app do first?"}}, {"sessionUpdate": "agent_message_chunk", "messageId": "M-2-0", "content": {"type": "text", "text": "Save a note, and find it again."}}]}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "result": {}}},
+    {"connection": "cli", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "import/finish", "params": {"importId": "i_1", "archived": true}}},
+    {"connection": "cli", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {"session": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "lineId": "imported-amp", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Plan the notes app", "updatedAt": "2026-11-20T09:30:00Z", "state": "closed", "turnStartedAt": null, "stopReason": null, "error": null, "folderId": null, "pinned": false, "unread": false, "archived": true, "imported": true, "importedFrom": "Amp"}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "sessions/changed", "params": {"changed": [{"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "lineId": "imported-amp", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Plan the notes app", "updatedAt": "2026-11-20T09:30:00Z", "state": "closed", "turnStartedAt": null, "stopReason": null, "error": null, "folderId": null, "pinned": false, "unread": false, "archived": true, "imported": true, "importedFrom": "Amp"}], "removed": []}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 3, "method": "session/open", "params": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 3, "result": {"session": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "lineId": "imported-amp", "projectId": "p_3", "cwd": "/Users/example/Scratch/notes-app", "title": "Plan the notes app", "updatedAt": "2026-11-20T09:30:00Z", "state": "closed", "turnStartedAt": null, "stopReason": null, "error": null, "folderId": null, "pinned": false, "unread": false, "archived": true, "imported": true, "importedFrom": "Amp"}, "replay": "full", "acp": {}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "position": "s31:1", "update": {"sessionUpdate": "user_message_chunk", "messageId": "M-1", "content": {"type": "text", "text": "What should the notes app do first?"}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/event", "params": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "position": "s31:2", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "M-2-0", "content": {"type": "text", "text": "Save a note, and find it again."}}}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/caughtUp", "params": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "position": "s31:2"}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "idempotencyKey": "k_i1", "prompt": [{"type": "text", "text": "And after that?"}]}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 4, "error": {"code": -32602, "message": "This session was imported, so it can only be read."}}},
+    {"connection": "mac", "from": "client", "message": {"jsonrpc": "2.0", "id": 5, "method": "session/delete", "params": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001"}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "id": 5, "result": {}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "session/state", "params": {"sessionId": "imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001", "state": "closed", "deleted": true}}},
+    {"connection": "mac", "from": "runner", "message": {"jsonrpc": "2.0", "method": "sessions/changed", "params": {"changed": [], "removed": ["imported-amp:T-0a1b2c3d-0000-7000-8000-000000000001"]}}}
+  ]
+}

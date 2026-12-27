@@ -28,6 +28,9 @@ struct SessionCommands {
         for item in items { tabs.open(model.reference(for: item), with: openWindow) }
     }
 
+    /// An imported session is only read, so it keeps the title it came with.
+    var canRename: Bool { items.count == 1 && items[0].summary.importedFrom == nil }
+
     func rename() {
         model.renamingSessionID = items.first?.id
     }
@@ -96,7 +99,7 @@ struct SessionMenuButtons: View {
             .disabled(items.isEmpty)
         Button("Rename") { commands?.rename() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
-            .disabled(items.count != 1)
+            .disabled(items.isEmpty || commands?.canRename != true)
         Divider()
         Button(commands?.pins == false ? "Unpin" : "Pin") { commands?.pin() }
             .keyboardShortcut("p", modifiers: [.command, .shift])

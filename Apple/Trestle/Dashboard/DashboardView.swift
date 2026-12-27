@@ -54,7 +54,7 @@ struct DashboardView: View {
                 model.perform { try await SessionOrganizer.delete(items) }
             }
         } message: {
-            Text("This deletes it in its harness too, and can't be undone.")
+            Text(deleteWarning)
         }
         .alert("Something Went Wrong", isPresented: isPresent($model.failure)) {
             Button("OK") { model.failure = nil }
@@ -176,6 +176,17 @@ struct DashboardView: View {
 
     private var deleteTitle: String {
         model.deleting.count == 1 ? "Delete “\(model.deleting[0].title)”?" : "Delete \(model.deleting.count) Sessions?"
+    }
+
+    private var deleteWarning: String {
+        let imported = model.deleting.filter { $0.summary.importedFrom != nil }.count
+        return if imported == 0 {
+            "This deletes it in its harness too, and can't be undone."
+        } else if imported == model.deleting.count {
+            "This deletes the copy Trestle imported, and nothing where it came from."
+        } else {
+            "This deletes each one in its harness too, and the copies Trestle imported, and can't be undone."
+        }
     }
 
     private func search() {

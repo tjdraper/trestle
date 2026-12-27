@@ -57,6 +57,7 @@ std::optional<SessionSummary> SessionSummary::read(const QJsonObject& json) {
         .pinned = json.value(u"pinned").toBool(),
         .unread = json.value(u"unread").toBool(),
         .archived = json.value(u"archived").toBool(),
+        .importedFrom = json.value(u"importedFrom").toString(),
     };
     if (summary.sessionId.isEmpty() || summary.lineId.isEmpty()) {
         return std::nullopt;

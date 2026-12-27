@@ -129,6 +129,26 @@ func (s *Server) sessionHandler(method string) sessionHandler {
 		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
 			return decode(m, func(search.Params) bool { return true }, func(p search.Params) { s.Search.Search(ctx, p, answer) })
 		}
+	case "imports/list":
+		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			type params struct {
+				Source string `json:"source"`
+			}
+			return decode(m, func(p params) bool { return p.Source != "" }, func(p params) { sm.ListImports(ctx, p.Source, answer) })
+		}
+	case "import/start":
+		// The import lives as long as its connection, so it gets that context.
+		return func(_ context.Context, c *conn, m request, answer sessions.Answer) bool {
+			return decode(m, func(sessions.ImportParams) bool { return true }, func(p sessions.ImportParams) { sm.StartImport(c.ctx, p, answer) })
+		}
+	case "import/append":
+		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			return decode(m, func(p sessions.AppendParams) bool { return p.ImportID != "" }, func(p sessions.AppendParams) { sm.AppendImport(ctx, p, answer) })
+		}
+	case "import/finish":
+		return func(ctx context.Context, _ *conn, m request, answer sessions.Answer) bool {
+			return decode(m, func(p sessions.FinishParams) bool { return p.ImportID != "" }, func(p sessions.FinishParams) { sm.FinishImport(ctx, p, answer) })
+		}
 	case "sessionFolders/list":
 		return func(ctx context.Context, _ *conn, _ request, answer sessions.Answer) bool {
 			sm.Folders(ctx, answer)

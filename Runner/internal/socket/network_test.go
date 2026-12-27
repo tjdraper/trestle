@@ -662,6 +662,10 @@ func TestRunnersPairOnlyWhenAllowedAndNeverActForAPerson(t *testing.T) {
 	updateFromRunner := ask(t, conn, 9, "line/harness/update", map[string]any{"lineId": "claude", "byPerson": true})
 	setKeyFromRunner := ask(t, conn, 10, "notifications/setKey", map[string]string{"keyId": "ABC123DEFG", "teamId": "TEAM123456", "key": ""})
 	removeKeyFromRunner := ask(t, conn, 11, "notifications/removeKey", nil)
+	importsOverTLS := map[string]map[string]any{}
+	for i, method := range []string{"imports/list", "import/start", "import/append", "import/finish"} {
+		importsOverTLS[method] = ask(t, conn, 12+i, method, map[string]any{"source": "amp"})
+	}
 	disallowed := ask(t, mac, 7, "settings/update", allow(false))
 	closing := receiveUntil(t, conn, isMethod("connection/closing"))
 	_, afterDisallowing := f.signIn(t, clu)
@@ -699,6 +703,11 @@ func TestRunnersPairOnlyWhenAllowedAndNeverActForAPerson(t *testing.T) {
 	}
 	if errorCode(relayFromRunner) != -32600 {
 		t.Errorf("relaying over TLS got %v, want it refused", relayFromRunner)
+	}
+	for method, m := range importsOverTLS {
+		if errorCode(m) != -32600 {
+			t.Errorf("%s over TLS got %v, want it refused", method, m)
+		}
 	}
 	if disallowed["error"] != nil || closing["params"].(map[string]any)["reason"] != "runnersNotAllowed" {
 		t.Errorf("turning runners off got %v, and the runner's connection was told %v", disallowed, closing)
