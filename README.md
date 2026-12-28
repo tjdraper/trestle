@@ -29,16 +29,10 @@ Here’s a peek at what it looks like on the Mac and iPhone:
   <img src="docs/images/mac-dashboard-light.png" alt="The list of sessions on the Mac, across two computers">
 </picture>
 
-<p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-session-dark.png">
-  <img src="docs/images/iphone-session-light.png" alt="The same session on iPhone, with a reply being typed" width="300">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-dark.png">
+  <img src="docs/images/iphone-light.png" alt="The same session on iPhone, with a reply being typed, next to the list of sessions">
 </picture>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-dashboard-dark.png">
-  <img src="docs/images/iphone-dashboard-light.png" alt="The list of sessions on iPhone" width="300">
-</picture>
-</p>
 
 ## What you need
 
