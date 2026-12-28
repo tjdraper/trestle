@@ -17,6 +17,29 @@ At this time, Claude Code support is what’s bundled, as it’s what I use for 
 
 I don’t run any servers for Trestle, and nothing about your sessions comes to me. Your devices talk straight to your runners over TLS with no go-between.
 
+Here’s a peek at what it looks like on the Mac and iPhone:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mac-session-dark.png">
+  <img src="docs/images/mac-session-light.png" alt="A session on the Mac, with a diff, a test run, and the agent’s reply">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mac-dashboard-dark.png">
+  <img src="docs/images/mac-dashboard-light.png" alt="The list of sessions on the Mac, across two computers">
+</picture>
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-session-dark.png">
+  <img src="docs/images/iphone-session-light.png" alt="The same session on iPhone, with a reply being typed" width="300">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-dashboard-dark.png">
+  <img src="docs/images/iphone-dashboard-light.png" alt="The list of sessions on iPhone" width="300">
+</picture>
+</p>
+
 ## What you need
 
 - **[Claude Code](https://code.claude.com/docs/en/setup)** 2.1.328 or later on each computer that runs sessions.
