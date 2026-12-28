@@ -3,6 +3,32 @@
     <channel>
         <title>Trestle for Linux</title>
         <item>
+            <title>2026.11</title>
+            <pubDate>Mon, 28 Dec 2026 16:46:09 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle/releases/tag/v2026.11</link>
+            <sparkle:version>2026.11</sparkle:version>
+            <sparkle:shortVersionString>2026.11</sparkle:shortVersionString>
+            <description sparkle:format="markdown"><![CDATA[## [2026.11] - 2026-12-28
+
+### Changed
+
+- The runner hears about network changes from the system instead of checking every 5 seconds, so it does less while idle and is reachable sooner once Tailscale connects.
+
+### Fixed
+
+- On the Mac, text no longer disappears from the message box after you paste several lines into a code block.
+- On the Mac, iPhone, and iPad, the message box scrolls all the way to the insertion point after a long paste. Sometimes it stopped partway.
+- An image file that’s saved again shows its new version in the messages that name it from then on. Before, the first version showed for as long as the session was open. Earlier messages keep the picture they had.
+- On the Mac, a conversation keeps following the latest message when an image in it finishes loading. Sometimes it stopped just short.
+- On the Mac, iPhone, and iPad, Favorites shows the right projects when several computers have some. A project from one computer could show up under another.
+- On iPhone, long lines in a diff are the same size as short ones.
+
+The network change is in the runner, so update every computer running sessions to get it there.
+]]></description>
+            <enclosure sparkle:os="linux-x86_64" url="https://github.com/tjdraper/trestle/releases/download/v2026.11/Trestle-2026.11-x86_64.AppImage" length="215562744" type="application/octet-stream" sparkle:edSignature="oeyhgmKQjzCGZOv4leHPmT3nczsk7YUO859RSMY7U/6XpjjhKcoS7uPOiChLmS3P723DBIMP4rbvow7NiumfBw=="/>
+            <enclosure sparkle:os="linux-aarch64" url="https://github.com/tjdraper/trestle/releases/download/v2026.11/Trestle-2026.11-aarch64.AppImage" length="210287112" type="application/octet-stream" sparkle:edSignature="mPyFLnmTFDTnQLChEzkFmwRWNm0+KiO5lTA8zS7ajW5O1bs1hUGF5DE9WZNyGH5kKhmg9Ppe/PPM/4z2k2bUDA=="/>
+        </item>
+        <item>
             <title>2026.10</title>
             <pubDate>Mon, 28 Dec 2026 07:45:49 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle/releases/tag/v2026.10</link>

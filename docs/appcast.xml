@@ -3,6 +3,32 @@
     <channel>
         <title>Trestle</title>
         <item>
+            <title>2026.11</title>
+            <pubDate>Mon, 28 Dec 2026 16:41:40 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle</link>
+            <sparkle:version>2026.11</sparkle:version>
+            <sparkle:shortVersionString>2026.11</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[## [2026.11] - 2026-12-28
+
+### Changed
+
+- The runner hears about network changes from the system instead of checking every 5 seconds, so it does less while idle and is reachable sooner once Tailscale connects.
+
+### Fixed
+
+- On the Mac, text no longer disappears from the message box after you paste several lines into a code block.
+- On the Mac, iPhone, and iPad, the message box scrolls all the way to the insertion point after a long paste. Sometimes it stopped partway.
+- An image file that’s saved again shows its new version in the messages that name it from then on. Before, the first version showed for as long as the session was open. Earlier messages keep the picture they had.
+- On the Mac, a conversation keeps following the latest message when an image in it finishes loading. Sometimes it stopped just short.
+- On the Mac, iPhone, and iPad, Favorites shows the right projects when several computers have some. A project from one computer could show up under another.
+- On iPhone, long lines in a diff are the same size as short ones.
+
+The network change is in the runner, so update every computer running sessions to get it there.
+]]></description>
+            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.11/Trestle-2026.11.zip" length="124265636" type="application/octet-stream" sparkle:edSignature="ZtKOz9JVJC43rpDIobPdaVjcjyO5+eKm/jSAfyoCrSey7A0pXDv1HWALF/xshtfqRUzwKsPW9YEqemBzB8+2Bg=="/>
+        </item>
+        <item>
             <title>2026.10</title>
             <pubDate>Mon, 28 Dec 2026 07:41:08 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle</link>
@@ -70,38 +96,6 @@ Imported sessions, kept models, and single notifications need the update on the 
 Holding back notifications also needs the update on the runner, so every computer running sessions should be updated. On GNOME and X11, Trestle can’t tell when the computer is in use, so notifications aren’t held back there.
 ]]></description>
             <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.9/Trestle-2026.9.zip" length="114599246" type="application/octet-stream" sparkle:edSignature="wI1Oant+NUYMIl+W3apiISfgkYOPbri0PrdZkU4SgWyUiwvWWr8UasHJHlYvOg2FrRGyz3jrVJbRh0s7k39qDA=="/>
-        </item>
-        <item>
-            <title>2026.8</title>
-            <pubDate>Mon, 21 Dec 2026 22:28:19 -0600</pubDate>
-            <link>https://github.com/tjdraper/trestle</link>
-            <sparkle:version>2026.8</sparkle:version>
-            <sparkle:shortVersionString>2026.8</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[## [2026.8] - 2026-12-21
-
-### Added
-
-- When an agent needs an answer that belongs to no session, such as a login for one of its tools, Trestle now shows it on the runner’s page in Settings and notifies you, on the Mac, iPhone, and iPad. Before, the agent waited on an answer nobody could give.
-- Quoted lines in the message box are drawn as quotes, with a bar beside them.
-
-### Changed
-
-- The New Session tab has a new design. On the Mac and iPad, the runner, agent, and folder are lists that are always there, each with a search field. On the iPhone, your projects fill the screen. Browse… finds any other folder on the runner’s computer.
-- The New Session tab has the same toolbar as a session, so nothing moves as you switch between them.
-- Copy Chunk sits in the margin on the Mac, clear of the text you’re reading or selecting.
-
-### Fixed
-
-- A new session started from another one, such as with ⌘N, takes its agent, model, effort, and mode, along with its runner and folder. A mode that asks you less often than a new session’s usual one isn’t carried over.
-- New models show up in the model menu soon after Claude Code updates itself, rather than after the next session starts.
-- Finder aliases to folders work when you browse for a folder on a Mac.
-- The Wrap button on code blocks shows when the pointer is over it, as Copy Code does.
-- The empty notices panel lines up properly.
-
-The model menu, Finder aliases, and requests outside a session need the update on the runner too, so update every computer running sessions.
-]]></description>
-            <enclosure url="https://github.com/tjdraper/trestle/releases/download/v2026.8/Trestle-2026.8.zip" length="114574184" type="application/octet-stream" sparkle:edSignature="YLEwLxy6njrO9FTObYGkT/FTNWgni7Mh7f4rekTh0H0Ub8tFjMRUbTbjefhI8mjbIZRxjBogtdSqof1boahnCw=="/>
         </item>
     </channel>
 </rss>
