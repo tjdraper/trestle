@@ -4,6 +4,7 @@ import { imageURL } from "./imageBytes.ts";
 import { asNumber, asRecord, asString, type JsonRecord } from "./json.ts";
 import { pathElement, pathFromFileURL } from "./paths.ts";
 import { longPress } from "./press.ts";
+import { newestItemKey } from "./session.ts";
 
 // The page's content security policy allows images only from blob: URLs, so every image is bytes the
 // transcript already holds. A Markdown image's URL is never given to the page to load: a request for a
@@ -189,24 +190,28 @@ export function sessionImageFailed(imageId: string): void {
 }
 
 interface RemoteImage {
-    state: "waiting" | "loading" | "loaded" | "failed";
+    state: "loading" | "loaded" | "failed";
     objectURL?: string;
     data?: string;
     mimeType?: string;
     message?: string;
+    // The newest item there was when it was asked for.
+    newestItem: number;
 }
 
 // An image from outside the session: a URL on the web, or a file on the session's runner, such as a
-// screenshot the agent saved. Both are keyed by their source, so placeholders for the same image share
-// its state.
+// screenshot the agent saved. `recency` is that of the item naming it.
 interface Source {
     kind: "web" | "runner";
     location: string;
     alt: string;
+    recency: number;
 }
 
-const remoteImages = new Map<string, RemoteImage>();
-const pendingRequests = new Map<string, string>();
+// Every time each image was loaded, the oldest first. An agent can save a file again, so an item newer
+// than the last load needs its own, while older ones keep the picture they showed.
+const remoteImages = new Map<string, RemoteImage[]>();
+const pendingRequests = new Map<string, { image: RemoteImage; sourceKey: string }>();
 const placeholderSources = new WeakMap<Element, Source>();
 let trustedHosts = new Set<string>();
 let runner = { name: "", trusted: false };
@@ -214,6 +219,10 @@ let nextRequest = 1;
 
 function key(source: Source): string {
     return `${source.kind}:${source.location}`;
+}
+
+function imageFor(source: Source): RemoteImage | undefined {
+    return remoteImages.get(key(source))?.find((image) => image.newestItem >= source.recency);
 }
 
 function httpsURL(source: string): URL | undefined {
@@ -227,19 +236,24 @@ function httpsURL(source: string): URL | undefined {
 
 function requestImage(source: Source): void {
     const sourceKey = key(source);
-    const image = remoteImages.get(sourceKey);
-    if (image && (image.state === "loading" || image.state === "loaded")) {
+    let image = imageFor(source);
+    if (image && image.state !== "failed") {
         return;
     }
+    if (image) {
+        image.state = "loading";
+    } else {
+        image = { state: "loading", newestItem: newestItemKey() };
+        remoteImages.set(sourceKey, [...(remoteImages.get(sourceKey) ?? []), image]);
+    }
     const requestId = `img_${nextRequest++}`;
-    pendingRequests.set(requestId, sourceKey);
-    remoteImages.set(sourceKey, { state: "loading" });
+    pendingRequests.set(requestId, { image, sourceKey });
     if (source.kind === "web") {
         post({ type: "loadImage", requestId, url: source.location });
     } else {
         post({ type: "loadRunnerImage", requestId, path: source.location });
     }
-    refreshPlaceholders(sourceKey);
+    refreshPlaceholders(image, sourceKey);
 }
 
 function trustButton(source: Source): HTMLElement | undefined {
@@ -272,14 +286,23 @@ function trustButton(source: Source): HTMLElement | undefined {
 }
 
 function fillPlaceholder(element: HTMLElement, source: Source): void {
-    const image = remoteImages.get(key(source)) ?? { state: "waiting" };
+    const image = imageFor(source);
+    const { height } = element.getBoundingClientRect();
     element.replaceChildren();
-    if (image.state === "loaded" && image.objectURL) {
+    if (image?.state === "loaded" && image.objectURL) {
         const img = h("img", "content-image");
         img.src = image.objectURL;
         img.alt = source.alt;
         img.title = source.location;
         previewable(img, image.data ?? "", image.mimeType ?? "", fileName(source.location));
+        if (height > 0) {
+            // An image has no height until it's decoded. Without this, the end would move up and back
+            // down, which the list takes for a person scrolling away from it.
+            element.style.minHeight = `${height}px`;
+            const release = () => element.style.removeProperty("min-height");
+            img.addEventListener("load", release, { once: true });
+            img.addEventListener("error", release, { once: true });
+        }
         element.append(img);
         return;
     }
@@ -292,23 +315,23 @@ function fillPlaceholder(element: HTMLElement, source: Source): void {
         element.append(h("div", "remote-image-note", "Only HTTPS images can be loaded."));
         return;
     }
-    if (image.state === "loading") {
+    if (image?.state === "loading") {
         element.append(h("div", "remote-image-note", "Loading…"));
         return;
     }
-    if (image.state === "failed") {
+    if (image?.state === "failed") {
         element.append(h("div", "remote-image-note", image.message ?? "The image couldn't be loaded."));
     }
-    const load = h("button", "image-button", image.state === "failed" ? "Try again" : "Load image");
+    const load = h("button", "image-button", image?.state === "failed" ? "Try again" : "Load image");
     load.type = "button";
     load.addEventListener("click", () => requestImage(source));
     element.append(h("div", "remote-image-actions", load, trustButton(source)));
 }
 
-function refreshPlaceholders(sourceKey: string): void {
+function refreshPlaceholders(image: RemoteImage, sourceKey: string): void {
     for (const element of document.querySelectorAll<HTMLElement>(".remote-image")) {
         const source = placeholderSources.get(element);
-        if (source && key(source) === sourceKey) {
+        if (source && key(source) === sourceKey && imageFor(source) === image) {
             fillPlaceholder(element, source);
         }
     }
@@ -317,7 +340,8 @@ function refreshPlaceholders(sourceKey: string): void {
 function placeholder(source: Source, trusted: boolean): HTMLElement {
     const element = h("div", "remote-image");
     placeholderSources.set(element, source);
-    if (trusted && !remoteImages.has(key(source))) {
+    // Choosing to load an image file covers its later versions too.
+    if (!imageFor(source) && (trusted || remoteImages.has(key(source)))) {
         requestImage(source);
     }
     fillPlaceholder(element, source);
@@ -330,19 +354,20 @@ export function runnerImagePath(url: string): string | undefined {
     return pathFromFileURL(url) ?? (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url) || url === "" ? undefined : url);
 }
 
-export function markdownImage(url: string, alt: string): HTMLElement {
+export function markdownImage(url: string, alt: string, recency: number): HTMLElement {
     const path = runnerImagePath(url);
     if (path) {
-        return runnerImage(path, alt);
+        return runnerImage(path, recency, alt);
     }
     const parsed = httpsURL(url);
-    return placeholder({ kind: "web", location: url, alt }, parsed !== undefined && trustedHosts.has(parsed.hostname));
+    // An image on the web is fetched once, so agent output can't send a request each time it names one.
+    return placeholder({ kind: "web", location: url, alt, recency: 0 }, parsed !== undefined && trustedHosts.has(parsed.hostname));
 }
 
 // An image file on the session's runner, which the app reads with `files/read` once a person chooses
 // to, or at once from a runner they trust.
-export function runnerImage(path: string, alt = ""): HTMLElement {
-    return placeholder({ kind: "runner", location: path, alt }, runner.trusted);
+export function runnerImage(path: string, recency: number, alt = ""): HTMLElement {
+    return placeholder({ kind: "runner", location: path, alt, recency }, runner.trusted);
 }
 
 export function setTrustedImageHosts(hosts: string[]): void {
@@ -354,29 +379,32 @@ export function setRunner(name: string, trusted: boolean): void {
 }
 
 export function imageLoaded(requestId: string, data: string, mimeType: string): void {
-    const sourceKey = pendingRequests.get(requestId);
-    if (!sourceKey) {
+    const request = pendingRequests.get(requestId);
+    if (!request) {
         return;
     }
     pendingRequests.delete(requestId);
-    const loaded = imageURL(data, mimeType);
+    const { image, sourceKey } = request;
+    // A file that hasn't changed since is kept once.
+    const same = remoteImages.get(sourceKey)?.find((other) => other.objectURL && other.data === data);
+    const loaded = same?.objectURL ?? imageURL(data, mimeType);
     if (loaded) {
         allURLs.add(loaded);
-        remoteImages.set(sourceKey, { state: "loaded", objectURL: loaded, data, mimeType });
+        Object.assign(image, { state: "loaded", objectURL: loaded, data: same?.data ?? data, mimeType });
     } else {
-        remoteImages.set(sourceKey, { state: "failed", message: "The image isn't a PNG, JPEG, GIF, or WebP." });
+        Object.assign(image, { state: "failed", message: "The image isn't a PNG, JPEG, GIF, or WebP." });
     }
-    refreshPlaceholders(sourceKey);
+    refreshPlaceholders(image, sourceKey);
 }
 
 export function imageFailed(requestId: string, message: string): void {
-    const sourceKey = pendingRequests.get(requestId);
-    if (!sourceKey) {
+    const request = pendingRequests.get(requestId);
+    if (!request) {
         return;
     }
     pendingRequests.delete(requestId);
-    remoteImages.set(sourceKey, { state: "failed", message });
-    refreshPlaceholders(sourceKey);
+    Object.assign(request.image, { state: "failed", message });
+    refreshPlaceholders(request.image, request.sourceKey);
 }
 
 export function releaseImages(): void {

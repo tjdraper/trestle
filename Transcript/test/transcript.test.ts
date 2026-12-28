@@ -93,6 +93,11 @@ function buttonNamed(root: Element, label: string): Element | undefined {
     return [...root.querySelectorAll("button")].find((button) => button.textContent === label);
 }
 
+test("iPhones are told not to enlarge long lines", async () => {
+    const css = await readFile("build/bundle/transcript.css", "utf8");
+    assert.match(css, /html,\s*body\s*\{[^}]*-webkit-text-size-adjust:\s*100%/);
+});
+
 describe("fixtures", async () => {
     const drawn = new Set([
         "session/event",
@@ -443,6 +448,117 @@ describe("files from the session", () => {
             page.sent("loadRunnerImage").map((message) => message.path),
             ["/tmp/out/shot.webp"],
         );
+    });
+
+    describe("of a file that's saved again", () => {
+        const otherPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        const names = (messageId: string) => agentText(messageId, "Saved /tmp/shot.png");
+        const sources = (page: ReturnType<typeof openTranscript>) =>
+            [...page.root.querySelectorAll("img")].map((image) => image.getAttribute("src"));
+
+        function openTrusted() {
+            const page = openTranscript();
+            page.receive({ type: "runner", name: "Ivy", imagesTrusted: true });
+            return page;
+        }
+
+        function answerLast(page: ReturnType<typeof openTranscript>, data: string) {
+            const requestId = page.sent("loadRunnerImage").at(-1)?.requestId;
+            page.receive({ type: "imageLoaded", requestId, data, mimeType: "image/png" });
+        }
+
+        test("a newer message loads it again, and the earlier one keeps its picture", () => {
+            const page = openTrusted();
+            page.events([names("m1")]);
+            answerLast(page, samplePNG());
+            const [first] = sources(page);
+
+            page.events([names("m2")]);
+            assert.equal(page.sent("loadRunnerImage").length, 2);
+            assert.deepEqual(sources(page), [first]);
+
+            answerLast(page, otherPNG);
+            const [earlier, newer] = sources(page);
+            assert.equal(earlier, first);
+            assert.match(newer ?? "", /^blob:/);
+            assert.notEqual(newer, first);
+        });
+
+        test("a newer message keeps its own picture when its first load is answered last", () => {
+            const page = openTrusted();
+            page.events([names("m1")]);
+            page.events([names("m2")]);
+            const [old, latest] = page.sent("loadRunnerImage");
+            page.receive({ type: "imageLoaded", requestId: latest?.requestId, data: otherPNG, mimeType: "image/png" });
+            const [newer] = sources(page);
+            page.receive({ type: "imageLoaded", requestId: old?.requestId, data: samplePNG(), mimeType: "image/png" });
+            assert.equal(sources(page)[1], newer);
+            assert.notEqual(sources(page)[0], newer);
+        });
+
+        test("more of the same message, and messages that arrive together, load it once", () => {
+            const page = openTrusted();
+            page.events([names("m1"), names("m2")]);
+            answerLast(page, samplePNG());
+            page.events([agentText("m2", " and it's done.\n\nLook at /tmp/shot.png again.")]);
+            assert.equal(page.sent("loadRunnerImage").length, 1);
+            assert.equal(sources(page).length, 3);
+        });
+
+        test("a picture that arrives keeps its placeholder's height until it has its own", () => {
+            const page = openTrusted();
+            page.events([names("m1")]);
+            const placeholder = page.root.querySelector<HTMLElement>(".remote-image");
+            assert.ok(placeholder);
+            placeholder.getBoundingClientRect = () => new page.window.DOMRect(0, 0, 600, 90);
+            answerLast(page, samplePNG());
+            assert.equal(placeholder.style.minHeight, "90px");
+            placeholder.querySelector("img")?.dispatchEvent(new page.window.Event("load"));
+            assert.equal(placeholder.style.minHeight, "");
+        });
+
+        test("a file that hasn't changed shares its picture", () => {
+            const page = openTrusted();
+            for (const messageId of ["m1", "m2"]) {
+                page.events([names(messageId)]);
+                answerLast(page, samplePNG());
+            }
+            const [first, second] = sources(page);
+            assert.ok(first);
+            assert.equal(second, first);
+        });
+
+        test("a message from an earlier piece doesn't load it again", () => {
+            const page = openTrusted();
+            page.receive({ type: "clear", more: true });
+            page.events([names("m2")]);
+            answerLast(page, samplePNG());
+            page.receive({ type: "earlier", messages: [names("m1")], before: "newest", more: false });
+            assert.equal(page.sent("loadRunnerImage").length, 1);
+            assert.equal(sources(page).length, 2);
+        });
+
+        test("one a person chose to load loads again without asking, and one they didn't still asks", () => {
+            const page = openTranscript();
+            page.events([names("m1")]);
+            page.events([names("m2")]);
+            assert.equal(page.sent("loadRunnerImage").length, 0);
+            page.click(buttonNamed(page.root, "Load image"));
+            answerLast(page, samplePNG());
+            page.events([names("m3"), agentText("m4", "Saved /tmp/other.png")]);
+            assert.deepEqual(
+                page.sent("loadRunnerImage").map((message) => message.path),
+                ["/tmp/shot.png", "/tmp/shot.png"],
+            );
+        });
+
+        test("an image on the web is still fetched once", () => {
+            const page = openTranscript();
+            page.receive({ type: "trustedImageHosts", hosts: ["images.example"] });
+            page.events([agentText("m1", `![one](https://images.example/chart.png)`)]);
+            page.events([agentText("m2", `![one](https://images.example/chart.png)`)]);
+            assert.equal(page.sent("loadImage").length, 1);
+        });
     });
 });
 

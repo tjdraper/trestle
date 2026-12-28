@@ -21,6 +21,8 @@ interface Base {
     startsEarlier?: boolean;
     // It says nothing that isn't already known.
     isStale?: boolean;
+    // It came with a piece from further back, so it's older than items drawn before it.
+    isFromEarlier?: boolean;
 }
 
 // What a note reports, when that's only worth showing if it's a change.
@@ -101,6 +103,15 @@ const unfinished = new Set(["running", "pending", "in_progress"]);
 
 let nextKey = 1;
 
+export function newestItemKey(): number {
+    return nextKey - 1;
+}
+
+// How recent an item is, for telling whether it came after something else did.
+export function recency(item: Item): number {
+    return item.isFromEarlier ? 0 : item.key;
+}
+
 // A run of the session's notifications with nothing missing in it. `isPartial` is whether something
 // comes before it.
 export class Session {
@@ -113,10 +124,12 @@ export class Session {
     added = false;
     // The title the session had when it was opened.
     private openedTitle: string | undefined;
+    private readonly isFromEarlier: boolean;
 
-    constructor(isPartial = false, openedTitle?: string) {
+    constructor(isPartial = false, openedTitle?: string, isFromEarlier = false) {
         this.isPartial = isPartial;
         this.openedTitle = openedTitle;
+        this.isFromEarlier = isFromEarlier;
     }
 
     apply(method: string, params: unknown): void {
@@ -338,7 +351,7 @@ export class Session {
     }
 
     private push(fields: NewItem, lookup?: string): Item {
-        const item = { ...fields, key: nextKey++, version: 0 } as Item;
+        const item = { ...fields, key: nextKey++, version: 0, isFromEarlier: this.isFromEarlier } as Item;
         this.items.push(item);
         if (lookup) {
             item.lookup = lookup;

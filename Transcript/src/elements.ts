@@ -7,7 +7,7 @@ import { asArray, asNumber, asRecord, asString, type JsonRecord, prettyJson } fr
 import { codeBlock, renderMarkdown, StreamingMarkdown } from "./markdown.ts";
 import { pathElement, pathFromFileURL } from "./paths.ts";
 import { answerText, askedQuestions, formQuestions, type Question, toolAnswers } from "./questions.ts";
-import { askUserQuestion, formatBytes, type Item, type ItemOf, type Part } from "./session.ts";
+import { askUserQuestion, formatBytes, type Item, type ItemOf, type Part, recency } from "./session.ts";
 
 // One drawn item. A view updates its element in place when its item changes, so a streaming reply
 // keeps the blocks it already drew.
@@ -95,10 +95,10 @@ function blockText(block: JsonRecord): string {
     }
 }
 
-export function contentBlock(block: JsonRecord): HTMLElement {
+function contentBlock(block: JsonRecord, recency: number): HTMLElement {
     switch (block.type) {
         case "text":
-            return h("div", "markdown", renderMarkdown(asString(block.text) ?? ""));
+            return h("div", "markdown", renderMarkdown(asString(block.text) ?? "", recency));
         case "image": {
             const data = asString(block.data);
             if (data) {
@@ -111,7 +111,7 @@ export function contentBlock(block: JsonRecord): HTMLElement {
             const uri = asString(block.uri);
             const filePath = uri ? pathFromFileURL(uri) : undefined;
             if (filePath) {
-                return runnerImage(filePath);
+                return runnerImage(filePath, recency);
             }
             return h("div", "image-unavailable", uri ? `Image at ${uri}` : "An image with no data");
         }
@@ -198,12 +198,12 @@ class MessageView implements ItemView {
                     view.markdown.update(part.text);
                     continue;
                 }
-                const markdown = new StreamingMarkdown();
+                const markdown = new StreamingMarkdown(recency(this.item));
                 markdown.update(part.text);
                 this.views[index] = { part, markdown, element: markdown.element };
                 this.body.append(markdown.element);
             } else {
-                const element = contentBlock(part.block);
+                const element = contentBlock(part.block, recency(this.item));
                 this.views[index] = { part, element };
                 this.body.append(element);
             }
@@ -284,7 +284,7 @@ function drawTool(item: ItemOf<"tool">): Node[] {
                 body.append(
                     block.type === "text"
                         ? h("div", "tool-output", codeBlock(asString(block.text) ?? "", undefined, "Output"))
-                        : contentBlock(block),
+                        : contentBlock(block, recency(item)),
                 );
                 break;
             }
@@ -364,7 +364,7 @@ function drawPlan(item: ItemOf<"plan">): Node[] {
         item.markdown ??
         item.entries.map((entry) => `${planMarks[asString(entry.status) ?? ""] ?? "○"} ${asString(entry.content) ?? ""}`).join("\n");
     const body = item.markdown
-        ? h("div", "markdown", renderMarkdown(item.markdown))
+        ? h("div", "markdown", renderMarkdown(item.markdown, recency(item)))
         : h(
               "ol",
               "plan-entries",
@@ -394,7 +394,7 @@ function drawCompaction(item: ItemOf<"compaction">): Node[] {
     const body = h(
         "div",
         "message-body",
-        h("div", "markdown", renderMarkdown(summary)),
+        h("div", "markdown", renderMarkdown(summary, recency(item))),
         item.error ? h("div", "note note-error", item.error) : undefined,
     );
     return [

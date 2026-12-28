@@ -55,6 +55,8 @@
 html,
 body {
     height: 100%;
+    /* iPhones otherwise enlarge the text of lines wider than the screen, such as a diff's. */
+    -webkit-text-size-adjust: 100%;
     /* Scrolls, but doesn't zoom with a pinch or a double tap, as a native view wouldn't. The app's
        text size changes the size, and an image opens full size when tapped. */
     touch-action: pan-x pan-y;

@@ -46,7 +46,7 @@ The transcript posts objects to WebKit's `trestle` message handler, or as JSON s
 | `openLink` | `url` | Opens an `http`, `https`, or `mailto` link in the person's browser. |
 | `loadImage` | `requestId`, `url` | Fetches the image over HTTPS only, following no redirect to another host, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image", or the host is trusted. |
 | `trustImageHost` | `host` | Adds the host to the device's trusted image hosts, listed in settings to remove. |
-| `loadRunnerImage` | `requestId`, `path` | Reads the image file at `path` from the session's runner with `files/read`, relative to the session's folder unless it's absolute, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image", or the runner is trusted. |
+| `loadRunnerImage` | `requestId`, `path` | Reads the image file at `path` from the session's runner with `files/read`, relative to the session's folder unless it's absolute, and answers with `imageLoaded` or `imageFailed`. A person chose "Load image" for that file, or the runner is trusted. A newer message naming the file asks again, since it may have changed. |
 | `trustRunnerImages` | | Adds the session's runner to the device's trusted runners, listed in settings to remove. |
 | `fileMenu` | `path`, `x`, `y` | Shows a menu of what to do with the file at `path` on the session's runner, such as Quick Look or Save As…, at that point in the page. The file is read only once the person picks one. |
 | `previewImage` | `data`, `mimeType`, `name` | Shows an image the transcript drew larger, such as in Quick Look, from its bytes in base64. A person clicked it, or pressed Return or Space on it. |

@@ -191,7 +191,7 @@ function appendText(parent: Node, text: string, imagePaths: Set<string>): void {
 
 // Appends the inline tokens, and returns the image files they name on the runner, each to show after
 // the block as an image a person can load.
-function appendInline(parent: Node, tokens: Token[]): Set<string> {
+function appendInline(parent: Node, tokens: Token[], recency: number): Set<string> {
     const stack: Node[] = [parent];
     const top = () => stack[stack.length - 1] ?? parent;
     const imagePaths = new Set<string>();
@@ -235,7 +235,7 @@ function appendInline(parent: Node, tokens: Token[]): Set<string> {
                 break;
             case "image": {
                 const source = String(token.attrGet("src") ?? "");
-                top().appendChild(markdownImage(source, token.content));
+                top().appendChild(markdownImage(source, token.content, recency));
                 break;
             }
             case "link_open": {
@@ -299,15 +299,15 @@ function shownImages(tokens: Token[]): Set<string> {
     return paths;
 }
 
-function appendBlocks(parent: Node, tokens: Token[], shown: Set<string>): void {
+function appendBlocks(parent: Node, tokens: Token[], shown: Set<string>, recency: number): void {
     const stack: Node[] = [parent];
     const top = () => stack[stack.length - 1] ?? parent;
     for (const token of tokens) {
         switch (token.type) {
             case "inline":
-                for (const path of appendInline(top(), token.children ?? [])) {
+                for (const path of appendInline(top(), token.children ?? [], recency)) {
                     if (!shown.has(path)) {
-                        top().appendChild(runnerImage(path));
+                        top().appendChild(runnerImage(path, recency));
                     }
                 }
                 break;
@@ -431,9 +431,9 @@ document.addEventListener("pointercancel", endMouseDrag, { capture: true, passiv
 // A copyable block shows its copy button in the margin on hover. On iPad and iPhone it shows over the
 // text after a held touch, until another touch on the block or anywhere else. The touch is held for
 // less time than WebKit waits before selecting text, so the button shows first.
-function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
+function blockNodes(block: SourceBlock, shown: Set<string>, recency: number): Node[] {
     const fragment = document.createDocumentFragment();
-    appendBlocks(fragment, block.tokens, shown);
+    appendBlocks(fragment, block.tokens, shown, recency);
     if (!copyableBlocks.has(block.tokens[0]?.type ?? "")) {
         return [...fragment.childNodes];
     }
@@ -454,12 +454,13 @@ function blockNodes(block: SourceBlock, shown: Set<string>): Node[] {
     return [wrapper];
 }
 
-export function renderMarkdown(source: string): DocumentFragment {
+// `recency` is that of the item the Markdown is in, which decides which version of an image file it shows.
+export function renderMarkdown(source: string, recency: number): DocumentFragment {
     const fragment = document.createDocumentFragment();
     const tokens = parser.parse(source, {});
     const shown = shownImages(tokens);
     for (const block of sourceBlocks(source, tokens)) {
-        fragment.append(...blockNodes(block, shown));
+        fragment.append(...blockNodes(block, shown, recency));
     }
     return fragment;
 }
@@ -475,6 +476,11 @@ export class StreamingMarkdown {
     readonly element = h("div", "markdown");
     private blocks: Block[] = [];
     private shown = new Set<string>();
+    private readonly recency: number;
+
+    constructor(recency: number) {
+        this.recency = recency;
+    }
 
     update(source: string): void {
         const tokens = parser.parse(source, {});
@@ -500,7 +506,7 @@ export class StreamingMarkdown {
             }
         }
         for (const block of next.slice(index)) {
-            const nodes = blockNodes(block, shown);
+            const nodes = blockNodes(block, shown, this.recency);
             this.element.append(...nodes);
             this.blocks.push({ key: block.key, nodes });
         }

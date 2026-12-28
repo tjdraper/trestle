@@ -22,7 +22,8 @@ struct DashboardSidebar: View {
                                 .foregroundStyle(.secondary)
                         }
                         // Each runner keeps its favorites' order, so a drag moves them within one runner.
-                        ForEach(link.sessions.favorites) { project in
+                        // Project IDs repeat between runners, and the list tells its rows apart by ID alone.
+                        ForEach(link.sessions.favorites, id: \.[favoriteOn: link.id]) { project in
                             ProjectSidebarRow(model: model, link: link, project: project)
                                 .tag(SidebarPlace.favorite(runnerID: link.id, projectId: project.projectId))
                         }
@@ -146,4 +147,8 @@ private struct ProjectSidebarRow: View {
                 }
             }
     }
+}
+
+extension Project {
+    subscript(favoriteOn runnerID: String) -> SidebarPlace { .favorite(runnerID: runnerID, projectId: projectId) }
 }
