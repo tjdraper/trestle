@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -88,6 +89,12 @@ type Server struct {
 	idleTimeout   time.Duration
 	// networkChanged wakes the listeners when the settings that choose them change.
 	networkChanged chan struct{}
+	// addresses are the computer's own, and watchAddresses sends when they change, until its context
+	// is cancelled. It closes its channel if it stops before that.
+	addresses      func() ([]netip.Addr, error)
+	watchAddresses func(context.Context) (<-chan struct{}, error)
+	// listenAgain fires when it's time to try again what failed.
+	listenAgain func() <-chan time.Time
 
 	mu       sync.Mutex
 	conns    map[*conn]struct{}
@@ -106,7 +113,9 @@ func NewServer(runner Runner, log *slog.Logger) *Server {
 		runner: runner, log: log, uid: os.Getuid(),
 		runnerNotices: &runnerNotices{interval: runnerChangedInterval},
 		signInTimeout: 30 * time.Second, idleTimeout: 90 * time.Second, networkChanged: make(chan struct{}, 1),
-		conns: map[*conn]struct{}{}, logins: map[string]*relayedLogin{}, unauthenticated: map[string]int{},
+		addresses: interfaceAddresses, watchAddresses: watchAddresses,
+		listenAgain: func() <-chan time.Time { return time.After(listenAgainAfter) },
+		conns:       map[*conn]struct{}{}, logins: map[string]*relayedLogin{}, unauthenticated: map[string]int{},
 	}
 	s.failedPairings = newFailedPairings(func() time.Time {
 		if s.Network != nil && s.Network.Now != nil {

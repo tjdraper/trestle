@@ -63,6 +63,15 @@ type networkFixture struct {
 // listens on no address, as a runner nobody has set up.
 func startNetwork(t *testing.T, listen bool) *networkFixture {
 	t.Helper()
+	f := startNetworkWith(t, listen, func(*Server) {})
+	if listen {
+		waitUntil(t, func() bool { return f.reachable() })
+	}
+	return f
+}
+
+func startNetworkWith(t *testing.T, listen bool, configure func(*Server)) *networkFixture {
+	t.Helper()
 	ctx := context.Background()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "trestle.db"))
 	if err != nil {
@@ -109,10 +118,8 @@ func startNetwork(t *testing.T, listen bool) *networkFixture {
 		s.Settings = keeper
 		s.Network = f.network
 		f.server = s
+		configure(s)
 	})
-	if listen {
-		waitUntil(t, func() bool { return f.reachable() })
-	}
 	return f
 }
 

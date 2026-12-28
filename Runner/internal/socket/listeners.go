@@ -3,6 +3,7 @@ package socket
 import (
 	"context"
 	"crypto/tls"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -13,10 +14,13 @@ import (
 )
 
 const (
-	// lookForAddressesEvery is how soon an address that appears after the runner starts, such as
-	// Tailscale's after logging in, is listened on.
-	lookForAddressesEvery = 5 * time.Second
-	handshakeTimeout      = 10 * time.Second
+	listenAgainAfter = 5 * time.Second
+	// readingAddresses is reading the computer's addresses, among what failed.
+	readingAddresses = "addresses"
+	// addressesSettle is how long changes to the computer's addresses are gathered, since several
+	// come together, such as when a VPN connects.
+	addressesSettle  = 250 * time.Millisecond
+	handshakeTimeout = 10 * time.Second
 	// maxUnauthenticatedPerHost is how many TLS connections one host can hold before signing in.
 	maxUnauthenticatedPerHost = 8
 )
@@ -27,18 +31,36 @@ func (s *Server) listen(ctx context.Context) {
 	listeners := map[string]net.Listener{}
 	ended := make(chan net.Listener)
 	failed := map[string]string{}
-	ticker := time.NewTicker(lookForAddressesEvery)
-	defer ticker.Stop()
+	watch := addressWatch{server: s}
+	defer watch.stop()
 	for {
 		s.reconcileListeners(ctx, listeners, ended, failed)
+		if watch.follow(ctx, s.choosesAddresses()) {
+			// Listening doesn't wait for the watch to start, so this looks again for what changed
+			// before it did.
+			continue
+		}
+		var again <-chan time.Time
+		if len(failed) > 0 || watch.unavailable {
+			again = s.listenAgain()
+		}
 		select {
 		case <-ctx.Done():
 			for _, l := range listeners {
 				_ = l.Close()
 			}
 			return
-		case <-ticker.C:
+		case <-again:
 		case <-s.networkChanged:
+		case _, ok := <-watch.changes:
+			if !ok {
+				watch.ended(ctx)
+				continue
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(addressesSettle):
+			}
 		case l := <-ended:
 			for key, open := range listeners {
 				if open == l {
@@ -49,8 +71,22 @@ func (s *Server) listen(ctx context.Context) {
 	}
 }
 
+// choosesAddresses is whether the settings name addresses the computer can gain or lose. A listener
+// on every address already covers new ones.
+func (s *Server) choosesAddresses() bool {
+	chosen := s.Settings.Get().ListenAddresses
+	return len(chosen) > 0 && !slices.Contains(chosen, settings.ListenEverywhere)
+}
+
 func (s *Server) reconcileListeners(ctx context.Context, listeners map[string]net.Listener, ended chan<- net.Listener, failed map[string]string) {
-	want := s.wantedListeners()
+	want, err := s.wantedListeners(listeners)
+	// One that's no longer wanted has nothing to try again.
+	maps.DeleteFunc(failed, func(key, _ string) bool {
+		return !slices.Contains(want, key) && (key != readingAddresses || err == nil)
+	})
+	if err != nil && isNews(failed, readingAddresses, err) {
+		s.log.Warn("couldn't read the computer's addresses", "error", err)
+	}
 	for key, l := range listeners {
 		if !slices.Contains(want, key) {
 			_ = l.Close()
@@ -64,10 +100,8 @@ func (s *Server) reconcileListeners(ctx context.Context, listeners map[string]ne
 		}
 		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", key)
 		if err != nil {
-			// Logged once until it changes, since it's tried again every few seconds.
-			if failed[key] != err.Error() {
+			if isNews(failed, key, err) {
 				s.log.Warn("couldn't listen", "address", key, "error", err)
-				failed[key] = err.Error()
 			}
 			continue
 		}
@@ -87,27 +121,42 @@ func (s *Server) reconcileListeners(ctx context.Context, listeners map[string]ne
 	s.mu.Unlock()
 }
 
-// wantedListeners are the addresses to listen on: those chosen that the computer has now.
-func (s *Server) wantedListeners() []string {
+// isNews records what failed, to try again, and is whether to log it: once until it changes.
+func isNews(failed map[string]string, key string, err error) bool {
+	if failed[key] == err.Error() {
+		return false
+	}
+	failed[key] = err.Error()
+	return true
+}
+
+// wantedListeners are the addresses to listen on: those chosen that the computer has now. When its
+// addresses can't be read, they're the chosen ones already open, since nothing says those went away.
+func (s *Server) wantedListeners(listeners map[string]net.Listener) ([]string, error) {
 	chosen := s.Settings.Get()
 	port := strconv.Itoa(chosen.ListenPort)
 	if slices.Contains(chosen.ListenAddresses, settings.ListenEverywhere) {
-		return []string{net.JoinHostPort("", port)}
+		return []string{net.JoinHostPort("", port)}, nil
 	}
-	have := interfaceAddresses()
+	if len(chosen.ListenAddresses) == 0 {
+		return nil, nil
+	}
+	have, err := s.addresses()
 	var want []string
 	for _, a := range chosen.ListenAddresses {
-		if ip, err := netip.ParseAddr(a); err == nil && slices.Contains(have, ip) {
-			want = append(want, net.JoinHostPort(a, port))
+		key := net.JoinHostPort(a, port)
+		_, open := listeners[key]
+		if ip, parseErr := netip.ParseAddr(a); parseErr == nil && (slices.Contains(have, ip) || (err != nil && open)) {
+			want = append(want, key)
 		}
 	}
-	return want
+	return want, err
 }
 
-func interfaceAddresses() []netip.Addr {
+func interfaceAddresses() ([]netip.Addr, error) {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var ips []netip.Addr
 	for _, a := range addrs {
@@ -115,7 +164,7 @@ func interfaceAddresses() []netip.Addr {
 			ips = append(ips, prefix.Addr().Unmap())
 		}
 	}
-	return ips
+	return ips, nil
 }
 
 // advertisedAddresses are where a new device can reach the runner, for a pairing code. A listener
@@ -131,7 +180,11 @@ func (s *Server) advertisedAddresses() []string {
 			addresses = append(addresses, key)
 			continue
 		}
-		for _, ip := range interfaceAddresses() {
+		have, err := s.addresses()
+		if err != nil {
+			s.log.Warn("couldn't read the computer's addresses", "error", err)
+		}
+		for _, ip := range have {
 			if !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
 				addresses = append(addresses, net.JoinHostPort(ip.String(), port))
 			}
