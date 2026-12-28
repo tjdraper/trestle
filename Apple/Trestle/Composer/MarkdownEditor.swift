@@ -42,7 +42,7 @@ struct MarkdownEditor: NSViewRepresentable {
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
-        // A long paste would otherwise be laid out in full before it shows.
+        // Each key typed in a long text would otherwise lay out all the text after it again.
         textView.layoutManager?.allowsNonContiguousLayout = true
         textView.drawsBackground = false
         textView.textContainerInset = .zero
@@ -159,6 +159,8 @@ struct MarkdownEditor: NSViewRepresentable {
             highlighter.highlight(storage, around: edits.take())
             // Otherwise an empty line after a quote starts as far in as the quote.
             textView.typingAttributes = highlighter.baseAttributes
+            // A paste scrolls to the insertion point next, which is only estimated until it's laid out.
+            textView.layOutText()
             // A code block's background spans more than the edit, so the whole editor redraws.
             textView.needsDisplay = true
             typed = textView.string
@@ -305,6 +307,18 @@ final class ComposerTextView: NSTextView {
         super.handleTextCheckingResults(
             kept, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount
         )
+    }
+
+    func layOutText() {
+        guard let layoutManager, let textContainer else { return }
+        layoutManager.ensureLayout(for: textContainer)
+    }
+
+    /// Drawing a code block lays all of it out. If that makes the text view taller while it draws,
+    /// the part it grew by stays blank, so the layout has to be finished first.
+    override func viewWillDraw() {
+        layOutText()
+        super.viewWillDraw()
     }
 
     override func drawBackground(in rect: NSRect) {

@@ -162,6 +162,8 @@ struct MarkdownEditor: UIViewRepresentable {
             }
             textView.typingAttributes = highlighter.baseAttributes
             textView.selectedRange = selection
+            // A paste scrolls to the insertion point next, which is only estimated until it's laid out.
+            textView.layoutManager.ensureLayout(for: textView.textContainer)
             // A code block's background spans more than the edit.
             textView.setNeedsDisplay()
         }
