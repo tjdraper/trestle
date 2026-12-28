@@ -3,6 +3,40 @@
     <channel>
         <title>trestle for Linux</title>
         <item>
+            <title>2026.10</title>
+            <pubDate>Mon, 28 Dec 2026 07:45:50 -0600</pubDate>
+            <link>https://github.com/tjdraper/trestle/releases/tag/v2026.10</link>
+            <sparkle:version>2026.10</sparkle:version>
+            <sparkle:shortVersionString>2026.10</sparkle:shortVersionString>
+            <description sparkle:format="markdown"><![CDATA[## [2026.10] - 2026-12-28
+
+### Added
+
+- Trestle in a TUI on the Mac, on Linux, or over SSH: run `trestle` to start it. It has the sessions of every paired computer, and does nearly everything the app does, including starting sessions, answering permission requests, showing images where the terminal can, alerts, and settings. It asks for Touch ID or your account password when it opens, and again after 15 minutes of inactivity.
+- Amp and OpenClaw history. `trestle import amp` and `trestle import openclaw` copy those sessions into this computer’s runner, to read and search with the rest. Running one again adds only what’s new. Nothing can be sent to an imported session.
+- On iPhone and iPad, Camera in the composer’s + menu takes a photo to send.
+- On Linux, the AppImage offers to add Trestle to the launcher. Add to Launcher… and Remove from Launcher are in Help too.
+- The licenses of the software Trestle includes come with every copy. On the Mac, they’re in About Trestle, and `trestle licenses` prints the command’s.
+
+### Changed
+
+- On the Mac, the + in the tab bar starts a session with the current tab’s agent, model, effort, and mode, as ⌘N does.
+- Images loaded from the web or a file in a conversation can be up to 50 MB, up from 5 MB.
+- With the app and a terminal both open, only the one used last shows a notification.
+
+### Fixed
+
+- A session keeps its model and effort after being renamed while closed, or after the runner stops unexpectedly. Before, it could come back with Claude Code’s default model.
+- Reopening a session no longer repeats the models and titles of its subagents.
+- On Linux, a conversation no longer turns black after its window was hidden or on another workspace.
+- On Linux, Copy Chunk stays visible in full-width conversations.
+
+Imported sessions, kept models, and single notifications need the update on the runner too, so update every computer running sessions.
+]]></description>
+            <enclosure sparkle:os="linux-x86_64" url="https://github.com/tjdraper/trestle/releases/download/v2026.10/trestle-runner-2026.10-x86_64.tar.gz" length="68397702" type="application/octet-stream" sparkle:edSignature="QVDsx+mABy6Ig3bolsGmccmbqo/fJ5TOQnuFjDCBKaJKHfMNPC20Trd2QWM1YkvluQu84So/AbvetnL2ywxFCg=="/>
+            <enclosure sparkle:os="linux-aarch64" url="https://github.com/tjdraper/trestle/releases/download/v2026.10/trestle-runner-2026.10-aarch64.tar.gz" length="66944155" type="application/octet-stream" sparkle:edSignature="PQzy7K8O7m1CBvgAPxyLF+bqjVGCBadaQvqvbKabqEjAkBiO/BfO039tcR2glJY6aVWbWKrZMmja4P8AM1FGCg=="/>
+        </item>
+        <item>
             <title>2026.9</title>
             <pubDate>Wed, 23 Dec 2026 14:07:10 -0600</pubDate>
             <link>https://github.com/tjdraper/trestle/releases/tag/v2026.9</link>

@@ -1,6 +1,6 @@
 pkgbase = trestle
 	pkgdesc = A front-end for coding agent harnesses, such as Claude Code
-	pkgver = 2026.9
+	pkgver = 2026.10
 	pkgrel = 1
 	url = https://github.com/tjdraper/trestle
 	arch = x86_64
@@ -20,9 +20,9 @@ pkgbase = trestle
 	depends = systemd
 	options = !debug
 	options = !strip
-	source_x86_64 = https://github.com/tjdraper/trestle/releases/download/v2026.9/trestle-2026.9-1-x86_64.tar.zst
-	sha256sums_x86_64 = 1da572841cb2198beeb8af0d19db30563beb8b541aa2ab0a62731f31b543fdd2
-	source_aarch64 = https://github.com/tjdraper/trestle/releases/download/v2026.9/trestle-2026.9-1-aarch64.tar.zst
-	sha256sums_aarch64 = 2711b875bd16ee879a2aa88f4c1bd61df48b5c3f876127a3fa06e0100874b965
+	source_x86_64 = https://github.com/tjdraper/trestle/releases/download/v2026.10/trestle-2026.10-1-x86_64.tar.zst
+	sha256sums_x86_64 = ed67a57f4c8cac62e5756c74192a624cda17563cfa7d4293382a597b77ce76bb
+	source_aarch64 = https://github.com/tjdraper/trestle/releases/download/v2026.10/trestle-2026.10-1-aarch64.tar.zst
+	sha256sums_aarch64 = 2e170f4871e69dff4315722265fda9ee4911522bc07b112ef050f82c666a9546
 
 pkgname = trestle
