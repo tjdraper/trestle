@@ -85,7 +85,7 @@ Check off a slice here when its "done when" is true.
 ### Phase I: Imports and open source
 
 - [x] [I1. Importing Amp and OpenClaw sessions](48-I1-ImportingAmpAndOpenClawSessions.md): Engine, 1 session, needs you
-- [ ] [I2. README, writing a line, and public release](49-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
+- [x] [I2. README, writing a line, and public release](49-I2-READMEWritingALineAndPublicRelease.md): Mixed, 1 session, needs you
 
 ---
 
